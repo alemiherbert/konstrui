@@ -208,7 +208,7 @@ pub fn compute_diagrams_2d(
     try_compute_diagrams_2d(input, results).unwrap_or_else(|error| panic!("{error}"))
 }
 
-pub(crate) fn try_compute_diagrams_2d(input: &SolverInput, results: &AnalysisResults) -> Result<DiagramResults, String> {
+pub fn try_compute_diagrams_2d(input: &SolverInput, results: &AnalysisResults) -> Result<DiagramResults, String> {
     let mut moment = Vec::new();
     let mut shear = Vec::new();
     let mut axial = Vec::new();

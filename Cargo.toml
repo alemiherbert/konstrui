@@ -1,3 +1,15 @@
 [workspace]
-members = ["engine"]
+members = ["engine", "host"]
 resolver = "2"
+
+# Profiles only take effect at the workspace root. These are the engine's own settings, moved
+# here from engine/Cargo.toml (where Cargo ignored them), plus codegen-units = 1 for the host.
+# panic must stay "unwind": the host catches a panic in one analysis and keeps serving.
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "unwind"
+
+[profile.test]
+opt-level = 1

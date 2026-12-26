@@ -2,3 +2,8 @@ target/
 .DS_Store
 .vscode/
 .idea/
+__pycache__/
+bin/
+obj/
+TestResults/
+*.user
