@@ -47,14 +47,13 @@ pub fn read_frame<R: Read>(reader: &mut R, buf: &mut Vec<u8>, max: usize) -> io:
     }
     let len = len as usize;
     buf.clear();
-    buf.resize(len, 0);
-    reader.read_exact(buf).map_err(|e| {
-        if e.kind() == io::ErrorKind::UnexpectedEof {
-            io::Error::new(io::ErrorKind::UnexpectedEof, "stream ended inside a frame body")
-        } else {
-            e
-        }
-    })?;
+    // Reserve without zero-filling: pages are only touched as bytes arrive, so a large frame
+    // costs one copy, and a sender that dies early does not leave a gigabyte of zeros behind.
+    buf.reserve_exact(len);
+    let got = reader.take(len as u64).read_to_end(buf)?;
+    if got != len {
+        return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "stream ended inside a frame body"));
+    }
     Ok(ReadOutcome::Frame)
 }
 

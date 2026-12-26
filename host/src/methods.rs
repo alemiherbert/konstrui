@@ -46,6 +46,13 @@ pub fn method_names() -> Vec<&'static str> {
 
 /// Solver settings beside the input. Each method lists the ones it needs; any other is refused,
 /// so a misspelt or misplaced setting is never silently ignored.
+/// Most iterations a nonlinear method may be asked for.
+pub const MAX_ITER_LIMIT: usize = 10_000;
+/// Most modes a modal or buckling run may be asked for.
+pub const NUM_MODES_LIMIT: usize = 1_000;
+/// Most load increments a co-rotational run may be asked for.
+pub const N_INCREMENTS_LIMIT: usize = 10_000;
+
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Options {
@@ -101,9 +108,17 @@ impl Options {
                 return Err(invalid("options.tolerance must be a positive, finite number"));
             }
         }
-        for (o, v) in [(Opt::MaxIter, self.max_iter), (Opt::NumModes, self.num_modes), (Opt::NIncrements, self.n_increments)] {
-            if v == Some(0) {
-                return Err(invalid(format!("options.{} must be at least 1", o.name())));
+        // Upper limits keep a typo (or a stray u64::MAX) from turning into a solve that never ends.
+        // They sit far above anything a real model needs.
+        for (o, v, most) in [
+            (Opt::MaxIter, self.max_iter, MAX_ITER_LIMIT),
+            (Opt::NumModes, self.num_modes, NUM_MODES_LIMIT),
+            (Opt::NIncrements, self.n_increments, N_INCREMENTS_LIMIT),
+        ] {
+            match v {
+                Some(0) => return Err(invalid(format!("options.{} must be at least 1", o.name()))),
+                Some(n) if n > most => return Err(invalid(format!("options.{} must be at most {most}", o.name()))),
+                _ => {}
             }
         }
         Ok(())
