@@ -178,7 +178,7 @@ pub fn compute_diagrams_3d(results: &AnalysisResults3D) -> DiagramResults3D {
     try_compute_diagrams_3d(results).unwrap_or_else(|error| panic!("{error}"))
 }
 
-pub(crate) fn try_compute_diagrams_3d(results: &AnalysisResults3D) -> Result<DiagramResults3D, String> {
+pub fn try_compute_diagrams_3d(results: &AnalysisResults3D) -> Result<DiagramResults3D, String> {
     let kinds = ["momentY", "momentZ", "shearY", "shearZ", "axial", "torsion"];
     // Iterate elements outermost so each element's forces stay in cache across
     // all six kinds, instead of six separate passes over the whole vector.

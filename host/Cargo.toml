@@ -1,0 +1,25 @@
+[package]
+name = "konstrui-engine-host"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-only"
+publish = false
+description = "Runs the Konstrui analysis engine as a separate program that reads models and writes results as length-prefixed JSON over stdin/stdout."
+
+[lib]
+name = "konstrui_engine_host"
+path = "src/lib.rs"
+
+[[bin]]
+name = "konstrui-engine"
+path = "src/main.rs"
+
+[dependencies]
+# The console panic hook is only for WebAssembly; the host installs its own.
+dedaliano-engine = { path = "../engine", default-features = false }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = { version = "1.0", features = ["float_roundtrip", "raw_value"] }
+
+[dev-dependencies]
+proptest = "1"
+rand = "0.8"

@@ -528,6 +528,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "konstrui-engine-host"
+version = "0.1.0"
+dependencies = [
+ "dedaliano-engine",
+ "proptest",
+ "rand 0.8.6",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "leb128fmt"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
