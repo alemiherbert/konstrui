@@ -47,3 +47,22 @@ Moved:
 Added:
 
 - A workspace `Cargo.toml` with `engine` as its only member, `README.md` and this notice.
+
+## Changes for the engine program (2026-12-26)
+
+Changed in `engine/`:
+
+- `engine/src/postprocess/diagrams.rs` and `engine/src/postprocess/diagrams_3d.rs`:
+  `try_compute_diagrams_2d` and `try_compute_diagrams_3d` are now `pub`, so the engine program in
+  `host/` can call them directly (upstream reaches them only through the WebAssembly bindings).
+- `engine/Cargo.toml`: the `[profile.release]` and `[profile.test]` sections were removed. Cargo
+  ignores profiles in a workspace member, so they had no effect; the workspace `Cargo.toml` now
+  sets the release profile (optimisation level 3, link-time optimisation, one codegen unit, panics
+  that unwind so the engine program can catch them) and the test profile.
+
+Added outside `engine/` (Konstrui's own code, same licence):
+
+- `host/`: `konstrui-engine`, the engine as a separate program speaking framed JSON over standard
+  input and output (`host/PROTOCOL.md`), with its tests.
+- `clients/dotnet/`: the C# client library the Revit add-in uses to run that program, its tests and
+  a benchmark.
