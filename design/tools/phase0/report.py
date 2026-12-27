@@ -313,7 +313,7 @@ def write(trace: dict, member: dict, template: str, out_path: str, extra: dict):
     ct = os.path.join(work, "[Content_Types].xml")
     s = open(ct, encoding="utf8").read()
     s = s.replace("wordprocessingml.template.main+xml", "wordprocessingml.document.main+xml")
-    open(ct, "w", encoding="utf8").write(s)
+    open(ct, "w", encoding="utf8", newline="\n").write(s)
 
     # Cover fields: title and subject live in the core properties, the rest in the calculation part.
     core = os.path.join(work, "docProps", "core.xml")

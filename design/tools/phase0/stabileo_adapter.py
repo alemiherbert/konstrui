@@ -17,7 +17,8 @@ import struct
 import subprocess
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DEFAULT_ENGINE = os.path.normpath(os.path.join(HERE, "..", "..", "..", "target", "release", "konstrui-engine"))
+DEFAULT_ENGINE = os.path.normpath(os.path.join(HERE, "..", "..", "..", "target", "release",
+                                               "konstrui-engine.exe" if os.name == "nt" else "konstrui-engine"))
 DOFS = ("ux", "uy", "uz", "rx", "ry", "rz")
 
 
@@ -301,4 +302,4 @@ if __name__ == "__main__":
     ap.add_argument("--engine", default=DEFAULT_ENGINE)
     a = ap.parse_args()
     ans = analyse(json.load(open(a.request, encoding="utf8")), a.engine)
-    json.dump(ans, open(a.answer, "w", encoding="utf8"), indent=1)
+    json.dump(ans, open(a.answer, "w", encoding="utf8", newline="\n"), indent=1)
