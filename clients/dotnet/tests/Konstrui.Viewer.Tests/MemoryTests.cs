@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Windows.Threading;
 using Konstrui.Revit.Window;
 using Konstrui.Scene;
 using Xunit.Abstractions;
@@ -70,7 +71,7 @@ public sealed class MemoryTests : ViewerSession
     {
         const int Together = 4, Sets = 4;
         var programs = new List<WeakReference>();
-        void OpenAndEnd()
+        void OpenAndEnd(int open = 0)
         {
             var ends = new List<ManualResetEventSlim>();
             for (var i = 0; i < Together; i++)
@@ -81,6 +82,7 @@ public sealed class MemoryTests : ViewerSession
                 p.Send(ToViewer.Separate);
                 p.Send(Building(2, 2, 3, 3));
                 Assert.True(shown.Wait(30000));
+                Thread.Sleep(open);
                 if (i % 2 == 0) p.Close(); else p.SendText(ToViewer.Test, "crash");
                 programs.Add(new WeakReference(p));
                 ends.Add(ended);
@@ -94,7 +96,8 @@ public sealed class MemoryTests : ViewerSession
             return Read(me, GC.GetTotalMemory(true) / 1024.0);
         }
 
-        OpenAndEnd();
+        // Open for more than a second, so each is asked whether it still answers, and so is this thread.
+        OpenAndEnd(open: 1200);
         var at = new List<Dictionary<string, double>>();
         for (var third = 0; third < 3; third++)
         {
@@ -107,6 +110,8 @@ public sealed class MemoryTests : ViewerSession
 
         static void Collect()
         {
+            // Revit's thread handles its messages all the time. One still waiting here would hold on to the window that sent it.
+            Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.ApplicationIdle, () => { });
             for (var i = 0; i < 3; i++) { GC.Collect(); GC.WaitForPendingFinalizers(); Thread.Sleep(50); }
         }
     }
