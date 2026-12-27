@@ -24,6 +24,7 @@ internal sealed class RevitLink : IDisposable
     public void Left() => Send(FromViewer.Left);
     public void NotInside(string why) => Send(FromViewer.NotInside, s => ViewerWire.WriteText(s, why));
     public void SwitchPlace() => Send(FromViewer.SwitchPlace);
+    public void Help() => Send(FromViewer.Help);
     public void Reload() => Send(FromViewer.Reload);
     public void Busy(bool on) => Send(FromViewer.Busy, s => ViewerWire.WriteLong(s, on ? 1 : 0));
 

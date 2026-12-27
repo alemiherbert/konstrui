@@ -42,6 +42,9 @@ public abstract class ViewerSession : IDisposable
         p.Send(Building(2, 2, 3, 3));
         Assert.Contains("Basic Render", Wait(FromViewer.Card));
         Assert.Matches(@"counts=[1-9][\d,.\s]* triangles", Tell("status"));
+        // Drawn at least once: some things on the graphics card are made with the first frame.
+        var since = Stopwatch.StartNew();
+        while (Tell("status").StartsWith("drawn=0|", StringComparison.Ordinal)) { Assert.True(since.Elapsed.TotalSeconds < 10, "nothing was drawn"); Thread.Sleep(20); }
         return p;
     }
 
@@ -69,7 +72,7 @@ public abstract class ViewerSession : IDisposable
         scene.BeginElement(1);
         scene.AddPolymesh(Array.ConvertAll(mesh.Positions, x => (double)x), Array.Empty<double>(), NormalDistribution.AtEachPoint, mesh.Triangles);
         scene.EndElement();
-        return new ViewerModel("test", TimeSpan.Zero, "", scene.Build(), mesh);
+        return new ViewerModel("test", TimeSpan.Zero, "", scene.Build(), mesh) { File = "test.rvt", Views = new[] { new NamedView("Floor Plans", "Level 1", 0, Math.PI / 2), new NamedView("Elevations", "East & West", -Math.PI / 2, 0) } };
     }
 
     protected static bool IsRunning(int id)

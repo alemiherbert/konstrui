@@ -136,3 +136,62 @@ float4 ScenePS(PixelIn i) : SV_Target
     float3 rgb = i.Color.rgb * (0.35 + 0.65 * l);
     return float4(rgb, i.Color.a);
 }
+
+// ---------- The view cube: drawn by itself, then laid over the scene ----------
+
+Texture2D<float> Labels : register(t1); // how much ink, 0 to 1
+Texture2D<float4> Layer : register(t2); // the cube as drawn, colours times opacity
+SamplerState LabelSampler : register(s0);
+SamplerState LayerSampler : register(s1);
+
+struct OverlayIn
+{
+    float3 Pos   : POSITION;   // x and y over the picture, and how far away
+    float2 Label : TEXCOORD;
+    float4 Fill  : COLOR0;
+    float4 Ink   : COLOR1;
+};
+
+struct OverlayOut
+{
+    float4 Clip  : SV_Position;
+    float2 Label : TEXCOORD;
+    float4 Fill  : COLOR0;
+    float4 Ink   : COLOR1;
+};
+
+struct LayerOut
+{
+    float4 Clip : SV_Position;
+    float2 At   : TEXCOORD;
+};
+
+OverlayOut OverlayVS(OverlayIn i)
+{
+    OverlayOut o;
+    o.Clip = float4(i.Pos.xy, 0.5, 1.0) * i.Pos.z; // so words on slanted faces run in perspective
+    o.Label = i.Label;
+    o.Fill = i.Fill;
+    o.Ink = i.Ink;
+    return o;
+}
+
+float4 OverlayPS(OverlayOut i) : SV_Target
+{
+    float4 c = lerp(i.Fill, i.Ink, Labels.Sample(LabelSampler, i.Label));
+    return float4(c.rgb * c.a, c.a);
+}
+
+// One triangle that covers the whole viewport, from the corner's number alone.
+LayerOut LayerVS(uint id : SV_VertexID)
+{
+    LayerOut o;
+    o.At = float2((id << 1) & 2, id & 2);
+    o.Clip = float4(o.At * float2(2.0, -2.0) + float2(-1.0, 1.0), 0.5, 1.0);
+    return o;
+}
+
+float4 LayerPS(LayerOut i) : SV_Target
+{
+    return Layer.Sample(LayerSampler, i.At) * DrawColor.a;
+}

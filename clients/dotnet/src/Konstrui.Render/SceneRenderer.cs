@@ -26,7 +26,7 @@ public sealed class DrawSettings
     public bool ColorByMovement { get; set; }
     public ColorMap? ColorMap { get; set; }
 
-    /// <summary>How much nearer lines are drawn than the faces they lie on (fraction of distance).</summary>
+    /// <summary>How much nearer lines are drawn than the faces they lie on (fraction of distance). The analytical faces themselves come half as much nearer than the building's.</summary>
     public float LineDepthBias { get; set; } = 0.002f;
 }
 
@@ -102,7 +102,7 @@ public sealed class SceneRenderer : IDisposable
             c.OMSetBlendState(p.Opaque);
             if (s.ShowAnalysisSurfaces && analysis.Triangles != null)
             {
-                SetDraw(DrawMode.Surface, s.ColorByMovement, 0f);
+                SetDraw(DrawMode.Surface, s.ColorByMovement, s.LineDepthBias / 2); // in front of a floor or wall in the same plane, behind its own lines
                 c.RSSetState(p.Solid);
                 c.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
                 c.IASetIndexBuffer(analysis.Triangles, Vortice.DXGI.Format.R32_UInt, 0);

@@ -73,6 +73,77 @@ public class RenderTests : IClassFixture<WarpFixture>
     }
 
     [WindowsFact]
+    public void The_view_cube_is_drawn_over_the_scene_in_its_corner()
+    {
+        const int w = 1100, h = 1000, cell = 32;
+        // Labels: ink in the middle of FRONT's cell only.
+        var labels = new byte[ViewCube.LabelColumns * cell * ViewCube.LabelRows * cell];
+        for (var y = 12; y < 20; y++) for (var x = 12; x < 20; x++) labels[y * ViewCube.LabelColumns * cell + x] = 255;
+        using var overlay = new OverlayRenderer(Gpu, R.Pipeline);
+        overlay.SetLabels(labels, ViewCube.LabelColumns * cell, ViewCube.LabelRows * cell);
+        using var target = new OffscreenTarget(Gpu, w, h);
+        var cube = new ViewCube();
+        cube.Place(w, h, 1);
+        var cam = new OrbitCamera { Yaw = 0, Pitch = 0, Distance = 40 };
+        var corners = new List<OverlayVertex>();
+        var white = new DrawSettings { Background = new Color4(1, 1, 1, 1) };
+
+        byte[] Picture(CubeSpot over, float awake)
+        {
+            R.Draw(target, cam, null, null, ShapeFrame.None, white);
+            cube.Build(cam, over, awake, corners);
+            overlay.Draw(target, cube.Left, 0, cube.Side, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(corners), ViewCube.Opacity(awake));
+            return target.ReadPixels();
+        }
+        // A point of FRONT, from its middle in half sides (y up), and a point of the small parts' square.
+        int middleX = cube.Left + cube.Side / 2, middleY = cube.Side / 2;
+        (int R, int G, int B) Front(byte[] px, float x, float y) { var k = cube.Scale * 1.08f; return At(px, (int)(middleX + x * k), (int)(middleY - y * k)); }
+        (int R, int G, int B) At(byte[] px, int x, int y) { var i = (y * w + x) * 4; return (px[i + 2], px[i + 1], px[i]); }
+        void Near((int R, int G, int B) wanted, (int R, int G, int B) got) => Assert.True(Math.Abs(wanted.R - got.R) <= 2 && Math.Abs(wanted.G - got.G) <= 2 && Math.Abs(wanted.B - got.B) <= 2, $"{wanted} wanted, {got} drawn");
+
+        // The colours are those read from Revit 2025's own cube.
+        var plain = Picture(default, 1);
+        Near((221, 221, 221), Front(plain, 0.8f, 0.8f));     // lighter towards the top
+        Near((182, 182, 182), Front(plain, 0.8f, -0.8f));
+        Near((178, 185, 195), Front(plain, 0.5f, 0.5f));     // tinted: it is the nearest view
+        Near((68, 76, 86), Front(plain, 0, 0));              // the word's ink
+        Near((172, 204, 231), Front(Picture(new CubeSpot(CubePart.Cube, 0, -1, 0), 1), 0.5f, 0.5f)); // under the mouse
+        Near((255, 255, 255), At(plain, 200, 500));          // the scene, untouched elsewhere
+
+        // Asleep, all of it at half strength and the small parts gone.
+        var asleep = Picture(default, 0);
+        Near((238, 238, 238), Front(asleep, 0.8f, 0.8f));
+        Near((225, 227, 229), Front(asleep, 0.5f, 0.45f));
+        var home = (X: (int)(middleX - 72f * cube.Side / 270), Y: (int)(middleY - 105f * cube.Side / 270));
+        Near((229, 229, 229), At(plain, home.X, home.Y));
+        Near((255, 255, 255), At(asleep, home.X, home.Y));
+
+        // What is drawn next is drawn as before.
+        using var scene = new GpuScene(Gpu, Boxes((0, 0, 0, new Rgba(255, 0, 0), 50)));
+        R.Draw(target, cam, scene, null, ShapeFrame.None, white);
+        Assert.True(At(target.ReadPixels(), middleX, middleY) is { R: > 50, G: 0, B: 0 });
+    }
+
+    [WindowsFact]
+    public void Parallel_projection_draws_and_hides_as_perspective_does()
+    {
+        // A small box in front of a large one: the same size whatever its distance, and still in front.
+        foreach (var away in new[] { -40.0, -10.0 })
+        {
+            using var scene = new GpuScene(Gpu, Boxes((0, 0, 0, new Rgba(0, 0, 255), 6), (0, away, 0, new Rgba(255, 0, 0), 2)));
+            using var target = new OffscreenTarget(Gpu, W, H);
+            var cam = Front();
+            (cam.Parallel, cam.Reach) = (true, 60);
+            R.Draw(target, cam, scene, null, ShapeFrame.None, Plain);
+            var px = target.ReadPixels();
+            Assert.True(Pixel(px, W / 2, H / 2) is { R: > 50, B: 0 });
+            var wide = Enumerable.Range(0, W).Count(x => Pixel(px, x, H / 2).R > 50);
+            var expected = 2 / (2 * 10 * MathF.Tan(cam.FieldOfView / 2)) * H;
+            Assert.InRange(wide, expected - 2, expected + 2);
+        }
+    }
+
+    [WindowsFact]
     public void The_software_renderer_takes_over_when_every_card_has_failed()
     {
         var all = GpuDevice.ListAdapters().Select(a => a.Description).ToHashSet();

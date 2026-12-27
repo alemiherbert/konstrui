@@ -30,6 +30,7 @@ public sealed class MemoryTests : ViewerSession
     [InlineData("results 1", "shape 1", "colour", "orbit 40", "play", "shape 0", "colour", "play", "results 0")]
     [InlineData("ghost", "size 700", "orbit 40", "ghost", "size 900")]
     [InlineData("results 1", "check", "results 0")]
+    [InlineData("mouse shift 300 300 420 340", "mouse middle 300 300 340 320", "mouse wheel 300 300", "point 700 60", "mouse double 300 300")]
     public void The_window_leaves_nothing_behind(params string[] steps)
     {
         Showing();
@@ -134,7 +135,9 @@ public sealed class MemoryTests : ViewerSession
             at.Add(Read(p, double.Parse(status["managed"], CultureInfo.InvariantCulture), double.Parse(status["references"], CultureInfo.InvariantCulture)));
         }
         var found = Growth(at, Rounds);
-        return objects[0] == objects[2] ? found : $"{found} graphics objects: {objects[0]} -> {objects[2]}";
+        // Only what differs, so the message says which kind it is.
+        var kinds = objects.Select(o => o.Split(", ")).ToArray();
+        return objects[0] == objects[2] ? found : $"{found} graphics objects: {string.Join(", ", kinds[0].Except(kinds[2]))} -> {string.Join(", ", kinds[2].Except(kinds[0]))}";
     }
 
     private string Objects() { Tell("collect"); return Tell("objects"); }
