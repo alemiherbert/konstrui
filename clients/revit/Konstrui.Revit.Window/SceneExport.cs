@@ -14,30 +14,79 @@ internal sealed class SceneExport : IExportContext
     private const double FeetToMetres = 0.3048;
     private readonly SceneBuilder _b;
     private readonly Stack<int> _scopes = new();
+    private readonly Stack<Document> _files = new(); // the file, and any linked ones being read inside it
     private int _nextScope;
+    private ElementId? _leftOut;
     private double[] _points = new double[3 * 1024];
     private double[] _normals = new double[3 * 1024];
     private int[] _facets = new int[3 * 1024];
 
-    private SceneExport(SceneBuilderOptions options)
+    private SceneExport(Document doc, SceneBuilderOptions options)
     {
+        _files.Push(doc);
         _b = new SceneBuilder(options);
         _scopes.Push(0);
     }
 
-    /// <summary>The view to read: the active 3D view, else the default {3D} view.</summary>
-    public static View3D? PickView(Document doc, View? active)
+    /// <summary>The view to read: the active 3D view, else the one shown before, else the default {3D} view.</summary>
+    public static View3D? PickView(Document doc, View? active, ElementId? before)
     {
         if (active is View3D { IsTemplate: false } a) return a;
+        if (before != null && doc.GetElement(before) is View3D { IsTemplate: false } b) return b;
         return new FilteredElementCollector(doc).OfClass(typeof(View3D)).Cast<View3D>()
             .Where(v => !v.IsTemplate)
             .OrderByDescending(v => v.Name == "{3D}")
             .FirstOrDefault(v => v.Name == "{3D}");
     }
 
+    /// <summary>How Revit's own view looks at the model, and where true north is.</summary>
+    public static ViewerView LookOf(Document doc, View3D view)
+    {
+        var (yaw, pitch) = Along(view);
+        return new ViewerView(yaw, pitch, !view.IsPerspective, doc.ActiveProjectLocation?.GetProjectPosition(XYZ.Zero)?.Angle ?? 0);
+    }
+
+    /// <summary>The file's views that look along some direction, by kind: what "Orient to View" on the view cube offers.</summary>
+    public static IReadOnlyList<NamedView> Views(Document doc)
+    {
+        (int, string)? Kind(ViewType t) => t switch
+        {
+            ViewType.FloorPlan => (0, "Floor Plans"), ViewType.EngineeringPlan => (1, "Structural Plans"), ViewType.CeilingPlan => (2, "Reflected Ceiling Plans"),
+            ViewType.AreaPlan => (3, "Area Plans"), ViewType.Elevation => (4, "Elevations"), ViewType.Section => (5, "Sections"), ViewType.ThreeD => (6, "3D Views"),
+            _ => null,
+        };
+        var all = new List<(int Order, NamedView View)>();
+        foreach (var v in new FilteredElementCollector(doc).OfClass(typeof(View)).Cast<View>())
+        {
+            if (v.IsTemplate || Kind(v.ViewType) is not var (order, group)) continue;
+            try
+            {
+                var (yaw, pitch) = Along(v);
+                all.Add((order, new NamedView(group, v.Name, yaw, pitch)));
+            }
+            catch (Autodesk.Revit.Exceptions.ApplicationException) { /* a view with no direction to give */ }
+        }
+        return all.OrderBy(v => v.Order).ThenBy(v => v.View.Name, StringComparer.CurrentCultureIgnoreCase).Select(v => v.View).ToArray();
+    }
+
+    /// <summary>Which way a view looks, as a yaw and a pitch in radians (see <see cref="ViewerView"/>).</summary>
+    private static (double Yaw, double Pitch) Along(View view)
+    {
+        XYZ ahead, up;
+        if (view is View3D v)
+        {
+            var o = v.GetOrientation();
+            (ahead, up) = (o.ForwardDirection, o.UpDirection);
+        }
+        else (ahead, up) = (-view.ViewDirection, view.UpDirection);
+        // Looking straight down or up, only what is up on screen says how the view is turned.
+        var yaw = Math.Abs(ahead.Z) < 0.9999 ? Math.Atan2(ahead.X, ahead.Y) : ahead.Z < 0 ? Math.Atan2(up.X, up.Y) : Math.Atan2(-up.X, -up.Y);
+        return (yaw, Math.Asin(Math.Clamp(-ahead.Z, -1, 1)));
+    }
+
     public static SceneModel Run(Document doc, View3D view, CancellationToken cancel, out string notes)
     {
-        var context = new SceneExport(new SceneBuilderOptions { UnitsToMetres = FeetToMetres, Cancel = cancel });
+        var context = new SceneExport(doc, new SceneBuilderOptions { UnitsToMetres = FeetToMetres, Cancel = cancel });
         using var exporter = new CustomExporter(doc, context)
         {
             IncludeGeometricObjects = false,
@@ -58,11 +107,22 @@ internal sealed class SceneExport : IExportContext
 
     public RenderNodeAction OnElementBegin(ElementId elementId)
     {
+        // The heads of levels and grids come as loose filled shapes, without their lines and text.
+        if (_files.Peek().GetElement(elementId)?.Category?.CategoryType == CategoryType.Annotation)
+        {
+            _leftOut = elementId;
+            return RenderNodeAction.Skip;
+        }
+        _leftOut = null; // a linked file may use the same number for something else
         _b.BeginElement(elementId.Value);
         return RenderNodeAction.Proceed;
     }
 
-    public void OnElementEnd(ElementId elementId) => _b.EndElement();
+    public void OnElementEnd(ElementId elementId)
+    {
+        if (elementId == _leftOut) _leftOut = null;
+        else _b.EndElement();
+    }
 
     public RenderNodeAction OnInstanceBegin(InstanceNode node)
     {
@@ -77,6 +137,7 @@ internal sealed class SceneExport : IExportContext
     public RenderNodeAction OnLinkBegin(LinkNode node)
     {
         _scopes.Push(++_nextScope);
+        _files.Push(node.GetDocument() ?? _files.Peek());
         _b.BeginLink(ToAffine(node.GetTransform()));
         return RenderNodeAction.Proceed;
     }
@@ -85,6 +146,7 @@ internal sealed class SceneExport : IExportContext
     {
         _b.EndLink();
         if (_scopes.Count > 1) _scopes.Pop();
+        if (_files.Count > 1) _files.Pop();
     }
 
     public RenderNodeAction OnFaceBegin(FaceNode node) => RenderNodeAction.Proceed;

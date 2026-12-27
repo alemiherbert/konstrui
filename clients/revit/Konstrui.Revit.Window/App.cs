@@ -2,15 +2,21 @@ using System.Diagnostics;
 using System.Reflection;
 using Autodesk.Revit.Attributes;
 using Autodesk.Revit.DB;
+using Autodesk.Revit.DB.Events;
 using Autodesk.Revit.UI;
 using Konstrui.Scene;
 
 namespace Konstrui.Revit.Window;
 
-/// <summary>The add-in: a "3D window" button on the Konstrui tab, and the event that rereads the model.</summary>
+/// <summary>
+/// The add-in: a "3D window" button on the Konstrui tab, and the event that rereads the model. Each open
+/// Revit file has a 3D window of its own, as it has views of its own. Everything here runs on Revit's thread.
+/// </summary>
 public sealed class App : IExternalApplication
 {
     private static ExternalEvent? _readEvent;
+    private static readonly List<Document> ToRead = new();
+    private static readonly Dictionary<int, ViewerHost> Closing = new();
 
     public Result OnStartup(UIControlledApplication application)
     {
@@ -22,13 +28,14 @@ public sealed class App : IExternalApplication
             b.ToolTip = "Opens Konstrui's own 3D window with the building and its analytical model, drawn on the graphics card.";
         _readEvent = ExternalEvent.Create(new ReadHandler());
         // Tile Views and Tab Views arrange only Revit's own views: hear them, so the tab can follow. The commands themselves are left alone.
-        Hear(application, PostableCommand.TileViews, () => ViewerHost.Current?.RevitArranges(tile: true));
-        Hear(application, PostableCommand.TabViews, () => ViewerHost.Current?.RevitArranges(tile: false));
-        // Take Konstrui's tab away before Revit saves its layout and closes, and with the last model.
-        application.ApplicationClosing += (_, _) => Guard.Run("Revit closing", () => ViewerHost.Current?.CloseAtOnce());
-        application.ControlledApplication.DocumentClosed += (sender, _) => Guard.Run("model closed", () =>
+        Hear(application, PostableCommand.TileViews, () => { foreach (var h in ViewerHost.All) h.RevitArranges(tile: true); });
+        Hear(application, PostableCommand.TabViews, () => { foreach (var h in ViewerHost.All) h.RevitArranges(tile: false); });
+        // Take Konstrui's tabs away before Revit saves its layout and closes, and each with its file.
+        application.ApplicationClosing += (_, _) => Guard.Run("Revit closing", ViewerHost.CloseAllAtOnce);
+        application.ControlledApplication.DocumentClosing += (_, e) => Guard.Run("file closing", () => { if (WindowOf(e.Document) is { } h) Closing[e.DocumentId] = h; });
+        application.ControlledApplication.DocumentClosed += (_, e) => Guard.Run("file closed", () =>
         {
-            if (sender is Autodesk.Revit.ApplicationServices.Application { Documents.IsEmpty: true } && ViewerHost.Current is { InTab: true } host) host.Close();
+            if (Closing.Remove(e.DocumentId, out var h) && e.Status == RevitAPIEventStatus.Succeeded) h.Close();
         });
         return Result.Succeeded;
     }
@@ -41,23 +48,39 @@ public sealed class App : IExternalApplication
 
     public Result OnShutdown(UIControlledApplication application)
     {
-        Guard.Run("Revit closing", () => ViewerHost.Current?.CloseAtOnce());
+        Guard.Run("Revit closing", ViewerHost.CloseAllAtOnce);
         _readEvent?.Dispose();
         _readEvent = null;
         return Result.Succeeded;
     }
 
-    /// <summary>Has the model read into the window when Revit is next free. False if Revit does not take the request.</summary>
-    internal static bool AskForModel() => _readEvent?.Raise() is ExternalEventRequest.Accepted or ExternalEventRequest.Pending;
+    /// <summary>The 3D window of a file, if it has one.</summary>
+    internal static ViewerHost? WindowOf(Document file) =>
+        ViewerHost.All.FirstOrDefault(h => h.RevitFile is Document { IsValidObject: true } d && d.Equals(file));
 
-    /// <summary>Reads the open model and hands it to the window. Must run on Revit's thread.</summary>
-    internal static void ReadInto(ViewerHost host, UIApplication ui)
+    /// <summary>Has a file's model read into its window when Revit is next free. False if Revit does not take the request.</summary>
+    internal static bool AskForModel(object file)
     {
-        var uidoc = ui.ActiveUIDocument;
-        if (uidoc == null) { host.Failed("Open a Revit model first."); return; }
-        var doc = uidoc.Document;
-        var view = SceneExport.PickView(doc, uidoc.ActiveView);
+        if (file is not Document { IsValidObject: true } doc) return false;
+        if (!ToRead.Contains(doc)) ToRead.Add(doc);
+        return _readEvent?.Raise() is ExternalEventRequest.Accepted or ExternalEventRequest.Pending;
+    }
+
+    internal static void ReadWaiting(UIApplication ui)
+    {
+        var files = ToRead.ToArray();
+        ToRead.Clear();
+        foreach (var f in files)
+            if (f.IsValidObject && WindowOf(f) is { } host) Guard.Run("reading the model", () => ReadInto(host, f, ui));
+    }
+
+    /// <summary>Reads a file's model and hands it to its window. The file need not be the one in front.</summary>
+    private static void ReadInto(ViewerHost host, Document doc, UIApplication ui)
+    {
+        var front = ui.ActiveUIDocument;
+        var view = SceneExport.PickView(doc, front != null && front.Document.Equals(doc) ? front.ActiveView : null, host.View as ElementId);
         if (view == null) { host.Failed("Open a 3D view in Revit (or keep the default {3D} view) so Konstrui knows what to show."); return; }
+        host.View = view.Id;
         var cancel = host.NewRead();
         host.Status($"Reading \"{view.Name}\" from Revit…");
         try
@@ -67,7 +90,7 @@ public sealed class App : IExternalApplication
             if (cancel.IsCancellationRequested) return;
             var analytical = AnalyticalExport.Run(doc, out var analyticalNotes);
             var notes = string.Join(" ", new[] { sceneNotes, analyticalNotes }.Where(s => s.Length > 0));
-            host.Deliver(new ViewerModel(view.Name, clock.Elapsed, notes, scene, analytical));
+            host.Deliver(new ViewerModel(view.Name, clock.Elapsed, notes, scene, analytical, SceneExport.LookOf(doc, view)) { File = host.FileName, Views = SceneExport.Views(doc) });
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
@@ -79,7 +102,7 @@ public sealed class App : IExternalApplication
     }
 }
 
-/// <summary>Opens the window (or brings it forward) and reads the model into it.</summary>
+/// <summary>Opens the 3D window of the file in front (or brings it forward) and reads the model into it.</summary>
 [Transaction(TransactionMode.ReadOnly)]
 public sealed class OpenWindowCommand : IExternalCommand
 {
@@ -88,7 +111,9 @@ public sealed class OpenWindowCommand : IExternalCommand
         try
         {
             var ui = commandData.Application;
-            if (ViewerHost.OpenOrShow(ui.MainWindowHandle, LookOf(ui), App.AskForModel) is not { } problem) return Result.Succeeded;
+            if (ui.ActiveUIDocument?.Document is not { } doc) { message = "Open a Revit model first."; return Result.Failed; }
+            var problem = App.WindowOf(doc) is { } open ? open.Show() : ViewerHost.Open(ui.MainWindowHandle, LookOf(ui), doc, doc.PathName.Length > 0 ? Path.GetFileName(doc.PathName) : doc.Title, App.AskForModel);
+            if (problem == null) return Result.Succeeded;
             message = problem;
         }
         catch (Exception ex)
@@ -110,10 +135,7 @@ public sealed class OpenWindowCommand : IExternalCommand
 /// <summary>Reads the model into the window when Revit is free: after it opens, and on "Reload from Revit".</summary>
 internal sealed class ReadHandler : IExternalEventHandler
 {
-    public void Execute(UIApplication app)
-    {
-        if (ViewerHost.Current is { } host) Guard.Run("reading the model", () => App.ReadInto(host, app));
-    }
+    public void Execute(UIApplication app) => Guard.Run("reading the models", () => App.ReadWaiting(app));
 
     public string GetName() => "Konstrui: read the model into the 3D window";
 }
