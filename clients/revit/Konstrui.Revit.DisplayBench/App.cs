@@ -53,10 +53,10 @@ public sealed class App : IExternalApplication
         return Result.Succeeded;
     }
 
-    internal void StartBench(BenchPlan plan)
+    internal void StartBench(BenchPlan plan, GraphicsCard.Info? card = null)
     {
         Bench?.Stop();
-        Bench = new BenchRunner(Server, plan, RevitVersion);
+        Bench = new BenchRunner(Server, plan, RevitVersion) { Card = card };
         Hook();
     }
 

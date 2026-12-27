@@ -17,7 +17,8 @@ internal sealed class Scene
     private static int _nextVersion;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
 
-    public Scene(DisplayMesh mesh, NodalField? shape, float scale, bool animate, FillMode mode, string title, int preuploadFrames = 24)
+    public Scene(DisplayMesh mesh, NodalField? shape, float scale, bool animate, FillMode mode, string title, int preuploadFrames = 24,
+        long preuploadBudgetBytes = 768L << 20)
     {
         Mesh = mesh;
         Shape = shape;
@@ -26,6 +27,7 @@ internal sealed class Scene
         Mode = mode;
         Title = title;
         PreuploadFrames = preuploadFrames;
+        PreuploadBudgetBytes = preuploadBudgetBytes;
         Version = Interlocked.Increment(ref _nextVersion);
 
         // Colour every node by how far the shape moves it, in 12 bands from zero to the largest movement.
@@ -55,6 +57,9 @@ internal sealed class Scene
     public FillMode Mode { get; }
     public string Title { get; }
     public int PreuploadFrames { get; }
+
+    /// <summary>Most memory the pre-made frames may take together.</summary>
+    public long PreuploadBudgetBytes { get; }
     public int Version { get; }
     public ColorMap Map { get; }
 

@@ -158,13 +158,16 @@ public sealed class SpeedTestCommand : IExternalCommand
     {
         var app = Ui.AppOrFail(ref message);
         if (app == null || !Ui.HasView(commandData, ref message)) return Result.Failed;
-        var plan = new BenchPlan();
+        var card = GraphicsCard.Find();
+        var budget = BenchPlan.BudgetForGraphicsMemory(card?.DedicatedBytes ?? 0);
+        var plan = new BenchPlan { PreuploadBudgetBytes = budget };
         var view = commandData.Application.ActiveUIDocument.ActiveView;
         var d = new TaskDialog("Konstrui speed test")
         {
             MainInstruction = "Run the display speed test?",
             MainContent =
-                $"It animates generated buildings in the active view ({view.Name}) in up to {Enum.GetValues<FillMode>().Length} ways each. " +
+                $"It animates generated buildings in the active view ({view.Name}) in up to {plan.Cases().Count(c => c.TargetTriangles == plan.Sizes[0])} ways each. " +
+                $"Pre-made frames may use up to {budget >> 20:N0} MB ({GraphicsCard.Describe(card)}). " +
                 $"Revit's own per-vertex methods are left out above {plan.StreamRefillTriangleLimit:N0} triangles, where each draw would take seconds. " +
                 "Revit may stop responding for several seconds while it loads the biggest mesh.\n\n" +
                 "Leave Revit alone while it runs: don't move the view or switch windows. A 3D view at a fixed angle gives the most useful numbers. " +
@@ -176,12 +179,12 @@ public sealed class SpeedTestCommand : IExternalCommand
         d.AddCommandLink(TaskDialogCommandLinkId.CommandLink2, $"All sizes, {plan.Sizes[0]:N0} to {largest:N0} triangles", "A few minutes.");
         switch (d.Show())
         {
-            case TaskDialogResult.CommandLink1: plan = new BenchPlan { Sizes = new[] { largest } }; break;
+            case TaskDialogResult.CommandLink1: plan = new BenchPlan { Sizes = new[] { largest }, PreuploadBudgetBytes = budget }; break;
             case TaskDialogResult.CommandLink2: break;
             default: return Result.Cancelled;
         }
         app.StopAll();
-        app.StartBench(plan);
+        app.StartBench(plan, card);
         return Result.Succeeded;
     }
 }

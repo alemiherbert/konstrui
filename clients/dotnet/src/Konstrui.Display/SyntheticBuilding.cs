@@ -83,6 +83,25 @@ public sealed class SyntheticBuilding
     }
 
     /// <summary>
+    /// The sway of <see cref="SwayShape"/> plus every slab sagging between its columns (up to 0.2 m
+    /// at mid-bay), so no floor moves as a rigid plate: the hard case for the display, where every
+    /// vertex changes every frame.
+    /// </summary>
+    public NodalField SwayAndSagShape()
+    {
+        var p = Mesh.Positions;
+        var v = SwayShape().Values.ToArray();
+        for (var i = 0; i < p.Length; i += 3)
+        {
+            if (p[i + 2] <= 0) continue; // the base does not sag
+            var sx = Math.Sin(Math.PI * (p[i] % Bay) / Bay);
+            var sy = Math.Sin(Math.PI * (p[i + 1] % Bay) / Bay);
+            v[i + 2] = (float)(-0.2 * Math.Abs(sx * sy));
+        }
+        return new NodalField(v);
+    }
+
+    /// <summary>
     /// The model in the engine's JSON form: concrete (E 30,000 MPa, ν 0.2), 200 mm slabs, 400 mm
     /// square columns, a 5 kN/m² pressure on every slab quad when <paramref name="withSlabLoad"/>.
     /// </summary>

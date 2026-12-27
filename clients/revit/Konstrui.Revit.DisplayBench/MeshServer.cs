@@ -87,20 +87,27 @@ internal sealed class MeshServer : IDirectContext3DServer
             }
 
             var frame = 0;
+            var factor = scene.Factor();
             if (scene.Animate)
             {
                 if (BenchPlan.RefillsEveryFrame(scene.Mode))
                 {
                     var f0 = Stopwatch.GetTimestamp();
-                    _gpu.Fill(0, scene.Factor());
+                    _gpu.Fill(0, factor);
                     fillMs = Stopwatch.GetElapsedTime(f0).TotalMilliseconds;
                 }
-                else if (scene.Mode == FillMode.Preuploaded && _gpu.FramesPerCycle > 1)
+                else if (BenchPlan.Preuploads(scene.Mode))
                 {
-                    frame = scene.Animation.FrameIndex(scene.Elapsed, _gpu.FramesPerCycle);
+                    if (_gpu.FramesPerCycle > 1)
+                    {
+                        var loopFrame = scene.Animation.FrameIndex(scene.Elapsed, _gpu.FramesPerCycle);
+                        frame = _gpu.SlotOf(loopFrame);
+                        factor = _gpu.FactorOf(loopFrame);
+                    }
+                    else factor = 1f; // fell back to one held frame: keep parts moved whole with it
                 }
             }
-            _gpu.Draw(frame);
+            _gpu.Draw(frame, factor);
         }
         catch (Exception ex)
         {

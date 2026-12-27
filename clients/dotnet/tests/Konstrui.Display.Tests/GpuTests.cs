@@ -160,11 +160,13 @@ public class GpuTests
     {
         var p = new BenchPlan();
         var cases = p.Cases();
-        // Every size in every mode, except the two per-vertex stream modes at 5 million triangles.
-        Assert.Equal(BenchPlan.DefaultSizes.Length * Enum.GetValues<FillMode>().Length - 2, cases.Count);
-        Assert.Equal(new[] { FillMode.Static, FillMode.RawRefill, FillMode.RawRefillShaded, FillMode.Preuploaded },
+        // Every size in every mode, the two lean modes twice (once per shape), except the two
+        // per-vertex stream modes at 5 million triangles.
+        Assert.Equal(BenchPlan.DefaultSizes.Length * (Enum.GetValues<FillMode>().Length + 2) - 2, cases.Count);
+        Assert.Equal(new[] { FillMode.Static, FillMode.RawRefill, FillMode.RawRefillShaded, FillMode.Preuploaded,
+                FillMode.RawRefillParallel, FillMode.RefillLean, FillMode.RefillLean, FillMode.PreuploadedLean, FillMode.PreuploadedLean },
             cases.Where(c => c.TargetTriangles == 5_000_000).Select(c => c.Mode));
-        Assert.Equal(6, cases.Count(c => c.TargetTriangles == 500_000));
+        Assert.Equal(11, cases.Count(c => c.TargetTriangles == 500_000));
         Assert.Equal(cases.Count, cases.Distinct().Count());
         Assert.Equal(new BenchCase(2_000, FillMode.Static), cases[0]);
         Assert.True(BenchPlan.RefillsEveryFrame(FillMode.RawRefillShaded));
@@ -172,6 +174,12 @@ public class GpuTests
         Assert.True(BenchPlan.Shaded(FillMode.StreamRefillShaded));
         Assert.True(BenchPlan.Raw(FillMode.Preuploaded));
         Assert.False(BenchPlan.Raw(FillMode.StreamRefill));
+        Assert.True(BenchPlan.RefillsEveryFrame(FillMode.RefillLean));
+        Assert.True(BenchPlan.Preuploads(FillMode.PreuploadedLean));
+        Assert.False(BenchPlan.Preuploads(FillMode.RefillLean));
+        Assert.True(BenchPlan.FillsInParallel(FillMode.RawRefillParallel));
+        Assert.False(BenchPlan.FillsInParallel(FillMode.RawRefill));
+        Assert.False(BenchPlan.Shaded(FillMode.PreuploadedLean));
     }
 
     [Fact]
@@ -230,7 +238,7 @@ public class GpuTests
         Assert.Equal(10, r.Intervals.Count);
         Assert.Equal(50, r.Interval.PerSecond, 6);
         var row = r.CsvRow();
-        Assert.StartsWith("20000,RawRefill,19200,9000,1,11,25,50,20,20,4,4,1,1,0.5,3.5,0,", row);
+        Assert.StartsWith("20000,RawRefill,Sway,19200,9000,1,11,25,50,20,20,4,4,1,1,0.5,3.5,0,,", row);
         Assert.EndsWith(",\"View3D ViewPlan\",\"has \"\"quotes\"\"\"", row);
         Assert.Equal(CaseRecorder.CsvHeader.Split(',').Length, row.Split(',').Length);
     }
