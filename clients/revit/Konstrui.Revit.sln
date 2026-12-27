@@ -9,6 +9,12 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Konstrui.Display", "..\dotn
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Konstrui.Engine", "..\dotnet\src\Konstrui.Engine\Konstrui.Engine.csproj", "{C01D3922-DCDC-4208-A133-CCD6A9F6115A}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Konstrui.Revit.Window", "Konstrui.Revit.Window\Konstrui.Revit.Window.csproj", "{219CD69C-FA04-4336-B45B-857AB55831B2}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Konstrui.Scene", "..\dotnet\src\Konstrui.Scene\Konstrui.Scene.csproj", "{730EB5F5-C556-42D5-BA5C-F32A10E54BA9}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Konstrui.Render", "..\dotnet\src\Konstrui.Render\Konstrui.Render.csproj", "{47FC7F52-384E-4FFC-BC16-3B3EC7271EC2}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -30,5 +36,17 @@ Global
 		{C01D3922-DCDC-4208-A133-CCD6A9F6115A}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{C01D3922-DCDC-4208-A133-CCD6A9F6115A}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{C01D3922-DCDC-4208-A133-CCD6A9F6115A}.Release|Any CPU.Build.0 = Release|Any CPU
+		{219CD69C-FA04-4336-B45B-857AB55831B2}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{219CD69C-FA04-4336-B45B-857AB55831B2}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{219CD69C-FA04-4336-B45B-857AB55831B2}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{219CD69C-FA04-4336-B45B-857AB55831B2}.Release|Any CPU.Build.0 = Release|Any CPU
+		{730EB5F5-C556-42D5-BA5C-F32A10E54BA9}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{730EB5F5-C556-42D5-BA5C-F32A10E54BA9}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{730EB5F5-C556-42D5-BA5C-F32A10E54BA9}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{730EB5F5-C556-42D5-BA5C-F32A10E54BA9}.Release|Any CPU.Build.0 = Release|Any CPU
+		{47FC7F52-384E-4FFC-BC16-3B3EC7271EC2}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{47FC7F52-384E-4FFC-BC16-3B3EC7271EC2}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{47FC7F52-384E-4FFC-BC16-3B3EC7271EC2}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{47FC7F52-384E-4FFC-BC16-3B3EC7271EC2}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

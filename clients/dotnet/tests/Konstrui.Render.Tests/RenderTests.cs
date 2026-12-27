@@ -65,7 +65,7 @@ public class RenderTests : IClassFixture<WarpFixture>
     [WindowsFact]
     public void Warp_device_is_created_and_shaders_compile_with_fxc()
     {
-        Assert.True(Gpu.Adapter.IsSoftware);
+        Assert.Equal(!WarpFixture.UseCard, Gpu.Adapter.IsSoftware);
         Assert.True(Gpu.FeatureLevel >= Vortice.Direct3D.FeatureLevel.Level_11_0);
         Assert.False(Gpu.IsRemoved);
         Assert.NotEmpty(GpuDevice.ListAdapters());

@@ -9,13 +9,18 @@ public sealed class WindowsFactAttribute : FactAttribute
     }
 }
 
-/// <summary>One WARP device shared by a test class.</summary>
+/// <summary>
+/// One device shared by a test class: WARP, or the computer's own graphics card when the
+/// environment variable KONSTRUI_TEST_GPU is 1.
+/// </summary>
 public sealed class WarpFixture : IDisposable
 {
+    public static bool UseCard => Environment.GetEnvironmentVariable("KONSTRUI_TEST_GPU") == "1";
+
     public WarpFixture()
     {
         if (!OperatingSystem.IsWindows()) return;
-        Gpu = GpuDevice.Create(useWarp: true);
+        Gpu = GpuDevice.Create(useWarp: !UseCard);
         Renderer = new SceneRenderer(Gpu);
     }
 

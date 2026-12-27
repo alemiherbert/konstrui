@@ -129,7 +129,7 @@ public sealed class SwapChainTarget : RenderTarget
         var desc = new SwapChainDescription1((uint)Math.Max(width, 1), (uint)Math.Max(height, 1), Format.B8G8R8A8_UNorm, false,
             Usage.RenderTargetOutput, 2, Scaling.Stretch, SwapEffect.FlipDiscard, AlphaMode.Ignore, SwapChainFlags.None);
         _swap = gpu.Factory.CreateSwapChainForHwnd(gpu.Device, hwnd, desc, null, null);
-        // Konstrui handles Alt+Enter itself (it does not): stop DXGI making the window full screen.
+        // Stop DXGI making the window full screen on Alt+Enter.
         gpu.Factory.MakeWindowAssociation(hwnd, WindowAssociationFlags.IgnoreAltEnter);
         _back = _swap.GetBuffer<ID3D11Texture2D>(0);
         CreateViews(width, height);
