@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import os
 
-from trace import Trace
+from trace import STOP, Trace
 
 CREATED = "2026-12-27T20:00:00+03:00"
 TABLE = "SCI P363 (Blue Book) section tables, BS EN 10365"
@@ -51,6 +51,11 @@ _result = None
 def force(member, comb, quantity, x, scale=1.0):
     """A member force or deflection, as a magnitude, from the sample frame's analysis answer
     (written by stabileo_adapter.py from samples/models/phase0-frame.json)."""
+    return round(abs(signed(member, comb, quantity, x)) * scale, 4)
+
+
+def signed(member, comb, quantity, x):
+    """A member force with the engine's sign (analysis contract: local axes, dMy/dx = Vz)."""
     global _result
     if _result is None:
         with open(RESULT, encoding="utf8") as f:
@@ -58,7 +63,18 @@ def force(member, comb, quantity, x, scale=1.0):
     res = next(r for r in _result["results"] if r.get("combination") == comb)
     mem = next(m for m in res["members"] if m["id"] == member)
     st = next(s for s in mem["stations"] if abs(s["x"] - x) < 1e-9)
-    return round(abs(st[quantity]) * scale, 4)
+    return st[quantity]
+
+
+def end_moments(member, comb, length):
+    """The two end moments for Annex B's ψ: the larger by size first, as a magnitude, then the other
+    with a sign relative to it (positive for single curvature, negative for double curvature), so
+    ψ = other/larger lies between -1 and 1 whichever end carries the larger moment."""
+    a, b = signed(member, comb, "My", 0.0), signed(member, comb, "My", length)
+    big, small, at_big = (b, a, length) if abs(b) >= abs(a) else (a, b, 0.0)
+    if big == 0:
+        return 0.0, 0.0, at_big
+    return round(abs(big), 4), round(small * (1 if big > 0 else -1), 4) + 0.0, at_big
 
 
 def ana(comb, quantity, x, note):
@@ -138,8 +154,11 @@ def shear(m, comb, x):
     c.calc("V_pl,Rd", "Plastic shear resistance", "A_v*(f_y/sqrt(3))/γ_M0", "kN", "6.2.6(2), eq. 6.18")
     c.decide("Is a shear buckling check needed?", [
         ("h_w/t_w ≤ 72*ε/η", "No: h_w/t_w ≤ 72ε/η, so shear buckling need not be checked.", None),
-        (None, "Yes: check shear buckling to EN 1993-1-5 Section 5.", None),
+        (None, "Yes: shear buckling to EN 1993-1-5 Section 5 is needed, which this check does not cover; "
+               "it stops here.", STOP),
     ], "6.2.6(6)")
+    if c.stopped:
+        return
     c.calc("η_V", "Shear utilisation", "V_Ed/V_pl,Rd", "", "6.2.6(1), eq. 6.17")
     c.verdict("η_V", "Shear force below shear resistance", "Shear force exceeds shear resistance")
 
@@ -148,18 +167,23 @@ def modulus_branches():
     return [
         ("Cl ≤ 2", "Class 1 or 2: use the plastic modulus.", {"W_y": ("W_pl,y", "cm^3", "Section modulus used")}),
         ("Cl ≡ 3", "Class 3: use the elastic modulus.", {"W_y": ("W_el,y", "cm^3", "Section modulus used")}),
-        (None, "Class 4: effective section properties to EN 1993-1-5 are needed; these checks stop here.", None),
+        (None, "Class 4: effective section properties to EN 1993-1-5 are needed; these checks stop here.", STOP),
     ]
 
 
 def bending(m, comb, x, restrained: bool):
     c = m.check("bending", "Bending resistance", "6.2.5", comb, {"x": x, "unit": "m", "note": "mid-span"})
     c.decide("Which section modulus?", modulus_branches(), "6.2.5(2), eqs. 6.13 and 6.14")
+    if c.stopped:
+        return
     c.calc("M_c,Rd", "Design bending resistance", "W_y*f_y/γ_M0", "kNm", "6.2.5(2)")
     c.decide("Does shear reduce the bending resistance?", [
         ("V_Ed ≤ 0.5*V_pl,Rd", "No: V_Ed ≤ 0.5·V_pl,Rd, so no reduction for shear.", None),
-        (None, "Yes: reduce the yield strength of the shear area by (1 − ρ).", None),
+        (None, "Yes: the yield strength of the shear area must be reduced by (1 − ρ), which this check does not "
+               "cover; it stops here.", STOP),
     ], "6.2.8(2)")
+    if c.stopped:
+        return
     if restrained:
         c.note("The slab restrains the compression flange along the whole span, so lateral-torsional "
                "buckling does not govern.", "6.3.2.1")
@@ -169,6 +193,10 @@ def bending(m, comb, x, restrained: bool):
 
 def ltb(m, comb, x, curve_note, where="mid-span", top_flange_load=False, moment="M_Ed"):
     c = m.check("ltb", "Lateral-torsional buckling", "6.3.2", comb, {"x": x, "unit": "m", "note": where})
+    if "W_y" not in m.env:
+        c.note("Needs the section modulus W_y, which an earlier check did not choose.", "6.3.2.2(1)")
+        c.stop("No section modulus for a Class 4 section, so lateral-torsional buckling can't be worked out.")
+        return c
     if top_flange_load:
         c.calc("z_g", "Height of the load above the shear centre: load on the top flange (destabilising)",
                "h/2", "mm", "SCI NCCI SN003b, 3.2")
@@ -307,14 +335,19 @@ def sample_column():
             {"kind": "reference", "document": "SCI NCCI SN003b", "item": "Table 3.1, end moments, ψ = 0, k = 1"}, "geometry")
     m.input("N_Ed", "Design axial force, compression", force("C1", "C2", "N", 4.5), "kN",
             ana("C2", "N", 4.5, "largest of C1 and C2; floors above plus beam reactions"), "loads")
-    m.input("M_y,Ed", "Design moment at the top, major axis", force("C1", "C2", "My", 4.5), "kNm",
-            ana("C2", "My", 4.5, "beam B1 reaction 166.9 kN at h/2 + 100 mm = 227 mm"), "loads")
-    m.input("M_y,Ed,b", "Design moment at the base, major axis", force("C1", "C2", "My", 0.0), "kNm",
-            ana("C2", "My", 0.0, "pinned base"), "loads")
+    m_big, m_other, at_big = end_moments("C1", "C2", 4.5)
+    at_other = 0.0 if at_big else 4.5
+    end = {4.5: "top", 0.0: "base"}
+    m.input("M_y,Ed", f"Design moment, major axis, the larger end ({end[at_big]})", m_big, "kNm",
+            ana("C2", "My", at_big, "beam B1 reaction 166.9 kN at h/2 + 100 mm = 227 mm"), "loads")
+    m.input("M_y,Ed,b", f"Design moment at the other end ({end[at_other]}), + for single curvature", m_other, "kNm",
+            ana("C2", "My", at_other, "pinned base"), "loads")
     classify(m, web_compression=True)
 
     c = m.check("section", "Cross-section: axial force and bending", "6.2.9", "C2", {"x": 4.5, "unit": "m", "note": "top"})
     c.decide("Which section modulus?", modulus_branches(), "6.2.5(2)")
+    if c.stopped:
+        return t.finish()
     c.calc("N_pl,Rd", "Design plastic resistance to compression", "A_a*f_y/γ_M0", "kN", "6.2.4(2), eq. 6.10")
     c.calc("M_pl,y,Rd", "Design plastic moment resistance", "W_y*f_y/γ_M0", "kNm", "6.2.5(2), eq. 6.13")
     c.calc("h_w", "Web depth between flanges", "h - 2*t_f", "mm", "6.2.9.1(4)")
@@ -338,34 +371,41 @@ def sample_column():
     c.calc("λ_y", "Non-dimensional slenderness about y-y", "sqrt(N_Rk/N_cr,y)", "", "6.3.1.2(1), eq. 6.49")
     c.calc("λ_z", "Non-dimensional slenderness about z-z", "sqrt(N_Rk/N_cr,z)", "", "6.3.1.2(1), eq. 6.49")
     c.decide("Can flexural buckling be ignored?", [
-        ("or(λ_z ≤ 0.2; N_Ed ≤ 0.04*N_cr,z)", "Yes: λ ≤ 0.2 or N_Ed ≤ 0.04·N_cr.", None),
-        (None, "No: λ_z > 0.2 and N_Ed > 0.04·N_cr,z, so work out χ.", None),
+        ("or(max(λ_y; λ_z) ≤ 0.2; N_Ed ≤ 0.04*min(N_cr,y; N_cr,z))",
+         "Yes: λ ≤ 0.2 or N_Ed ≤ 0.04·N_cr about both axes; χ is worked out anyway and is 1 or close to it.", None),
+        (None, "No: λ > 0.2 and N_Ed > 0.04·N_cr about at least one axis, so work out χ.", None),
     ], "6.3.1.2(4)")
     c.decide("Which buckling curves for a rolled I or H section?", [
         ("and(h/b > 1.2; t_f ≤ 40mm)", "h/b > 1.2 and t_f ≤ 40 mm: curve a about y-y, curve b about z-z.",
          {"α_y": (0.21, "", "Imperfection factor, y-y"), "α_z": (0.34, "", "Imperfection factor, z-z")}),
         ("and(h/b ≤ 1.2; t_f ≤ 100mm)", "h/b ≤ 1.2 and t_f ≤ 100 mm: curve b about y-y, curve c about z-z.",
          {"α_y": (0.34, "", "Imperfection factor, y-y"), "α_z": (0.49, "", "Imperfection factor, z-z")}),
-        (None, "Outside these rows: choose the curves by hand from Table 6.2.", None),
+        (None, "Outside these rows: the curves must be chosen by hand from Table 6.2; this check stops here.", STOP),
     ], "Table 6.2 and Table 6.1")
-    c.calc("Φ_y", "Value to find χ_y", "0.5*(1 + α_y*(λ_y - 0.2) + λ_y^2)", "", "6.3.1.2(1)")
-    c.calc("χ_y", "Reduction factor about y-y, not more than 1", "min(1/(Φ_y + sqrt(Φ_y^2 - λ_y^2)); 1)", "", "6.3.1.2(1), eq. 6.49")
-    c.calc("Φ_z", "Value to find χ_z", "0.5*(1 + α_z*(λ_z - 0.2) + λ_z^2)", "", "6.3.1.2(1)")
-    c.calc("χ_z", "Reduction factor about z-z, not more than 1", "min(1/(Φ_z + sqrt(Φ_z^2 - λ_z^2)); 1)", "", "6.3.1.2(1), eq. 6.49")
-    c.calc("N_b,y,Rd", "Buckling resistance about y-y", "χ_y*N_Rk/γ_M1", "kN", "6.3.1.1(3), eq. 6.47")
-    c.calc("N_b,z,Rd", "Buckling resistance about z-z", "χ_z*N_Rk/γ_M1", "kN", "6.3.1.1(3), eq. 6.47")
-    c.calc("η_b", "Buckling utilisation, the larger axis", "max(N_Ed/N_b,y,Rd; N_Ed/N_b,z,Rd)", "", "6.3.1.1(1), eq. 6.46")
-    c.verdict("η_b", "Axial force below buckling resistance", "Axial force exceeds buckling resistance")
+    if not c.stopped:
+        c.calc("Φ_y", "Value to find χ_y", "0.5*(1 + α_y*(λ_y - 0.2) + λ_y^2)", "", "6.3.1.2(1)")
+        c.calc("χ_y", "Reduction factor about y-y, not more than 1", "min(1/(Φ_y + sqrt(Φ_y^2 - λ_y^2)); 1)", "", "6.3.1.2(1), eq. 6.49")
+        c.calc("Φ_z", "Value to find χ_z", "0.5*(1 + α_z*(λ_z - 0.2) + λ_z^2)", "", "6.3.1.2(1)")
+        c.calc("χ_z", "Reduction factor about z-z, not more than 1", "min(1/(Φ_z + sqrt(Φ_z^2 - λ_z^2)); 1)", "", "6.3.1.2(1), eq. 6.49")
+        c.calc("N_b,y,Rd", "Buckling resistance about y-y", "χ_y*N_Rk/γ_M1", "kN", "6.3.1.1(3), eq. 6.47")
+        c.calc("N_b,z,Rd", "Buckling resistance about z-z", "χ_z*N_Rk/γ_M1", "kN", "6.3.1.1(3), eq. 6.47")
+        c.calc("η_b", "Buckling utilisation, the larger axis", "max(N_Ed/N_b,y,Rd; N_Ed/N_b,z,Rd)", "", "6.3.1.1(1), eq. 6.46")
+        c.verdict("η_b", "Axial force below buckling resistance", "Axial force exceeds buckling resistance")
 
-    ltb(m, "C2", 4.5, "rolled I section (UK NA)", where="whole length", moment="M_y,Ed")
+    buckled = c
+    lt = ltb(m, "C2", 4.5, "rolled I section (UK NA)", where="whole length", moment="M_y,Ed")
     m.data["checks"][-1]["clause"] = "6.3.2"
 
     c = m.check("interaction", "Axial force and bending: buckling interaction", "6.3.3, Annex B", "C2",
                 {"x": 4.5, "unit": "m", "note": "whole length"})
+    if buckled.stopped or lt.stopped:
+        c.note("Needs the flexural and lateral-torsional buckling resistances, which were not worked out.")
+        c.stop("A buckling check before this one stopped, so the interaction can't be worked out.")
+        return t.finish()
     c.note("Open I section, not restrained against twisting along its length, so it is susceptible to torsional "
            "deformation: use Table B.2.", "Annex B, Table B.2")
     c.note("M_z,Ed = 0, so the minor-axis bending terms of eqs. 6.61 and 6.62 vanish; ΔM = 0 for Class 1 and 2.", "6.3.3(4)")
-    c.calc("ψ_y", "Ratio of end moments", "M_y,Ed,b/M_y,Ed", "", "Table B.3")
+    c.calc("ψ_y", "Ratio of end moments, the smaller over the larger (-1 ≤ ψ ≤ 1)", "M_y,Ed,b/M_y,Ed", "", "Table B.3")
     c.calc("C_my", "Equivalent moment factor about y-y, linear moment", "max(0.6 + 0.4*ψ_y; 0.4)", "", "Table B.3")
     c.calc("C_mLT", "Equivalent moment factor for LTB, same moment shape", "max(0.6 + 0.4*ψ_y; 0.4)", "", "Table B.3")
     c.calc("n_y", "Axial ratio about y-y", "N_Ed/N_b,y,Rd", "", "Table B.2")

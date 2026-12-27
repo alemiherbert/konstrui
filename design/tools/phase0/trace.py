@@ -6,10 +6,22 @@ JSON; this file is the reference it is checked against.
 """
 from __future__ import annotations
 
+import math
+
 import calcpad as cp
 
 FORMAT = "konstrui.trace"
 VERSION = 1
+
+STOP = "stop"
+"""Put in place of a branch's sets to make the branch end the check: the check's result is
+then `stopped`, nothing after it is worked out, and the member can't pass."""
+
+
+def _finite(value, what):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise ValueError(f"{what} is {value!r}: every value in a trace must be a finite number")
+    return value
 
 
 class Member:
@@ -21,6 +33,7 @@ class Member:
         self.origin: dict = {}   # symbol -> "input" or "<check id>/<step n>"
 
     def _define(self, symbol, value, unit, origin):
+        _finite(value, symbol)
         if symbol in self.env:
             raise ValueError(f"{symbol} is defined twice")
         self.env[symbol] = cp.quantity(value, unit)
@@ -42,12 +55,31 @@ class Member:
         return c
 
     def finish(self):
-        rated = [c for c in self.data["checks"] if c["result"].get("utilisation")]
-        worst = max(rated, key=lambda c: c["result"]["utilisation"]["value"])
-        u = worst["result"]["utilisation"]["value"]
-        self.data["summary"] = {"governing": worst["id"], "utilisation": u,
-                                "verdict": "pass" if u <= 1 else "fail"}
+        checks = self.data["checks"]
+        for c in checks:
+            if not c["result"]:
+                raise ValueError(f"{self.data['id']}/{c['id']}: the check has no result; "
+                                 "end it with a verdict, an outcome or a stop")
+        summary(self.data)
         return self.data
+
+
+def summary(member: dict) -> dict:
+    """The member's summary from its checks' results. A member passes only if every rated check
+    passes and no check stopped; a known failure is reported ahead of a stop."""
+    checks = member["checks"]
+    rated = [c for c in checks if c["result"].get("verdict") in ("pass", "fail")]
+    worst = max(rated, key=lambda c: c["result"]["utilisation"]["value"]) if rated else None
+    if any(c["result"]["verdict"] == "fail" for c in checks):
+        verdict = "fail"
+    elif any(c["result"]["verdict"] == "stopped" for c in checks) or not rated:
+        verdict = "stopped"
+    else:
+        verdict = "pass"
+    member["summary"] = {"governing": worst["id"] if worst else None,
+                         "utilisation": worst["result"]["utilisation"]["value"] if worst else None,
+                         "verdict": verdict}
+    return member["summary"]
 
 
 class Check:
@@ -61,7 +93,14 @@ class Check:
         self.data["steps"] = []
         self.data["result"] = {}
 
+    @property
+    def stopped(self) -> bool:
+        return self.data["result"].get("verdict") == "stopped"
+
     def _n(self):
+        if self.data["result"]:
+            raise ValueError(f"{self.data['id']}: the check has already ended "
+                             f"({self.data['result']['verdict']}); nothing can follow")
         return len(self.data["steps"]) + 1
 
     def _uses(self, node):
@@ -96,7 +135,8 @@ class Check:
         self.m._define(symbol, value, unit, f"{self.data['id']}/{n}")
 
     def decide(self, label, branches, clause=None):
-        """branches: list of (test or None for otherwise, text, {symbol: (value, unit, label)})."""
+        """branches: list of (test or None for otherwise, text, {symbol: (value, unit, label)} or STOP).
+        A STOP branch ends the check when taken; check `stopped` afterwards."""
         n = self._n()
         out, uses, chosen = [], [], None
         seen = set()
@@ -113,6 +153,9 @@ class Check:
             else:
                 holds = True
             take = chosen is None and holds
+            if sets == STOP:
+                b["stop"] = True
+                sets = None
             if sets:
                 b["sets"] = []
                 for s, (v, u, lab) in sets.items():
@@ -141,6 +184,8 @@ class Check:
         self.data["steps"].append(step)
         for s in out[chosen].get("sets", []):
             self.m._define(s["symbol"], s["value"], s["unit"], f"{self.data['id']}/{n}")
+        if out[chosen].get("stop"):
+            self.data["result"] = {"verdict": "stopped", "text": f"STOPPED - {out[chosen]['text']}"}
         return chosen
 
     def note(self, text, clause=None):
@@ -150,7 +195,7 @@ class Check:
         self.data["steps"].append(step)
 
     def verdict(self, symbol, passed, failed, clause=None):
-        value = self.m.value(symbol)
+        value = _finite(self.m.value(symbol), symbol)
         ok = value <= 1
         step = {"n": self._n(), "kind": "verdict", "test": f"{symbol} ≤ 1",
                 "uses": [{"symbol": symbol, "value": value, "unit": "", "from": self.m.origin[symbol]}],
@@ -162,8 +207,14 @@ class Check:
                                "verdict": "pass" if ok else "fail",
                                "text": step["pass"] if ok else step["fail"]}
 
+    def stop(self, text):
+        """Ends the check without a verdict: something it needs is outside what it covers."""
+        self._n()
+        self.data["result"] = {"verdict": "stopped", "text": f"STOPPED - {text}"}
+
     def outcome(self, text):
         """A check with no utilisation, such as classification."""
+        self._n()
         self.data["result"] = {"verdict": "info", "text": text}
 
 

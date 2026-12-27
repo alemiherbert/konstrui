@@ -20,7 +20,7 @@
     "annex": {
       "id": "uk",
       "file": "annex/eurocode-uk.json",
-      "sha256": "4545805d3087b39a093634452d820590da236a64aa0fabc3f66a81d70ada8a39"
+      "sha256": "ed4fd8cca88186b11179678ccc6a7c2dfd8604b56c2c2eb1d41636b7d2fd4323"
     },
     "load_cases": [
       {
@@ -800,7 +800,8 @@
                   "test": "h_w/t_w ≤ 72*ε/η"
                 },
                 {
-                  "text": "Yes: check shear buckling to EN 1993-1-5 Section 5."
+                  "text": "Yes: shear buckling to EN 1993-1-5 Section 5 is needed, which this check does not cover; it stops here.",
+                  "stop": true
                 }
               ],
               "chosen": 0,
@@ -912,7 +913,8 @@
                   ]
                 },
                 {
-                  "text": "Class 4: effective section properties to EN 1993-1-5 are needed; these checks stop here."
+                  "text": "Class 4: effective section properties to EN 1993-1-5 are needed; these checks stop here.",
+                  "stop": true
                 }
               ],
               "chosen": 0,
@@ -972,7 +974,8 @@
                   "test": "V_Ed ≤ 0.5*V_pl,Rd"
                 },
                 {
-                  "text": "Yes: reduce the yield strength of the shear area by (1 − ρ)."
+                  "text": "Yes: the yield strength of the shear area must be reduced by (1 − ρ), which this check does not cover; it stops here.",
+                  "stop": true
                 }
               ],
               "chosen": 0,

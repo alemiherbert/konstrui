@@ -29,7 +29,10 @@ Errors use the engine program's error object and codes. An adapter that refuses 
   properties are m-based (m², m⁴, m⁶).
 - **Global axes**: z is up. Loads in −z act downwards.
 - **Member axes**: local x runs from `start` to `end`. Local z is up, in the vertical plane through
-  x; for a vertical member it points along global X. `orientation.local_z` overrides that
+  x; for a vertical member it points along global X. A member counts as vertical when the z
+  part of its unit direction is above 0.999 (within about 2.6° of vertical); a member just inside
+  that line gets its local z from global X, one just outside from global z, so a near-vertical
+  member's y and z axes swap across it. Give `orientation.local_z` for members near vertical. `orientation.local_z` overrides that
   direction (Revit's cross-section rotation). Local y = z × x. y is the section's major axis, so
   `My` and `Iy` are major-axis bending.
 - **Member forces** at a station are the internal forces there, in member axes:
@@ -38,7 +41,10 @@ Errors use the engine program's error object and codes. An adapter that refuses 
   - `Vz`, `Vy` are the shears that go with them (`dMy/dx = Vz`).
   - `T` is the torsion.
 - **Member deflections** `dy`, `dz` are along local y and z, relative to the straight line between
-  the member's displaced ends: the number an L/360 check needs.
+  the member's displaced ends: the number an L/360 check needs. For a cantilever that line runs
+  through the fixed end and the displaced tip, so `dz` at the tip is zero; a cantilever's tip
+  deflection (the L/180 check) has to be read from the global displacement of the tip node, minus
+  any movement of the support, not from `dz`.
 - Displacements and reactions are global: `ux uy uz` in m, `rx ry rz` in radians, reactions in kN
   and kNm.
 

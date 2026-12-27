@@ -3,7 +3,7 @@
  "version": 1,
  "engine": {
   "name": "stabileo",
-  "version": "",
+  "version": "0.6.2 516708f8b8a973304eb75a20ecd9e6ffbcad26a7 0.1.0",
   "adapter": "phase0-python"
  },
  "units": {

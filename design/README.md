@@ -39,11 +39,16 @@ python3 design/tools/phase0/stabileo_adapter.py design/samples/models/phase0-fra
         design/samples/models/phase0-frame.result.json --engine target/release/konstrui-engine
 python3 design/tools/phase0/build.py --template "<calcpadword>/templates/Design Calculation v4.dotx"
 python3 design/tools/phase0/validate.py
+python3 design/tools/phase0/test_phase0.py      # or: python3 -m pytest design/tools/phase0
 ```
 
 `build.py` reads the forces from the engine answer, runs the checks, and writes the traces,
 worksheets and Word report. `validate.py` checks every trace against the schema and redoes it:
 each calc from its listed values, each decision's tests, each verdict and the governing check.
+`test_phase0.py` tampers with traces, pushes the samples into cases the checks don't cover
+(slender web, Class 4, high shear, a flange outside the buckling-curve table), reruns the
+worksheets and the Word report with changed inputs, and feeds the adapter inputs it can't
+handle; each must be caught or come out STOPPED, never PASS.
 Needs Python 3 with `pint`, `lxml`, `jsonschema`.
 
 ## Not yet checked
@@ -52,7 +57,11 @@ Needs Python 3 with `pint`, `lxml`, `jsonschema`.
   syntax of the calcpadword templates, but neither Calcpad nor Calcpad for Word has run them; the
   report was previewed in LibreOffice only. Variable names to watch: `G_a`, `A_a`, `a_w` (renamed to
   avoid Calcpad units), and `f`, `n`, `Cl`, `η` used as subscripted names.
-- **Annex values are a draft**, to be checked against the published National Annexes.
+- **Annex values**: the 21 values were checked against the UK NA as remembered by the reviewer, not
+  against the published PDF, which still has to be read once before Phase 1 relies on them.
+- **Hand checks**: every formula, branch and number in the three samples was redone by hand (Dec 27
+  review) and agrees to four figures; the Word report's controls were replayed in document order
+  and give the trace's 45 values. Both use Phase 0's own Calcpad reader, not Calcpad itself.
 - **Analysis values come from the engine**, so they differ slightly from a hand calc: beam B1's
   deflection under Q is 12.39 mm, not the bending-only 12.01 mm, because Stabileo includes shear
   deformation; the column moment is 37.89 kNm from the 227 mm eccentricity.
