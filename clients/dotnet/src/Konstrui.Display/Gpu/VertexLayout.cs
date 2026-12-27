@@ -28,8 +28,8 @@ public sealed record VertexLayout
     /// <summary>Word index of the normal's x, y, z, or -1 when the format has no normal.</summary>
     public int NormalWord { get; init; } = -1;
 
-    /// <summary>Word index of the packed colour.</summary>
-    public int ColorWord { get; init; }
+    /// <summary>Word index of the packed colour, or -1 when the format has no colour.</summary>
+    public int ColorWord { get; init; } = -1;
 
     /// <summary>Bit shift of red, green and blue inside the colour word.</summary>
     public int RedShift { get; init; }
@@ -43,6 +43,7 @@ public sealed record VertexLayout
     public bool AlphaInverted { get; init; }
 
     public bool HasNormal => NormalWord >= 0;
+    public bool HasColor => ColorWord >= 0;
 
     /// <summary>Packs an opaque colour into this layout's colour word.</summary>
     public uint Pack(Rgb c) => Pack(c.R, c.G, c.B, 0);
@@ -59,7 +60,7 @@ public sealed record VertexLayout
     /// raw writing must not be used, unless every part is found exactly once and the words leave
     /// nothing unexplained.
     /// </summary>
-    public static VertexLayout? Detect(ReadOnlySpan<uint> words, bool withNormal)
+    public static VertexLayout? Detect(ReadOnlySpan<uint> words, bool withNormal, bool withColor = true)
     {
         var pos = FindTriple(words, ProbePosition);
         if (pos < 0) return null;
@@ -69,8 +70,14 @@ public sealed record VertexLayout
             nrm = FindTriple(words, ProbeNormal);
             if (nrm < 0) return null;
         }
-        var expected = 3 + (withNormal ? 3 : 0) + 1;
+        var expected = 3 + (withNormal ? 3 : 0) + (withColor ? 1 : 0);
         if (words.Length != expected) return null;
+        if (!withColor)
+        {
+            // Position (and normal) only: the triples must not overlap and must fill the vertex.
+            if (withNormal && Math.Abs(pos - nrm) < 3) return null;
+            return new VertexLayout { WordsPerVertex = words.Length, PositionWord = pos, NormalWord = nrm, ColorWord = -1 };
+        }
 
         var col = -1;
         for (var w = 0; w < words.Length; w++)
@@ -143,7 +150,7 @@ public static class RawVertexWriter
         var stride = layout.WordsPerVertex;
         if (dest.Length < globalVertex.Length * stride) throw new ArgumentException("Destination is too small for the chunk.");
         if (layout.HasNormal && normals.Length < positions.Length) throw new ArgumentException("This layout needs a normal per node.");
-        if (colors.Length == 0) throw new ArgumentException("At least one colour is needed.");
+        if (layout.HasColor && colors.Length == 0) throw new ArgumentException("At least one colour is needed.");
         int p = layout.PositionWord, n = layout.NormalWord, c = layout.ColorWord;
         var single = colors.Length == 1;
         for (var v = 0; v < globalVertex.Length; v++)
@@ -160,8 +167,71 @@ public static class RawVertexWriter
                 dest[o + n + 1] = BitConverter.SingleToUInt32Bits(normals[src + 1]);
                 dest[o + n + 2] = BitConverter.SingleToUInt32Bits(normals[src + 2]);
             }
-            dest[o + c] = single ? colors[0] : colors[g];
+            if (c >= 0) dest[o + c] = single ? colors[0] : colors[g];
         }
+    }
+
+    /// <summary>
+    /// Writes one position-only vertex per entry of <paramref name="globalVertex"/>, moved on the
+    /// way: (base + factor × field) × <paramref name="scale"/>. Reads each node once and writes each
+    /// vertex once, so a frame needs no full copy of the moved mesh in between.
+    /// </summary>
+    /// <param name="dest">The mapped buffer, at least <c>globalVertex.Length × WordsPerVertex</c> words.</param>
+    /// <param name="field">xyz per node, or empty for no movement.</param>
+    public static void WriteMoved(Span<uint> dest, VertexLayout layout, ReadOnlySpan<int> globalVertex, ReadOnlySpan<float> basePositions,
+        ReadOnlySpan<float> field, float factor, float scale)
+    {
+        if (layout.HasNormal || layout.HasColor) throw new ArgumentException("Only position-only layouts can be written moved.");
+        var stride = layout.WordsPerVertex;
+        if (dest.Length < globalVertex.Length * stride) throw new ArgumentException("Destination is too small for the chunk.");
+        var moving = !field.IsEmpty;
+        if (moving && field.Length != basePositions.Length) throw new ArgumentException("The field needs xyz per node.");
+        var p = layout.PositionWord;
+        if (stride == 3 && p == 0)
+        {
+            // The usual case: tightly packed x, y, z, written as floats.
+            var f = System.Runtime.InteropServices.MemoryMarshal.Cast<uint, float>(dest);
+            if (moving)
+            {
+                for (var v = 0; v < globalVertex.Length; v++)
+                {
+                    var s = 3 * globalVertex[v];
+                    var o = 3 * v;
+                    f[o] = (basePositions[s] + factor * field[s]) * scale;
+                    f[o + 1] = (basePositions[s + 1] + factor * field[s + 1]) * scale;
+                    f[o + 2] = (basePositions[s + 2] + factor * field[s + 2]) * scale;
+                }
+            }
+            else
+            {
+                for (var v = 0; v < globalVertex.Length; v++)
+                {
+                    var s = 3 * globalVertex[v];
+                    var o = 3 * v;
+                    f[o] = basePositions[s] * scale;
+                    f[o + 1] = basePositions[s + 1] * scale;
+                    f[o + 2] = basePositions[s + 2] * scale;
+                }
+            }
+            return;
+        }
+        for (var v = 0; v < globalVertex.Length; v++)
+        {
+            var s = 3 * globalVertex[v];
+            var o = v * stride + p;
+            for (var k = 0; k < 3; k++)
+            {
+                var x = moving ? basePositions[s + k] + factor * field[s + k] : basePositions[s + k];
+                dest[o + k] = BitConverter.SingleToUInt32Bits(x * scale);
+            }
+        }
+    }
+
+    /// <summary>Writes 16-bit indices straight into a mapped index buffer.</summary>
+    public static void WriteIndices(Span<ushort> dest, ReadOnlySpan<ushort> localIndices)
+    {
+        if (dest.Length < localIndices.Length) throw new ArgumentException("Destination is too small.");
+        localIndices.CopyTo(dest);
     }
 
     /// <summary>Views raw memory as words. The caller keeps the memory mapped while the span is used.</summary>

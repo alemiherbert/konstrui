@@ -7,11 +7,12 @@ using Konstrui.Display.Gpu;
 namespace Konstrui.Revit.DisplayBench;
 
 /// <summary>
-/// One scene's graphics buffers: per 16-bit chunk, a vertex buffer (or one per pre-made frame)
-/// and an index buffer, for the shell triangles and for the lines (edges and members).
+/// One scene's graphics buffers in the full layout: per 16-bit chunk, a coloured vertex buffer
+/// (or one per pre-made frame) and an index buffer, for the shell triangles and, with vertices of
+/// their own, for the lines (edges and members). The lean modes use <see cref="CompactGpuMesh"/>.
 /// Everything here must run inside <see cref="IDirectContext3DServer.RenderScene"/>.
 /// </summary>
-internal sealed class GpuMesh : IDisposable
+internal sealed class GpuMesh : IGpuMesh
 {
     private sealed class Part
     {
@@ -21,20 +22,12 @@ internal sealed class GpuMesh : IDisposable
         public required IndexBuffer Indices;
         public required int IndexShorts;
         public required VertexBuffer[] Frames; // one, or one per stored frame
-        /// <summary>For a part that moves as a whole: its movement per unit of the shape. Null when it deforms.</summary>
-        public (float X, float Y, float Z)? Moves;
-        public bool Deforms => Moves == null;
-        public bool Still => Moves == (0f, 0f, 0f);
     }
 
-    /// <summary>Lean modes treat a part as moving whole when its nodes move alike to this share of the largest movement.</summary>
-    public const float RigidTolerance = 1e-3f;
-
     private readonly List<Part> _parts = new();
-    private List<Part> _deforming = new();
     private readonly Scene _scene;
     private readonly LayoutProbe _probe;
-    private readonly bool _shaded, _lean, _parallel;
+    private readonly bool _shaded, _parallel;
     private readonly VertexFormatBits _triBits;
     private readonly VertexLayout? _triLayout, _lineLayout;
     private readonly ColorWithTransparency[] _bandColors;
@@ -43,7 +36,6 @@ internal sealed class GpuMesh : IDisposable
     private readonly float[] _positions, _normals;
     private VertexFormat _triFormat, _lineFormat;
     private EffectInstance _triEffect, _lineEffect;
-    private FrameCycle? _cycle;
     private bool _parallelMapOk = true;
 
     public GpuMesh(Scene scene, LayoutProbe probe)
@@ -52,7 +44,6 @@ internal sealed class GpuMesh : IDisposable
         _probe = probe;
         Mode = scene.Mode;
         _shaded = BenchPlan.Shaded(Mode);
-        _lean = BenchPlan.Lean(Mode) && scene.Shape != null;
         _parallel = BenchPlan.FillsInParallel(Mode);
         _triBits = _shaded ? VertexFormatBits.PositionNormalColored : VertexFormatBits.PositionColored;
 
@@ -105,11 +96,14 @@ internal sealed class GpuMesh : IDisposable
     /// <summary>Frames actually stored (fewer than <see cref="FramesPerCycle"/> when frames that look alike are stored once).</summary>
     public int StoredFrames { get; private set; } = 1;
 
-    /// <summary>Share of vertices drawn from one copy moved as a whole, in percent; NaN outside lean modes.</summary>
-    public double MovedWholePercent { get; private set; } = double.NaN;
+    /// <summary>Not used in this layout (see <see cref="CompactGpuMesh"/>).</summary>
+    public double MovedWholePercent => double.NaN;
 
     public List<string> Notes { get; } = new();
     public bool RawInUse => _triLayout != null;
+
+    /// <summary>Bytes of graphics memory in this mesh's vertex and index buffers.</summary>
+    public long GraphicsBytes { get; private set; }
 
     /// <summary>True while every buffer and format is still usable; Revit drops them when the graphics state changes.</summary>
     public bool IsValid()
@@ -130,40 +124,17 @@ internal sealed class GpuMesh : IDisposable
         mesh.Edges.CopyTo(lineIdx, 0);
         mesh.Members.CopyTo(lineIdx, mesh.Edges.Length);
 
-        // Each list of chunks with how it moves: null for deforming.
-        var triGroups = new List<(IReadOnlyList<MeshChunk> Chunks, (float, float, float)? Moves)>();
-        var lineGroups = new List<(IReadOnlyList<MeshChunk> Chunks, (float, float, float)? Moves)>();
-        if (_lean)
-        {
-            var field = _scene.Shape!.Values;
-            var tol = RigidTolerance * _scene.Shape.MaxMagnitude();
-            foreach (var g in MotionSplit.Split(mesh.Triangles, 3, mesh.NodeCount, field, tol))
-                triGroups.Add((g.Chunks, g.Rigid ? g.Translation : null));
-            foreach (var g in MotionSplit.Split(lineIdx, 2, mesh.NodeCount, field, tol))
-                lineGroups.Add((g.Chunks, g.Rigid ? g.Translation : null));
-        }
-        else
-        {
-            triGroups.Add((MeshChunker.Split(mesh.Triangles, 3, mesh.NodeCount), null));
-            lineGroups.Add((MeshChunker.Split(lineIdx, 2, mesh.NodeCount), null));
-        }
-        TriangleChunks = triGroups.Sum(g => g.Chunks.Count);
-
-        long deformVerts = 0, allVerts = 0;
-        foreach (var g in triGroups.Concat(lineGroups))
-        {
-            var v = g.Chunks.Sum(c => (long)c.VertexCount);
-            allVerts += v;
-            if (g.Moves == null) deformVerts += v;
-        }
-        if (_lean) MovedWholePercent = allVerts == 0 ? 0 : 100.0 * (allVerts - deformVerts) / allVerts;
+        var triChunks = MeshChunker.Split(mesh.Triangles, 3, mesh.NodeCount);
+        var lineChunks = MeshChunker.Split(lineIdx, 2, mesh.NodeCount);
+        TriangleChunks = triChunks.Count;
+        var allVerts = triChunks.Concat(lineChunks).Sum(c => (long)c.VertexCount);
 
         var words = _triLayout?.WordsPerVertex ?? 4;
         var stored = 1;
         if (Mode == FillMode.Preuploaded)
         {
             var plan = new BenchPlan { PreuploadFramesPerCycle = _scene.PreuploadFrames, PreuploadBudgetBytes = _scene.PreuploadBudgetBytes };
-            stored = plan.PreuploadFrames(deformVerts, words);
+            stored = plan.PreuploadFrames(allVerts, words);
             if (stored == 0)
             {
                 Notes.Add("pre-made frames would not fit the memory budget; drew one static frame");
@@ -171,52 +142,22 @@ internal sealed class GpuMesh : IDisposable
             }
             FramesPerCycle = stored;
         }
-        else if (Mode == FillMode.PreuploadedLean)
-        {
-            var perFrame = deformVerts * words * 4L;
-            var maxStored = perFrame == 0 ? int.MaxValue : (int)Math.Min(int.MaxValue, _scene.PreuploadBudgetBytes / perFrame);
-            _cycle = FrameCycle.Largest(Math.Max(4, _scene.PreuploadFrames), maxStored);
-            if (_cycle == null)
-            {
-                Notes.Add("pre-made frames would not fit the memory budget; drew one static frame");
-            }
-            else
-            {
-                stored = _cycle.StoredFrames;
-                FramesPerCycle = _cycle.FramesPerCycle;
-                if (_cycle.FramesPerCycle < _scene.PreuploadFrames) Notes.Add($"memory budget allowed a {_cycle.FramesPerCycle}-frame loop");
-            }
-        }
         StoredFrames = stored;
 
-        // Whole-moving parts first, so the world transform changes once per group, then deforming parts.
-        foreach (var g in triGroups.Where(g => g.Moves != null).Concat(triGroups.Where(g => g.Moves == null)))
-            foreach (var c in g.Chunks) _parts.Add(MakePart(c, PrimitiveType.TriangleList, lines: false, g.Moves == null ? stored : 1, g.Moves));
-        foreach (var g in lineGroups.Where(g => g.Moves != null).Concat(lineGroups.Where(g => g.Moves == null)))
-            foreach (var c in g.Chunks) _parts.Add(MakePart(c, PrimitiveType.LineList, lines: true, g.Moves == null ? stored : 1, g.Moves));
-
-        _deforming = _parts.Where(p => p.Deforms).ToList();
-
-        // Whole-moving parts hold the unmoved mesh; the graphics card moves them on every draw.
-        var whole = _parts.Where(p => !p.Deforms).ToList();
-        if (whole.Count > 0)
-        {
-            if (_shaded) Normals.Compute(mesh.Positions, mesh.Triangles, _normals);
-            WriteParts(whole, 0, mesh.Positions);
-        }
+        foreach (var c in triChunks) _parts.Add(MakePart(c, PrimitiveType.TriangleList, lines: false, stored));
+        foreach (var c in lineChunks) _parts.Add(MakePart(c, PrimitiveType.LineList, lines: true, stored));
+        foreach (var p in _parts) GraphicsBytes += p.IndexShorts * 2L + (long)p.Chunk.VertexCount * FloatsPerVertex(p.Lines) * 4 * p.Frames.Length;
 
         // Fill every stored frame once. Refill modes overwrite frame 0 again on every draw.
         for (var f = 0; f < stored; f++)
         {
             // Pre-made modes that fell back to one frame show the full deflected shape and hold it.
-            var factor = BenchPlan.Preuploads(Mode) ? 1f : _scene.Factor();
-            if (Mode == FillMode.Preuploaded && stored > 1) factor = ModeAnimation.FrameFactor(f, stored);
-            else if (_cycle != null) factor = _cycle.FactorOfSlot(f);
+            var factor = Mode == FillMode.Preuploaded ? (stored > 1 ? ModeAnimation.FrameFactor(f, stored) : 1f) : _scene.Factor();
             Fill(f, factor);
         }
     }
 
-    private Part MakePart(MeshChunk c, PrimitiveType prim, bool lines, int frames, (float, float, float)? moves)
+    private Part MakePart(MeshChunk c, PrimitiveType prim, bool lines, int frames)
     {
         var per = lines ? IndexLine.GetSizeInShortInts() : IndexTriangle.GetSizeInShortInts();
         var shorts = c.PrimitiveCount * per;
@@ -248,7 +189,7 @@ internal sealed class GpuMesh : IDisposable
         var floats = c.VertexCount * FloatsPerVertex(lines);
         var vbs = new VertexBuffer[frames];
         for (var f = 0; f < frames; f++) vbs[f] = new VertexBuffer(floats);
-        return new Part { Chunk = c, Primitive = prim, Lines = lines, Indices = ib, IndexShorts = shorts, Frames = vbs, Moves = moves };
+        return new Part { Chunk = c, Primitive = prim, Lines = lines, Indices = ib, IndexShorts = shorts, Frames = vbs };
     }
 
     private int FloatsPerVertex(bool lines) =>
@@ -266,8 +207,7 @@ internal sealed class GpuMesh : IDisposable
         else mesh.Positions.CopyTo(_positions, 0);
         if (_shaded) Normals.Compute(_positions, mesh.Triangles, _normals);
 
-        var targets = _lean ? _deforming : _parts;
-        if (targets.Count > 0) WriteParts(targets, frame, _positions);
+        if (_parts.Count > 0) WriteParts(_parts, frame, _positions);
     }
 
     private void WriteParts(List<Part> targets, int frame, float[] positions)
@@ -365,42 +305,20 @@ internal sealed class GpuMesh : IDisposable
     private static XYZ Xyz(float[] v, int node, float scale) => new(v[3 * node] * scale, v[3 * node + 1] * scale, v[3 * node + 2] * scale);
 
     /// <summary>The stored frame that shows loop frame <paramref name="loopFrame"/>.</summary>
-    public int SlotOf(int loopFrame) => _cycle?.SlotOf(loopFrame) ?? loopFrame;
+    public int SlotOf(int loopFrame) => loopFrame;
 
-    /// <summary>The shape factor of loop frame <paramref name="loopFrame"/>, for parts moved whole.</summary>
+    /// <summary>The shape factor of loop frame <paramref name="loopFrame"/>.</summary>
     public float FactorOf(int loopFrame) => ModeAnimation.FrameFactor(loopFrame, FramesPerCycle);
 
-    /// <summary>
-    /// Submits stored frame <paramref name="frame"/> for drawing, with parts that move whole moved
-    /// by the graphics card to shape factor <paramref name="factor"/>.
-    /// </summary>
+    /// <summary>Submits stored frame <paramref name="frame"/> for drawing (the factor only matters to the lean layout).</summary>
     public void Draw(int frame, float factor)
     {
-        var feet = _scene.Scale * factor * Scene.FeetPerMetre;
-        var moved = false;
-        try
+        foreach (var p in _parts)
         {
-            foreach (var p in _parts)
-            {
-                if (p.Moves is { } m && !p.Still)
-                {
-                    DrawContext.SetWorldTransform(Transform.CreateTranslation(new XYZ(m.X * feet, m.Y * feet, m.Z * feet)));
-                    moved = true;
-                }
-                else if (moved)
-                {
-                    DrawContext.SetWorldTransform(Transform.Identity);
-                    moved = false;
-                }
-                var (format, effect) = p.Lines ? (_lineFormat, _lineEffect) : (_triFormat, _triEffect);
-                var vb = p.Frames[Math.Min(frame, p.Frames.Length - 1)];
-                DrawContext.FlushBuffer(vb, p.Chunk.VertexCount, p.Indices, p.IndexShorts, format, effect, p.Primitive, 0, p.Chunk.PrimitiveCount);
-                if (DrawContext.IsInterrupted()) return;
-            }
-        }
-        finally
-        {
-            if (moved) DrawContext.SetWorldTransform(Transform.Identity);
+            var (format, effect) = p.Lines ? (_lineFormat, _lineEffect) : (_triFormat, _triEffect);
+            var vb = p.Frames[Math.Min(frame, p.Frames.Length - 1)];
+            DrawContext.FlushBuffer(vb, p.Chunk.VertexCount, p.Indices, p.IndexShorts, format, effect, p.Primitive, 0, p.Chunk.PrimitiveCount);
+            if (DrawContext.IsInterrupted()) return;
         }
     }
 
@@ -429,6 +347,9 @@ internal sealed class LayoutProbe
     public VertexLayout? PositionColored { get; private set; }
     public VertexLayout? PositionNormalColored { get; private set; }
 
+    /// <summary>The position-only layout, for the compact modes; null if not recognised.</summary>
+    public VertexLayout? Position { get; private set; }
+
     /// <summary>True when Revit stores index buffers as plain 16-bit indices, so they can be written in one pass.</summary>
     public bool RawIndices { get; private set; }
 
@@ -448,6 +369,8 @@ internal sealed class LayoutProbe
             vb => vb.GetVertexStreamPositionColored().AddVertex(new VertexPositionColored(new XYZ(px, py, pz), color)), parts);
         PositionNormalColored = Probe(VertexPositionNormalColored.GetSizeInFloats(), true,
             vb => vb.GetVertexStreamPositionNormalColored().AddVertex(new VertexPositionNormalColored(new XYZ(px, py, pz), new XYZ(nx, ny, nz), color)), parts);
+        Position = Probe(VertexPosition.GetSizeInFloats(), false,
+            vb => vb.GetVertexStreamPosition().AddVertex(new VertexPosition(new XYZ(px, py, pz))), parts, withColor: false);
         RawIndices = ProbeIndices(parts);
         Report = string.Join("; ", parts);
     }
@@ -493,9 +416,9 @@ internal sealed class LayoutProbe
         }
     }
 
-    private static VertexLayout? Probe(int floats, bool normal, Action<VertexBuffer> write, List<string> report)
+    private static VertexLayout? Probe(int floats, bool normal, Action<VertexBuffer> write, List<string> report, bool withColor = true)
     {
-        var name = normal ? "PositionNormalColored" : "PositionColored";
+        var name = !withColor ? "Position" : normal ? "PositionNormalColored" : "PositionColored";
         var vb = new VertexBuffer(floats);
         try
         {
@@ -512,11 +435,13 @@ internal sealed class LayoutProbe
             {
                 vb.Unmap();
             }
-            var layout = VertexLayout.Detect(words, normal);
+            var layout = VertexLayout.Detect(words, normal, withColor);
             report.Add(layout == null
                 ? $"{name}: not recognised (words {string.Join(" ", words.Select(w => w.ToString("X8")))})"
-                : $"{name}: {layout.WordsPerVertex} words, position at {layout.PositionWord}, normal at {layout.NormalWord}, colour at {layout.ColorWord} " +
-                  $"(R<<{layout.RedShift} G<<{layout.GreenShift} B<<{layout.BlueShift} A<<{layout.AlphaShift}{(layout.AlphaInverted ? " alpha" : " transparency")})");
+                : !layout.HasColor
+                    ? $"{name}: {layout.WordsPerVertex} words, position at {layout.PositionWord}"
+                    : $"{name}: {layout.WordsPerVertex} words, position at {layout.PositionWord}, normal at {layout.NormalWord}, colour at {layout.ColorWord} " +
+                      $"(R<<{layout.RedShift} G<<{layout.GreenShift} B<<{layout.BlueShift} A<<{layout.AlphaShift}{(layout.AlphaInverted ? " alpha" : " transparency")})");
             return layout;
         }
         catch (Exception ex)

@@ -10,7 +10,7 @@ namespace Konstrui.Revit.DisplayBench;
 /// Runs the speed test one step per Revit idle tick: for each mesh size and fill mode, show the
 /// animated mesh, throw away a few warm-up frames, then time a run of frames.
 /// </summary>
-internal sealed class BenchRunner : IFrameObserver
+internal sealed class BenchRunner : IRun, IFrameObserver
 {
     private enum Phase { Start, Warmup, Measure }
 
@@ -22,6 +22,7 @@ internal sealed class BenchRunner : IFrameObserver
     private readonly List<string> _frameRows = new();
     private readonly Stopwatch _phaseClock = new();
     private readonly Stopwatch _total = Stopwatch.StartNew();
+    private readonly GpuProcessMemory _gpuMemory = new();
     private int _caseIndex;
     private Phase _phase = Phase.Start;
     private long _framesAtPhaseStart;
@@ -66,7 +67,13 @@ internal sealed class BenchRunner : IFrameObserver
             case Phase.Start:
             {
                 if (!_buildings.TryGetValue(@case.TargetTriangles, out var sb))
+                {
+                    // Cases come size by size: let the last size's building go before making the next one.
+                    _server.Scene = null;
+                    _server.ReleaseBuffers();
+                    _buildings.Clear();
                     _buildings[@case.TargetTriangles] = sb = SyntheticBuilding.WithAboutTriangles(@case.TargetTriangles);
+                }
                 var shape = @case.Shape == BenchShape.SwayAndSag ? sb.SwayAndSagShape() : sb.SwayShape();
                 var scale = Deformation.SuggestScale(sb.Mesh, shape);
                 _server.Observer = null;
@@ -129,6 +136,7 @@ internal sealed class BenchRunner : IFrameObserver
             r.Chunks = gpu.TriangleChunks;
             r.PreuploadFrames = BenchPlan.Preuploads(gpu.Mode) ? gpu.StoredFrames : 0;
             r.MovedWholePercent = gpu.MovedWholePercent;
+            r.BufferBytes = gpu.GraphicsBytes;
             if (BenchPlan.Preuploads(gpu.Mode) && gpu.StoredFrames != gpu.FramesPerCycle)
                 r.Notes.Add($"{gpu.FramesPerCycle}-frame loop from {gpu.StoredFrames} stored frames");
             r.Notes.AddRange(gpu.Notes);
@@ -136,6 +144,7 @@ internal sealed class BenchRunner : IFrameObserver
         if (failure != null) r.Notes.Add(failure);
         using (var p = Process.GetCurrentProcess()) r.PrivateBytes = p.PrivateMemorySize64;
         r.ManagedBytes = GC.GetTotalMemory(false);
+        (r.GpuDedicatedMb, r.GpuSharedMb) = _gpuMemory.Read();
         _done.Add(r);
         _recorder = null;
         _pending = null;
@@ -163,11 +172,23 @@ internal sealed class BenchRunner : IFrameObserver
         _server.Scene = null;
         _server.ReleaseBuffers();
         _buildings.Clear();
+        _gpuMemory.Dispose();
         try { ResultsPath = Write(); }
         catch (Exception ex) { ResultsPath = null; WriteError = ex.Message; }
     }
 
     public string? WriteError { get; private set; }
+
+    public void ShowResults()
+    {
+        var d = new Autodesk.Revit.UI.TaskDialog("Konstrui speed test")
+        {
+            MainInstruction = Results.Count == CaseCount ? "Speed test finished" : $"Speed test stopped after {Results.Count} of {CaseCount} cases",
+            MainContent = Summary(),
+            FooterText = ResultsPath != null ? "Results saved to " + ResultsPath : "Results could not be saved: " + WriteError,
+        };
+        d.Show();
+    }
 
     private string Write()
     {

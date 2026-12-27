@@ -66,7 +66,7 @@ public sealed class AnimateCommand : IExternalCommand
     {
         var app = Ui.AppOrFail(ref message);
         if (app == null || !Ui.HasView(commandData, ref message)) return Result.Failed;
-        if (app.Bench != null) { message = "The speed test is running; press Clear to stop it."; return Result.Failed; }
+        if (app.Run != null) { message = "A speed or soak test is running; press Clear to stop it."; return Result.Failed; }
         var s = app.Server.Scene;
         if (s?.Shape == null)
         {
@@ -189,7 +189,47 @@ public sealed class SpeedTestCommand : IExternalCommand
     }
 }
 
-/// <summary>Removes the drawing and stops any animation or speed test.</summary>
+/// <summary>Runs the soak test in the active view.</summary>
+[Transaction(TransactionMode.ReadOnly)]
+public sealed class SoakTestCommand : IExternalCommand
+{
+    public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
+    {
+        var app = Ui.AppOrFail(ref message);
+        if (app == null || !Ui.HasView(commandData, ref message)) return Result.Failed;
+        var card = GraphicsCard.Find();
+        var budget = BenchPlan.BudgetForGraphicsMemory(card?.DedicatedBytes ?? 0);
+        var basePlan = new SoakPlan { PreuploadBudgetBytes = budget };
+        var view = commandData.Application.ActiveUIDocument.ActiveView;
+        var d = new TaskDialog("Konstrui soak test")
+        {
+            MainInstruction = "Run the display soak test?",
+            MainContent =
+                $"It animates a generated building of about {basePlan.TargetTriangles:N0} triangles in the active view ({view.Name}), " +
+                $"throws the graphics buffers away every {basePlan.RebuildEvery.TotalSeconds:0} seconds and builds them again, switching between " +
+                $"{string.Join(" and ", basePlan.Modes)}, and writes memory and frame rate down every second. " +
+                $"Pre-made frames may use up to {budget >> 20:N0} MB ({GraphicsCard.Describe(card)}).\n\n" +
+                "Leave Revit alone while it runs. Press Clear on the Konstrui tab to stop early; what was measured is still saved.\n\nResults go to Documents\\Konstrui.",
+            CommonButtons = TaskDialogCommonButtons.Cancel,
+        };
+        d.AddCommandLink(TaskDialogCommandLinkId.CommandLink1, "2 minutes", "A quick check: 4 rebuilds.");
+        d.AddCommandLink(TaskDialogCommandLinkId.CommandLink2, "10 minutes", "20 rebuilds: enough to see memory creep.");
+        d.AddCommandLink(TaskDialogCommandLinkId.CommandLink3, "30 minutes", "60 rebuilds.");
+        var minutes = d.Show() switch
+        {
+            TaskDialogResult.CommandLink1 => 2,
+            TaskDialogResult.CommandLink2 => 10,
+            TaskDialogResult.CommandLink3 => 30,
+            _ => 0,
+        };
+        if (minutes == 0) return Result.Cancelled;
+        app.StopAll();
+        app.StartSoak(new SoakPlan { PreuploadBudgetBytes = budget, Duration = TimeSpan.FromMinutes(minutes) }, card);
+        return Result.Succeeded;
+    }
+}
+
+/// <summary>Removes the drawing and stops any animation, speed test or soak test.</summary>
 [Transaction(TransactionMode.ReadOnly)]
 public sealed class ClearCommand : IExternalCommand
 {
