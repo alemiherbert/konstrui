@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RevitAddIns>
+  <AddIn Type="Application">
+    <Name>Konstrui display test</Name>
+    <!-- Path to the add-in, relative to this file. install.ps1 copies both into the same Addins folder. -->
+    <Assembly>Konstrui.DisplayBench\Konstrui.Revit.DisplayBench.dll</Assembly>
+    <FullClassName>Konstrui.Revit.DisplayBench.App</FullClassName>
+    <ClientId>5c1f7f0e-7d2a-4f7b-9b0e-3b2d6c4a9e11</ClientId>
+    <VendorId>KONSTRUI</VendorId>
+    <VendorDescription>Konstrui</VendorDescription>
+  </AddIn>
+</RevitAddIns>

@@ -112,8 +112,8 @@ public sealed record VertexLayout
         var at = -1;
         for (var i = 0; i + 2 < words.Length; i++)
         {
-            if (BitConverter.UInt32BitsToSingle(words[i]) == v.X && BitConverter.UInt32BitsToSingle(words[i + 1]) == v.Y &&
-                BitConverter.UInt32BitsToSingle(words[i + 2]) == v.Z)
+            // A host may round or renormalise what it is given, so allow a last-digit difference.
+            if (Near(words[i], v.X) && Near(words[i + 1], v.Y) && Near(words[i + 2], v.Z))
             {
                 if (at >= 0) return -1;
                 at = i;
@@ -121,6 +121,8 @@ public sealed record VertexLayout
         }
         return at;
     }
+
+    private static bool Near(uint word, float v) => Math.Abs(BitConverter.UInt32BitsToSingle(word) - v) <= 1e-5f;
 }
 
 /// <summary>Writes a chunk's vertices straight into mapped buffer memory in a detected <see cref="VertexLayout"/>.</summary>
