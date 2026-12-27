@@ -119,6 +119,26 @@ internal sealed class ViewTab
         catch (Exception ex) { ViewerLog.Write("showing the tab: " + ex.Message); }
     }
 
+    /// <summary>Goes to the view after this one, or before it, across all tiles; after the last comes the first.</summary>
+    public void GoToNext(bool back)
+    {
+        if (_removed) return;
+        try
+        {
+            var panes = new List<object>();
+            Collect(_manager.Layout.RootPanel, panes);
+            var views = new List<object>();
+            foreach (dynamic pane in panes)
+                foreach (var d in pane.Children) views.Add((object)d);
+            var mine = views.IndexOf((object)_document); // -1 when floating
+            if (views.Count == 0 || views.Count == 1 && mine == 0) return;
+            dynamic next = views[mine < 0 ? 0 : (mine + (back ? views.Count - 1 : 1)) % views.Count];
+            next.IsSelected = true;
+            next.IsActive = true;
+        }
+        catch (Exception ex) { ViewerLog.Write("going to the next tab: " + ex.Message); }
+    }
+
     // ---------- Tile Views and Tab Views ----------
 
     /// <summary>

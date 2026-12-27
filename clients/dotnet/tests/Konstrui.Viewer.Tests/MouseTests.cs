@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Numerics;
+using Konstrui.Scene;
 
 namespace Konstrui.Viewer.Tests;
 
@@ -198,5 +200,27 @@ public sealed class MouseTests : ViewerSession
         Do("wheel 400 300");
         var c = Stopwatch.StartNew();
         while (Field("bars") != "middle middle") { Assert.True(c.Elapsed.TotalSeconds < 5, Field("bars")); Thread.Sleep(20); }
+    }
+
+    [Fact]
+    public void The_cube_shows_the_levels_too_at_one_size_from_every_side()
+    {
+        var p = Showing();
+        // Levels that reach much further than the building, and to one side of it.
+        var m = Building(2, 2, 3, 3);
+        p.Send(m with { Around = new SceneBounds(new Vector3(-60, -20, -1), new Vector3(20, 30, 12)) });
+        Do("left " + Cube("cube 0 0 1"));
+        var top = Settled();
+        Assert.Equal("-20.000 5.000 5.500", top.Target);
+        for (var i = 0; i < 5; i++) Do("wheel 300 300");
+        Assert.True(Now().Distance < top.Distance * 0.6f);
+        Do("left " + Cube("cube 0 -1 1")); // back out while it turns
+        Assert.Equal(top.Distance, Settled().Distance, 0.002f);
+        Do("left " + Cube("cube 1 -1 1"));
+        var corner = Settled();
+        Assert.Equal(45, MathF.Abs(corner.Yaw), 0.1f);
+        Assert.Equal(top with { Yaw = corner.Yaw, Pitch = corner.Pitch }, corner);
+        Tell("menu Go Home");
+        Assert.Equal((top.Distance, top.Target), (Settled().Distance, Now().Target));
     }
 }

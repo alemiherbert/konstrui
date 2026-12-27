@@ -65,12 +65,15 @@ It looks and works like Revit's: sizes, colours and speeds were measured from Re
 
 | Part | What it does |
 |---|---|
-| Face, edge or corner | Click to look from there, with the whole model in view. Drag to orbit |
+| Face, edge or corner | Click to look from there, zooming out or in to all of the model. Drag to orbit |
 | Compass | Shows true north. Click a letter to look from that side, drag the ring to turn level |
 | House | Back to the first view (or the one set as home) |
 | Arrows around a face | Go to the face next to it |
 | Curved arrows | Turn the picture a quarter |
 | Small arrow below, or a right click | Revit's menu: home (also the Home key), perspective or orthographic, the front, the compass, and turning to one of the file's views or to a direction |
+
+As in Revit, "all of the model" includes the levels that show in Revit's 3D view, though they are not drawn here:
+hide them in that view and press **Reload** to have the building fill the window.
 
 The place nearest to the present view is tinted. The cube is half clear until the mouse comes near.
 **Save View**, **Lock to Selection**, **Orient to a Plane** and **Options** are greyed out for now.
@@ -94,6 +97,18 @@ The window opens as a tab among Revit's views. It can be clicked, dragged, float
 one, and takes Revit's background colour and light or dark theme. It is still Konstrui's own window
 inside: Revit's commands, Project Browser and properties go on working with the last Revit view.
 With **Tile Views** it takes a tile of its own, and with **Tab Views** it goes back among the tabs.
+
+Revit's shortcuts for its windows work while the 3D window has the keyboard, also when you changed them
+in Revit:
+
+| Keys | What they do |
+|---|---|
+| WT, TW | **Tile Views**, **Tab Views** |
+| None, unless you gave it one | **Close Inactive Views** |
+| Ctrl + Tab, Ctrl + Shift + Tab | Go to the next view, or the one before |
+| Ctrl + F4 | Close the tab |
+
+Revit's other shortcuts do nothing there: they would act on a Revit view you are not looking at.
 
 Autodesk has no official way to add a tab there (its dockable panes can't join the view tabs), so
 Konstrui adds an ordinary document to the docking library Revit uses. When that isn't possible it

@@ -62,6 +62,11 @@ internal static class TestHooks
             case "freeze": Thread.Sleep(int.Parse(p[1], CultureInfo.InvariantCulture)); break;
             case "silent": Silent = true; break;
             case "garbage": form.Link!.Send((FromViewer)77, s => s.Write(new byte[64])); break;
+            case "send": // any message, with what belongs in it
+                var kind = Enum.Parse<FromViewer>(p[1]);
+                form.Link!.Send(kind, kind == FromViewer.Busy ? s => ViewerWire.WriteLong(s, 0)
+                    : kind is FromViewer.Card or FromViewer.NotInside or FromViewer.Key ? s => ViewerWire.WriteText(s, "test") : null);
+                break;
             case "leak": return Leak(form, p[1]);
             case "collect": GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); break;
             case "objects": return string.Join(", ", ObjectTracker.FindActiveObjects().Select(o => o.TryGetTarget(out var t) ? t.GetType().Name : "(gone)").GroupBy(n => n).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}")

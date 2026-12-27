@@ -54,6 +54,8 @@ public enum FromViewer : byte
     Busy,
     /// <summary>The answer to <see cref="ToViewer.Ping"/>, from the thread that draws.</summary>
     Pong,
+    /// <summary>A key pressed in it, named as Revit names keys ("W", "Ctrl+Shift+Tab"): it may be part of a shortcut.</summary>
+    Key,
     TestReply = 200,
 }
 
@@ -74,6 +76,12 @@ public sealed record ViewerModel(string Title, TimeSpan Took, string Notes, Scen
     public string File { get; init; } = "";
 
     public IReadOnlyList<NamedView> Views { get; init; } = Array.Empty<NamedView>();
+
+    /// <summary>
+    /// How far the levels and grids that show in Revit's view reach, in metres from the scene's origin. They
+    /// are not drawn, but Revit counts them when it centres a view and shows all of it.
+    /// </summary>
+    public SceneBounds Around { get; init; } = SceneBounds.Empty;
 }
 
 /// <summary>How the window should look to match Revit: the views' background and the light or dark theme.</summary>
@@ -122,6 +130,8 @@ public static class ViewerWire
             WriteText(s, n.Name);
             WriteArray(s, new[] { n.Yaw, n.Pitch });
         }
+        var (min, max) = m.Around;
+        WriteArray(s, m.Around.IsEmpty ? Array.Empty<float>() : new[] { min.X, min.Y, min.Z, max.X, max.Y, max.Z });
 
         var scene = m.Scene;
         WriteArray(s, new[] { scene.Origin.X, scene.Origin.Y, scene.Origin.Z });
@@ -162,6 +172,8 @@ public static class ViewerWire
             var along = ReadArray<double>(s, exactly: 2);
             if (along.All(double.IsFinite)) views.Add(new NamedView(group, name, along[0], along[1]));
         }
+        var reach = ReadArray<float>(s, atMost: 6);
+        var around = reach.Length == 6 && reach.All(float.IsFinite) ? new SceneBounds(new(reach[0], reach[1], reach[2]), new(reach[3], reach[4], reach[5])) : SceneBounds.Empty;
 
         var o = ReadArray<double>(s, exactly: 3);
         var st = ReadArray<long>(s, exactly: 8);
@@ -183,7 +195,7 @@ public static class ViewerWire
         var elements = ReadArray<int>(s);
         var notDrawn = new string[ReadCount(s)];
         for (var i = 0; i < notDrawn.Length; i++) notDrawn[i] = ReadText(s);
-        return new ViewerModel(title, took, notes, scene, new DisplayMesh(ids, positions, triangles, edges, members, elements, notDrawn), view) { File = file, Views = views };
+        return new ViewerModel(title, took, notes, scene, new DisplayMesh(ids, positions, triangles, edges, members, elements, notDrawn), view) { File = file, Views = views, Around = around };
     }
 
     public static void WriteText(Stream s, string text)

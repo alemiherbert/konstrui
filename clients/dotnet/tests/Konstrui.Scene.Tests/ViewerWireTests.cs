@@ -1,3 +1,4 @@
+using System.Numerics;
 using Konstrui.Display;
 using Konstrui.Scene;
 
@@ -23,7 +24,7 @@ public class ViewerWireTests
             b.EndInstance("chair");
             b.EndElement();
         }
-        return new ViewerModel("{3D} – Étage 1 ⌂", TimeSpan.FromSeconds(1.5), "2 members, 1 panel", b.Build(), (building ?? new SyntheticBuilding(3, 2, 4, 3)).Mesh, new ViewerView(0.644, 0.3536, true, 0.454057)) { File = "Snowdon.rvt", Views = new[] { new NamedView("Elevations", "Süd", 0, 0), new NamedView("Floor Plans", "Level 1", 0.3, Math.PI / 2) } };
+        return new ViewerModel("{3D} – Étage 1 ⌂", TimeSpan.FromSeconds(1.5), "2 members, 1 panel", b.Build(), (building ?? new SyntheticBuilding(3, 2, 4, 3)).Mesh, new ViewerView(0.644, 0.3536, true, 0.454057)) { File = "Snowdon.rvt", Around = new SceneBounds(new Vector3(-9, -8, -1), new Vector3(9.5f, 8, 7)), Views = new[] { new NamedView("Elevations", "Süd", 0, 0), new NamedView("Floor Plans", "Level 1", 0.3, Math.PI / 2) } };
     }
 
     private static byte[] Bytes(ViewerModel m)
@@ -45,6 +46,7 @@ public class ViewerWireTests
     {
         Assert.Equal((a.Title, a.Took, a.Notes, a.View, a.File), (b.Title, b.Took, b.Notes, b.View, b.File));
         Assert.Equal(a.Views, b.Views);
+        Assert.Equal(a.Around, b.Around);
         Assert.Equal(a.Scene.Origin, b.Scene.Origin);
         Assert.Equal(a.Scene.Bounds, b.Scene.Bounds);
         Assert.Equal(a.Scene.DrawnTriangles, b.Scene.DrawnTriangles);

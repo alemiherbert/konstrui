@@ -126,6 +126,21 @@ public sealed class OrbitCamera
         Distance = far * 1.05f;
     }
 
+    /// <summary>
+    /// Shows the whole of <paramref name="bounds"/> with room to turn it any way, so it is equally big
+    /// from every side. Revit does this when its view cube is clicked.
+    /// </summary>
+    public void FitAllRound(SceneBounds bounds, float aspect)
+    {
+        if (bounds.IsEmpty) { Target = Vector3.Zero; Distance = 10; return; }
+        if (!(aspect > 0) || !float.IsFinite(aspect)) aspect = 1;
+        Target = bounds.Center;
+        var narrow = MathF.Tan(FieldOfView / 2) * MathF.Min(aspect, 1); // half the shorter side, at a distance of 1
+        const float room = 1.0105f; // read from a view of Revit 2025
+        // In perspective a ball looks bigger than its radius at that distance.
+        Distance = MathF.Max(bounds.Radius * room * (Parallel ? 1 / narrow : MathF.Sqrt(1 + 1 / (narrow * narrow))), 0.05f);
+    }
+
     /// <summary>Turns the camera so the scene follows the mouse by this many pixels.</summary>
     public void Orbit(float dxPixels, float dyPixels, float radiansPerPixel = 0.008f)
     {

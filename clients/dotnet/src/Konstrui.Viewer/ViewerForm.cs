@@ -163,7 +163,7 @@ internal sealed class ViewerForm : Form
         _panel.HandleCreated += (_, _) =>
         {
             // A model that arrived before the window was shown is uploaded now.
-            if (_gpu == null && EnsureGpu() && _snapshot != null) { UploadBuilding(); BuildAnalysis(); Fit(); }
+            if (_gpu == null && EnsureGpu() && _snapshot != null) { UploadBuilding(); BuildAnalysis(); FitAllRound(); }
         };
         _panel.Paint += (_, _) => Redraw();
         _panel.Resize += (_, _) => OnPanelResize();
@@ -436,7 +436,7 @@ internal sealed class ViewerForm : Form
                 _home = _camera.Copy();
             }
         }
-        if (first) Fit();
+        if (first) FitAllRound();
         SetMessage($"Read in {snapshot.Took.TotalSeconds:0.0} s. {snapshot.Notes}".Trim());
         Redraw();
     }
@@ -786,11 +786,26 @@ internal sealed class ViewerForm : Form
 
     private void Fit()
     {
-        var b = InView();
+        var b = ToShow();
         if (b.IsEmpty) return;
         _move = null;
         _camera.Fit(b, _target?.Aspect ?? 1.5f);
         Redraw();
+    }
+
+    /// <summary>Shows everything with room to turn it, as the view cube does.</summary>
+    private void FitAllRound()
+    {
+        _move = null;
+        _camera.FitAllRound(ToShow(), _target?.Aspect ?? 1.5f);
+        Redraw();
+    }
+
+    /// <summary>What to centre the view on and make room for: what is on show, and the levels around it, as in Revit.</summary>
+    private SceneBounds ToShow()
+    {
+        var b = InView();
+        return _settings.ShowBuilding && _snapshot != null ? b.With(_snapshot.Around) : b;
     }
 
     /// <summary>What is on show, as a box.</summary>
@@ -801,10 +816,10 @@ internal sealed class ViewerForm : Form
         return b.With(_layerBounds);
     }
 
-    /// <summary>Turns smoothly to another direction, with the whole model in view, as Revit does from its view cube.</summary>
+    /// <summary>Turns smoothly to another direction and out or in to all of the model, as Revit does from its view cube.</summary>
     private void TurnTo(OrbitCamera view)
     {
-        if (InView() is { IsEmpty: false } b) view.Fit(b, _target?.Aspect ?? 1.5f);
+        if (ToShow() is { IsEmpty: false } b) view.FitAllRound(b, _target?.Aspect ?? 1.5f);
         _move = new CameraMove(_camera, view);
         _moveClock.Restart();
         Redraw();
@@ -852,7 +867,7 @@ internal sealed class ViewerForm : Form
         if (pressed.Part == CubePart.Compass) pitch = 0;
         if (yaw == 0 && pitch == 0) return;
         var view = _camera.Copy();
-        view.OrbitAround(InView().Center, yaw, pitch, 1);
+        view.OrbitAround(ToShow().Center, yaw, pitch, 1);
         _move = new CameraMove(_camera, view, 0.15);
         _moveClock.Restart();
         Redraw();
@@ -908,12 +923,12 @@ internal sealed class ViewerForm : Form
             if (_pressed.Part is not (CubePart.Cube or CubePart.Compass)) return;
             _turned = true;
             _move = null;
-            _camera.OrbitAround(InView().Center, dx, _pressed.Part == CubePart.Compass ? 0 : dy, _cube.DragSpeed(_pressed.Part));
+            _camera.OrbitAround(ToShow().Center, dx, _pressed.Part == CubePart.Compass ? 0 : dy, _cube.DragSpeed(_pressed.Part));
         }
         else if (shift)
         {
             // As measured in Revit: half a turn sideways over the height of the view, and up and down over its width.
-            _camera.OrbitAround(InView().Center, dx * MathF.PI / Math.Max(_panel.ClientSize.Height, 1), dy * MathF.PI / Math.Max(_panel.ClientSize.Width, 1), 1);
+            _camera.OrbitAround(ToShow().Center, dx * MathF.PI / Math.Max(_panel.ClientSize.Height, 1), dy * MathF.PI / Math.Max(_panel.ClientSize.Width, 1), 1);
         }
         else _camera.Pan(dx, dy, Math.Max(_panel.ClientSize.Height, 1));
         _mouse = e.Location;
@@ -943,6 +958,22 @@ internal sealed class ViewerForm : Form
         if (e.KeyCode == Keys.F) { Fit(); e.Handled = true; }
         else if (e.KeyCode == Keys.Home) { GoHome(); e.Handled = true; }
         else if (e.KeyCode == Keys.Space && _player != null) { TogglePlay(); e.Handled = true; }
+        if (KeyName(e) is { } name) Link?.Key(name);
+    }
+
+    /// <summary>What Revit calls a key in its shortcuts, or null for one that is in none.</summary>
+    private static string? KeyName(KeyEventArgs e)
+    {
+        var key = e.KeyCode switch
+        {
+            >= Keys.A and <= Keys.Z => e.KeyCode.ToString(),
+            >= Keys.D0 and <= Keys.D9 => ((char)('0' + (e.KeyCode - Keys.D0))).ToString(),
+            >= Keys.NumPad0 and <= Keys.NumPad9 => ((char)('0' + (e.KeyCode - Keys.NumPad0))).ToString(),
+            >= Keys.F1 and <= Keys.F12 => "Fn" + (e.KeyCode - Keys.F1 + 1),
+            Keys.Tab => "Tab",
+            _ => null,
+        };
+        return key == null ? null : (e.Control ? "Ctrl+" : "") + (e.Shift ? "Shift+" : "") + (e.Alt ? "Alt+" : "") + key;
     }
 
     private void Reload()
@@ -985,6 +1016,7 @@ internal sealed class ViewerForm : Form
                 var middle = (X: found.Average(f => f.x), Y: found.Average(f => f.y));
                 var nearest = found.MinBy(f => Math.Abs(f.x - middle.X) + Math.Abs(f.y - middle.Y)); // on it, even if it is a ring
                 return $"{nearest.x} {nearest.y}";
+            case "key": OnKeyDown(this, new KeyEventArgs(Enum.Parse<Keys>(string.Join(' ', p[1..])))); break;
             case "menu": return _cubeMenu.Press(string.Join(' ', p[1..]));
             case "scroll": (p[1] is "up" or "down" ? _down : _across).Press(p[1] is "down" or "right", p.Length > 2); break; // a direction, and "page"
             case "size": Width = Number(); Height = Number() * 2 / 3; break;

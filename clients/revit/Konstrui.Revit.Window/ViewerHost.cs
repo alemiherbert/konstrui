@@ -34,6 +34,9 @@ internal sealed class ViewerHost
     /// <summary>The windows that are open: at most one for each Revit file.</summary>
     public static IReadOnlyList<ViewerHost> All => Windows.ToArray();
 
+    /// <summary>Told of keys pressed in any of the windows, named as Revit names them, to run Revit's shortcuts.</summary>
+    public static Action<string>? KeyPressed { get; set; }
+
     /// <summary>Tests only: the window opened last.</summary>
     internal static ViewerHost? Current => Windows.LastOrDefault();
 
@@ -125,6 +128,10 @@ internal sealed class ViewerHost
             case FromViewer.Card: _card = text; break;
             case FromViewer.SwitchPlace: SwitchPlace(); break;
             case FromViewer.Reload: AskForModel(); break;
+            // Going from tab to tab, and closing one, are the tabs' own affair and not among Revit's shortcuts.
+            case FromViewer.Key when _tab != null && text is ("Ctrl+Tab" or "Ctrl+Shift+Tab"): _tab.GoToNext(back: text != "Ctrl+Tab"); break;
+            case FromViewer.Key when _tab != null && text == "Ctrl+Fn4": Close(); break;
+            case FromViewer.Key: KeyPressed?.Invoke(text); break;
             case FromViewer.Help: Process.Start(new ProcessStartInfo(Guide) { UseShellExecute = true }); break;
             case FromViewer.Left:
                 // It is out of the tab: now the empty tab, and the space it sat in, can go.

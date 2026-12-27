@@ -17,12 +17,15 @@ internal sealed class SceneExport : IExportContext
     private readonly Stack<Document> _files = new(); // the file, and any linked ones being read inside it
     private int _nextScope;
     private ElementId? _leftOut;
+    private readonly View3D _view;
+    private readonly double[] _around = { double.MaxValue, double.MaxValue, double.MaxValue, double.MinValue, double.MinValue, double.MinValue }; // least and most x y z, feet
     private double[] _points = new double[3 * 1024];
     private double[] _normals = new double[3 * 1024];
     private int[] _facets = new int[3 * 1024];
 
-    private SceneExport(Document doc, SceneBuilderOptions options)
+    private SceneExport(Document doc, View3D view, SceneBuilderOptions options)
     {
+        _view = view;
         _files.Push(doc);
         _b = new SceneBuilder(options);
         _scopes.Push(0);
@@ -84,9 +87,10 @@ internal sealed class SceneExport : IExportContext
         return (yaw, Math.Asin(Math.Clamp(-ahead.Z, -1, 1)));
     }
 
-    public static SceneModel Run(Document doc, View3D view, CancellationToken cancel, out string notes)
+    /// <param name="around">How far the levels and grids in the view reach (see <see cref="ViewerModel.Around"/>).</param>
+    public static SceneModel Run(Document doc, View3D view, CancellationToken cancel, out string notes, out SceneBounds around)
     {
-        var context = new SceneExport(doc, new SceneBuilderOptions { UnitsToMetres = FeetToMetres, Cancel = cancel });
+        var context = new SceneExport(doc, view, new SceneBuilderOptions { UnitsToMetres = FeetToMetres, Cancel = cancel });
         using var exporter = new CustomExporter(doc, context)
         {
             IncludeGeometricObjects = false,
@@ -94,6 +98,7 @@ internal sealed class SceneExport : IExportContext
         };
         exporter.Export(view);
         var model = context._b.Build();
+        around = context.Around(model.Origin);
         notes = context._b.UnbalancedCalls > 0 ? $"Revit's exporter gave {context._b.UnbalancedCalls} unmatched begin/end calls; the scene was kept." : "";
         return model;
     }
@@ -108,14 +113,37 @@ internal sealed class SceneExport : IExportContext
     public RenderNodeAction OnElementBegin(ElementId elementId)
     {
         // The heads of levels and grids come as loose filled shapes, without their lines and text.
-        if (_files.Peek().GetElement(elementId)?.Category?.CategoryType == CategoryType.Annotation)
+        if (_files.Peek().GetElement(elementId) is { Category.CategoryType: CategoryType.Annotation } mark)
         {
+            // Not those of a linked file, which have no size in this view.
+            if (_files.Count == 1 && mark.Category.BuiltInCategory is (BuiltInCategory.OST_Levels or BuiltInCategory.OST_Grids)) Reaches(mark);
             _leftOut = elementId;
             return RenderNodeAction.Skip;
         }
         _leftOut = null; // a linked file may use the same number for something else
         _b.BeginElement(elementId.Value);
         return RenderNodeAction.Proceed;
+    }
+
+    /// <summary>Makes room for something that is not drawn: Revit counts it in what a view shows.</summary>
+    private void Reaches(Element mark)
+    {
+        BoundingBoxXYZ? box;
+        try { box = mark.get_BoundingBox(_view); }
+        catch (Autodesk.Revit.Exceptions.ApplicationException) { return; }
+        if (box == null) return;
+        for (var i = 0; i < 8; i++)
+        {
+            var p = box.Transform.OfPoint(new XYZ((i & 1) == 0 ? box.Min.X : box.Max.X, (i & 2) == 0 ? box.Min.Y : box.Max.Y, (i & 4) == 0 ? box.Min.Z : box.Max.Z));
+            for (var k = 0; k < 3; k++) (_around[k], _around[k + 3]) = (Math.Min(_around[k], p[k]), Math.Max(_around[k + 3], p[k]));
+        }
+    }
+
+    private SceneBounds Around(SceneOrigin origin)
+    {
+        if (_around[0] > _around[3]) return SceneBounds.Empty;
+        var m = Array.ConvertAll(_around, feet => feet * FeetToMetres);
+        return new SceneBounds(origin.ToScene(m[0], m[1], m[2]), origin.ToScene(m[3], m[4], m[5]));
     }
 
     public void OnElementEnd(ElementId elementId)

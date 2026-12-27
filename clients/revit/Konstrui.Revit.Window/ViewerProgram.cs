@@ -203,8 +203,8 @@ internal sealed class ViewerProgram
                         if (!_closing) _patience = busy ? PatienceWhenBusy : Patience;
                         Interlocked.Exchange(ref _unanswered, 0);
                         break;
-                    case FromViewer.Card or FromViewer.NotInside or FromViewer.TestReply: _heard((FromViewer)kind, ViewerWire.ReadText(_pipe)); break;
-                    case FromViewer.Left or FromViewer.SwitchPlace or FromViewer.Reload: _heard((FromViewer)kind, ""); break;
+                    case FromViewer.Card or FromViewer.NotInside or FromViewer.Key or FromViewer.TestReply: _heard((FromViewer)kind, ViewerWire.ReadText(_pipe)); break;
+                    case FromViewer.Left or FromViewer.SwitchPlace or FromViewer.Reload or FromViewer.Help: _heard((FromViewer)kind, ""); break;
                     default: throw new InvalidDataException($"message {kind} is not known");
                 }
             }

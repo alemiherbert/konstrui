@@ -14,7 +14,8 @@ namespace Konstrui.Revit.Window;
 /// </summary>
 public sealed class App : IExternalApplication
 {
-    private static ExternalEvent? _readEvent;
+    private static ExternalEvent? _readEvent, _commandEvent;
+    private static RevitCommandId? _toRun;
     private static readonly List<Document> ToRead = new();
     private static readonly Dictionary<int, ViewerHost> Closing = new();
 
@@ -30,6 +31,7 @@ public sealed class App : IExternalApplication
         // Tile Views and Tab Views arrange only Revit's own views: hear them, so the tab can follow. The commands themselves are left alone.
         Hear(application, PostableCommand.TileViews, () => { foreach (var h in ViewerHost.All) h.RevitArranges(tile: true); });
         Hear(application, PostableCommand.TabViews, () => { foreach (var h in ViewerHost.All) h.RevitArranges(tile: false); });
+        Guard.Run("Revit's shortcuts", () => HearKeys(application));
         // Take Konstrui's tabs away before Revit saves its layout and closes, and each with its file.
         application.ApplicationClosing += (_, _) => Guard.Run("Revit closing", ViewerHost.CloseAllAtOnce);
         application.ControlledApplication.DocumentClosing += (_, e) => Guard.Run("file closing", () => { if (WindowOf(e.Document) is { } h) Closing[e.DocumentId] = h; });
@@ -38,6 +40,29 @@ public sealed class App : IExternalApplication
             if (Closing.Remove(e.DocumentId, out var h) && e.Status == RevitAPIEventStatus.Succeeded) h.Close();
         });
         return Result.Succeeded;
+    }
+
+    /// <summary>Makes Revit's shortcuts for its window commands work while the 3D window has the keyboard.</summary>
+    private static void HearKeys(UIControlledApplication application)
+    {
+        var commands = new[] { (PostableCommand.TileViews, "WT"), (PostableCommand.TabViews, "TW"), (PostableCommand.CloseInactiveViews, "") }
+            .Select(c => (Id: RevitCommandId.LookupPostableCommandId(c.Item1), Usual: c.Item2)).Where(c => c.Id != null).ToArray();
+        var shortcuts = new WindowShortcuts(Path.Combine(application.ControlledApplication.CurrentUsersDataFolderPath, "KeyboardShortcuts.xml"), commands.Select(c => (c.Id.Name, c.Usual)));
+        _commandEvent = ExternalEvent.Create(new CommandHandler());
+        ViewerHost.KeyPressed = key =>
+        {
+            if (shortcuts.Press(key) is not { } name) return;
+            _toRun = commands.First(c => c.Id.Name == name).Id;
+            _commandEvent?.Raise();
+        };
+    }
+
+    /// <summary>Starts the command whose shortcut was typed, as if it had been typed in Revit.</summary>
+    internal static void RunCommand(UIApplication ui)
+    {
+        var command = _toRun;
+        _toRun = null;
+        if (command != null && ui.CanPostCommand(command)) ui.PostCommand(command);
     }
 
     private static void Hear(UIControlledApplication application, PostableCommand command, Action before) => Guard.Run("hearing " + command, () =>
@@ -49,8 +74,10 @@ public sealed class App : IExternalApplication
     public Result OnShutdown(UIControlledApplication application)
     {
         Guard.Run("Revit closing", ViewerHost.CloseAllAtOnce);
+        ViewerHost.KeyPressed = null;
         _readEvent?.Dispose();
-        _readEvent = null;
+        _commandEvent?.Dispose();
+        _readEvent = _commandEvent = null;
         return Result.Succeeded;
     }
 
@@ -86,11 +113,11 @@ public sealed class App : IExternalApplication
         try
         {
             var clock = Stopwatch.StartNew();
-            var scene = SceneExport.Run(doc, view, cancel, out var sceneNotes);
+            var scene = SceneExport.Run(doc, view, cancel, out var sceneNotes, out var around);
             if (cancel.IsCancellationRequested) return;
             var analytical = AnalyticalExport.Run(doc, out var analyticalNotes);
             var notes = string.Join(" ", new[] { sceneNotes, analyticalNotes }.Where(s => s.Length > 0));
-            host.Deliver(new ViewerModel(view.Name, clock.Elapsed, notes, scene, analytical, SceneExport.LookOf(doc, view)) { File = host.FileName, Views = SceneExport.Views(doc) });
+            host.Deliver(new ViewerModel(view.Name, clock.Elapsed, notes, scene, analytical, SceneExport.LookOf(doc, view)) { File = host.FileName, Views = SceneExport.Views(doc), Around = around });
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
@@ -138,4 +165,12 @@ internal sealed class ReadHandler : IExternalEventHandler
     public void Execute(UIApplication app) => Guard.Run("reading the models", () => App.ReadWaiting(app));
 
     public string GetName() => "Konstrui: read the model into the 3D window";
+}
+
+/// <summary>Runs a window command of Revit's when Revit is free, after its shortcut was typed in the 3D window.</summary>
+internal sealed class CommandHandler : IExternalEventHandler
+{
+    public void Execute(UIApplication app) => Guard.Run("a shortcut", () => App.RunCommand(app));
+
+    public string GetName() => "Konstrui: a shortcut typed in the 3D window";
 }
