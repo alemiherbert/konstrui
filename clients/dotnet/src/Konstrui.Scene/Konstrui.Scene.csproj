@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>Konstrui.Scene</RootNamespace>
+    <Description>Konstrui's 3D window scene: the building exported from Revit (with repeated family geometry kept once), the analysis mesh and its results packed for the graphics card, the camera, and the shader source. No Revit or graphics dependency.</Description>
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Shaders/Scene.hlsl" LogicalName="Konstrui.Scene.Shaders.Scene.hlsl" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Konstrui.Display/Konstrui.Display.csproj" />
+  </ItemGroup>
+</Project>
