@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://konstrui/schema/capabilities.schema.json",
+  "title": "Engine capabilities (konstrui.capabilities), version 1",
+  "description": "What an engine adapter says it can do, so Konstrui only offers analyses the chosen engine supports.",
+  "type": "object",
+  "required": ["format", "version", "engine", "analyses", "elements", "loads", "features"],
+  "additionalProperties": false,
+  "properties": {
+    "format": {"const": "konstrui.capabilities"},
+    "version": {"const": 1},
+    "engine": {"type": "object", "required": ["name", "licence"], "additionalProperties": false,
+               "properties": {"name": {"type": "string"}, "version": {"type": "string"}, "licence": {"type": "string"},
+                              "licence_note": {"type": "string"}}},
+    "analyses": {"type": "array", "uniqueItems": true, "items": {"enum": ["linear", "pdelta", "modal", "buckling"]}},
+    "elements": {"type": "array", "uniqueItems": true, "items": {"enum": ["frame", "truss", "shell3", "shell4"]}},
+    "loads": {"type": "array", "uniqueItems": true, "items": {"enum": ["node", "member_line", "member_point", "shell_pressure", "self_weight"]}},
+    "features": {"type": "object", "additionalProperties": false,
+      "properties": {
+        "releases": {"type": "boolean"}, "springs": {"type": "boolean"}, "offsets": {"type": "boolean"},
+        "shear_deformation": {"type": "boolean"}, "warping": {"type": "boolean"},
+        "member_loads_exact": {"type": "boolean", "description": "Fixed-end forces from member loads are carried into the results, not lumped at nodes."}
+      }},
+    "limits": {"type": "object", "additionalProperties": {"type": "number"}}
+  }
+}

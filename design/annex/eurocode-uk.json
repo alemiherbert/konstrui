@@ -1,0 +1,72 @@
+{
+  "format": "konstrui.annex",
+  "version": 1,
+  "id": "uk",
+  "name": "UK National Annexes",
+  "country": "GB",
+  "status": "Phase 0 draft: every value to be checked against the published National Annex before release",
+  "documents": {
+    "EN 1990": "NA to BS EN 1990:2002+A1:2005",
+    "EN 1992-1-1": "NA to BS EN 1992-1-1:2004+A1:2014",
+    "EN 1993-1-1": "NA to BS EN 1993-1-1:2005+A1:2014",
+    "EN 1993-1-5": "NA to BS EN 1993-1-5:2006"
+  },
+  "values": {
+    "EN 1990/gamma_G_sup": { "value": 1.35, "unit": "", "clause": "A1.3.1, Table A1.2(B)", "label": "Partial factor, permanent action, unfavourable" },
+    "EN 1990/gamma_G_inf": { "value": 1.0, "unit": "", "clause": "A1.3.1, Table A1.2(B)", "label": "Partial factor, permanent action, favourable" },
+    "EN 1990/gamma_Q": { "value": 1.5, "unit": "", "clause": "A1.3.1, Table A1.2(B)", "label": "Partial factor, variable action, unfavourable" },
+    "EN 1990/xi": { "value": 0.925, "unit": "", "clause": "A1.3.1, Table A1.2(B)", "label": "Reduction factor on unfavourable permanent actions in eq. 6.10b" },
+    "EN 1990/combination_equations": { "value": "6.10a and 6.10b", "unit": "", "clause": "A1.3.1(4)", "label": "Fundamental combination: the less favourable of eqs. 6.10a and 6.10b" },
+    "EN 1990/psi": {
+      "unit": "", "clause": "A1.2.2, Table NA.A1.1", "label": "Combination factors ψ0, ψ1, ψ2 by category",
+      "table": {
+        "A, domestic and residential": [0.7, 0.5, 0.3],
+        "B, office": [0.7, 0.5, 0.3],
+        "C, congregation": [0.7, 0.7, 0.6],
+        "D, shopping": [0.7, 0.7, 0.6],
+        "E, storage": [1.0, 0.9, 0.8],
+        "H, roofs": [0.7, 0.0, 0.0],
+        "snow, altitude up to 1000 m": [0.5, 0.2, 0.0],
+        "wind": [0.5, 0.2, 0.0]
+      }
+    },
+
+    "EN 1993-1-1/gamma_M0": { "value": 1.0, "unit": "", "clause": "6.1(1)", "label": "Partial factor, resistance of cross-sections" },
+    "EN 1993-1-1/gamma_M1": { "value": 1.0, "unit": "", "clause": "6.1(1)", "label": "Partial factor, resistance of members to instability" },
+    "EN 1993-1-1/gamma_M2": { "value": 1.1, "unit": "", "clause": "6.1(1)", "label": "Partial factor, resistance of cross-sections in tension to fracture" },
+    "EN 1993-1-1/yield_strength": {
+      "unit": "MPa", "clause": "3.2.1(1)",
+      "label": "Nominal yield strength f_y: take R_eH from the product standard (BS EN 10025-2), by grade and thickness",
+      "table": {
+        "S275, t ≤ 16 mm": 275, "S275, 16 < t ≤ 40 mm": 265, "S275, 40 < t ≤ 63 mm": 255,
+        "S355, t ≤ 16 mm": 355, "S355, 16 < t ≤ 40 mm": 345, "S355, 40 < t ≤ 63 mm": 335
+      }
+    },
+    "EN 1993-1-1/ultimate_strength": {
+      "unit": "MPa", "clause": "3.2.1(1)",
+      "label": "Nominal ultimate strength f_u: take R_m (lower value) from the product standard (BS EN 10025-2)",
+      "table": { "S275, 3 ≤ t ≤ 100 mm": 410, "S355, 3 ≤ t ≤ 100 mm": 470 }
+    },
+    "EN 1993-1-1/lambda_LT0": { "value": 0.4, "unit": "", "clause": "6.3.2.3(1)", "label": "Plateau length of the LTB curves, rolled and equivalent welded sections" },
+    "EN 1993-1-1/beta_LT": { "value": 0.75, "unit": "", "clause": "6.3.2.3(1)", "label": "Correction factor β of the LTB curves, rolled and equivalent welded sections" },
+    "EN 1993-1-1/ltb_curve_rolled_I": {
+      "unit": "", "clause": "6.3.2.3(1)", "label": "LTB buckling curve for rolled doubly symmetric I and H sections",
+      "table": { "h/b ≤ 2": "b", "2 < h/b ≤ 3.1": "c", "h/b > 3.1": "d" }
+    },
+    "EN 1993-1-1/kc": { "value": "1/sqrt(C_1)", "unit": "", "clause": "6.3.2.3(2)", "label": "Correction factor k_c for the moment shape, in terms of C1" },
+    "EN 1993-1-1/deflection_limits": {
+      "unit": "", "clause": "7.2.1(1)B", "label": "Suggested vertical deflection limits under variable actions",
+      "table": {
+        "cantilever": "length/180",
+        "beam carrying plaster or other brittle finish": "span/360",
+        "other beam (not purlin or sheeting rail)": "span/200"
+      }
+    },
+    "EN 1993-1-5/eta": { "value": 1.0, "unit": "", "clause": "5.1(2)", "label": "Shear area factor η" },
+
+    "EN 1992-1-1/gamma_c": { "value": 1.5, "unit": "", "clause": "2.4.2.4(1), Table 2.1N", "label": "Partial factor for concrete, persistent and transient", "phase": 2 },
+    "EN 1992-1-1/gamma_s": { "value": 1.15, "unit": "", "clause": "2.4.2.4(1), Table 2.1N", "label": "Partial factor for reinforcing steel, persistent and transient", "phase": 2 },
+    "EN 1992-1-1/alpha_cc": { "value": 0.85, "unit": "", "clause": "3.1.6(1)", "label": "Long-term coefficient on compressive strength, flexure and axial load", "phase": 2 },
+    "EN 1992-1-1/alpha_ct": { "value": 1.0, "unit": "", "clause": "3.1.6(2)", "label": "Long-term coefficient on tensile strength", "phase": 2 }
+  }
+}

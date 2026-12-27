@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://konstrui/schema/analysis-request.schema.json",
+  "title": "Konstrui analysis request (konstrui.analysis), version 1",
+  "description": "What Konstrui sends an engine adapter: the analytical model from Revit, the load cases, and what to analyse. Engine-neutral; each adapter translates it. See design/spec/analysis-contract.md.",
+  "type": "object",
+  "required": ["format", "version", "units", "model", "load_cases", "analysis"],
+  "additionalProperties": false,
+  "properties": {
+    "format": {"const": "konstrui.analysis"},
+    "version": {"const": 1},
+    "units": {
+      "type": "object", "required": ["length", "force", "stress"], "additionalProperties": false,
+      "properties": {"length": {"const": "m"}, "force": {"const": "kN"}, "stress": {"const": "MPa"}}
+    },
+    "model": {
+      "type": "object", "required": ["nodes", "materials", "sections", "members", "supports"], "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string"},
+        "nodes": {"type": "array", "items": {
+          "type": "object", "required": ["id", "x", "y", "z"], "additionalProperties": false,
+          "properties": {"id": {"$ref": "#/$defs/id"}, "x": {"type": "number"}, "y": {"type": "number"}, "z": {"type": "number"}}}},
+        "materials": {"type": "array", "items": {
+          "type": "object", "required": ["id", "E", "G"], "additionalProperties": false,
+          "properties": {"id": {"$ref": "#/$defs/id"}, "name": {"type": "string"}, "E": {"type": "number", "exclusiveMinimum": 0},
+                         "G": {"type": "number", "exclusiveMinimum": 0}, "nu": {"type": "number"},
+                         "density": {"type": "number", "description": "kg/m³, for self-weight done by the engine and for mass."}}}},
+        "sections": {"type": "array", "items": {
+          "type": "object", "required": ["id", "A", "Iy", "Iz", "J"], "additionalProperties": false,
+          "description": "Section properties in m-based units: A, Avy, Avz in m², Iy, Iz, J in m⁴, Iw in m⁶. y is the major axis.",
+          "properties": {"id": {"$ref": "#/$defs/id"}, "name": {"type": "string"},
+                         "A": {"type": "number", "exclusiveMinimum": 0}, "Iy": {"type": "number", "exclusiveMinimum": 0},
+                         "Iz": {"type": "number", "exclusiveMinimum": 0}, "J": {"type": "number", "exclusiveMinimum": 0},
+                         "Iw": {"type": "number", "minimum": 0},
+                         "Avy": {"type": "number", "exclusiveMinimum": 0, "description": "Shear area for a force along local y."},
+                         "Avz": {"type": "number", "exclusiveMinimum": 0, "description": "Shear area for a force along local z."}}}},
+        "members": {"type": "array", "items": {
+          "type": "object", "required": ["id", "start", "end", "material", "section"], "additionalProperties": false,
+          "properties": {
+            "id": {"$ref": "#/$defs/id"}, "revit_id": {"type": "integer"},
+            "start": {"$ref": "#/$defs/id"}, "end": {"$ref": "#/$defs/id"},
+            "material": {"$ref": "#/$defs/id"}, "section": {"$ref": "#/$defs/id"},
+            "releases": {"type": "object", "additionalProperties": false,
+                         "properties": {"start": {"$ref": "#/$defs/release"}, "end": {"$ref": "#/$defs/release"}}},
+            "orientation": {"type": "object", "additionalProperties": false,
+                            "description": "Give one: the direction local z should point, or a roll angle in degrees from the default.",
+                            "properties": {"local_z": {"$ref": "#/$defs/vector"}, "roll": {"type": "number"}}},
+            "offsets": {"type": "object", "additionalProperties": false,
+                        "properties": {"start": {"$ref": "#/$defs/vector"}, "end": {"$ref": "#/$defs/vector"}}}
+          }}},
+        "supports": {"type": "array", "items": {
+          "type": "object", "required": ["node"], "additionalProperties": false,
+          "properties": {
+            "node": {"$ref": "#/$defs/id"},
+            "fix": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/dof"}},
+            "springs": {"type": "object", "additionalProperties": false,
+                        "propertyNames": {"$ref": "#/$defs/dof"}, "patternProperties": {".*": {"type": "number", "minimum": 0}},
+                        "description": "kN/m for translations, kNm/rad for rotations."}
+          }}},
+        "shells": {"type": "array", "description": "Optional. Engines without shells say so in their capabilities.", "items": {
+          "type": "object", "required": ["id", "nodes", "material", "thickness"], "additionalProperties": false,
+          "properties": {"id": {"$ref": "#/$defs/id"}, "revit_id": {"type": "integer"},
+                         "nodes": {"type": "array", "minItems": 3, "maxItems": 4, "items": {"$ref": "#/$defs/id"}},
+                         "material": {"$ref": "#/$defs/id"}, "thickness": {"type": "number", "exclusiveMinimum": 0}}}}
+      }
+    },
+    "load_cases": {"type": "array", "minItems": 1, "items": {
+      "type": "object", "required": ["id", "loads"], "additionalProperties": false,
+      "properties": {
+        "id": {"$ref": "#/$defs/id"}, "name": {"type": "string"},
+        "kind": {"enum": ["permanent", "imposed", "snow", "wind", "accidental", "seismic", "other"]},
+        "category": {"type": "string"},
+        "self_weight": {"type": "boolean", "description": "Engine adds member and shell self-weight from density, in −z."},
+        "loads": {"type": "array", "items": {"$ref": "#/$defs/load"}}
+      }}},
+    "analysis": {
+      "type": "object", "required": ["kind"], "additionalProperties": false,
+      "properties": {
+        "kind": {"enum": ["linear", "pdelta"]},
+        "combinations": {"type": "array", "description": "Built by Konstrui from EN 1990 and the annex. Required for pdelta, which runs per combination.",
+          "items": {"type": "object", "required": ["id", "factors"], "additionalProperties": false,
+                    "properties": {"id": {"$ref": "#/$defs/id"}, "factors": {"type": "object", "additionalProperties": {"type": "number"}}}}},
+        "stations": {"type": "object", "additionalProperties": false,
+          "properties": {"per_member": {"type": "integer", "minimum": 2, "description": "Evenly spaced, ends included."},
+                         "at": {"type": "object", "description": "Extra stations per member id, in m from the start.",
+                                "additionalProperties": {"type": "array", "items": {"type": "number", "minimum": 0}}}}},
+        "pdelta": {"type": "object", "additionalProperties": false,
+                   "properties": {"max_iterations": {"type": "integer", "minimum": 1}, "tolerance": {"type": "number", "exclusiveMinimum": 0}}},
+        "modal": {"type": "object", "additionalProperties": false, "required": ["modes"],
+                  "properties": {"modes": {"type": "integer", "minimum": 1},
+                                 "mass_from": {"type": "object", "additionalProperties": {"type": "number"},
+                                               "description": "Load case id to factor, turned into mass (for example G 1.0, Q 0.3)."}}},
+        "buckling": {"type": "object", "additionalProperties": false, "required": ["modes", "combination"],
+                     "properties": {"modes": {"type": "integer", "minimum": 1}, "combination": {"$ref": "#/$defs/id"}}},
+        "results": {"type": "array", "uniqueItems": true,
+                    "items": {"enum": ["displacements", "reactions", "member_forces", "member_deflections", "shell_forces"]}}
+      }
+    }
+  },
+  "$defs": {
+    "id": {"type": "string", "minLength": 1, "maxLength": 128},
+    "vector": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+    "dof": {"enum": ["ux", "uy", "uz", "rx", "ry", "rz"]},
+    "release": {"type": "object", "additionalProperties": false,
+                "properties": {"N": {"type": "boolean"}, "T": {"type": "boolean"}, "My": {"type": "boolean"}, "Mz": {"type": "boolean"}}},
+    "load": {"oneOf": [
+      {"type": "object", "required": ["type", "node"], "additionalProperties": false,
+       "properties": {"type": {"const": "node"}, "node": {"$ref": "#/$defs/id"},
+                      "f": {"$ref": "#/$defs/vector"}, "m": {"$ref": "#/$defs/vector"}},
+       "description": "Global axes; kN and kNm."},
+      {"type": "object", "required": ["type", "member", "axis", "q"], "additionalProperties": false,
+       "properties": {"type": {"const": "member_line"}, "member": {"$ref": "#/$defs/id"},
+                      "axis": {"enum": ["global_x", "global_y", "global_z", "local_x", "local_y", "local_z"]},
+                      "q": {"type": "number", "description": "kN/m at the start, along the length."},
+                      "q_end": {"type": "number", "description": "kN/m at the end; the same as q when left out."},
+                      "from": {"type": "number", "minimum": 0}, "to": {"type": "number", "minimum": 0}}},
+      {"type": "object", "required": ["type", "member", "axis", "p", "at"], "additionalProperties": false,
+       "properties": {"type": {"const": "member_point"}, "member": {"$ref": "#/$defs/id"},
+                      "axis": {"enum": ["global_x", "global_y", "global_z", "local_x", "local_y", "local_z"]},
+                      "p": {"type": "number"}, "at": {"type": "number", "minimum": 0}}},
+      {"type": "object", "required": ["type", "shell", "pressure"], "additionalProperties": false,
+       "properties": {"type": {"const": "shell_pressure"}, "shell": {"$ref": "#/$defs/id"},
+                      "pressure": {"type": "number", "description": "kN/m², along the shell normal."}}}
+    ]}
+  }
+}

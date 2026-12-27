@@ -1,0 +1,235 @@
+"Column C1, grid 2/B, ground to level 1<hr/><small>Pin-ended column, 4.5 m storey, axial load from the floors above and a moment at the top from beam B1 bearing 100 mm off the face of the column. UC 254x254x73, grade S355. EN 1993-1-1 with the UK National Annex. Konstrui run phase0-03.</small>
+'<h4>Inputs</h4>
+'<b>Materials</b>
+'Yield strength (UK NA, 3.2.1(1), S355, t_f = 14.2 mm ≤ 16 mm): 'f_y = ? {355}MPa
+'Modulus of elasticity (EN 1993-1-1 3.2.6(1)): 'E = ? {210000}MPa
+'Shear modulus of steel (EN 1993-1-1 3.2.6(1)): 'G_a = ? {81000}MPa
+'Partial factor for cross-section resistance (UK NA, 6.1(1)): 'γ_M0 = ? {1}
+'Partial factor for member buckling resistance (UK NA, 6.1(1)): 'γ_M1 = ? {1}
+'Plateau length of the LTB curves (UK NA, 6.3.2.3(1)): 'λ_LT,0 = ? {0.4}
+'LTB curve correction (UK NA, 6.3.2.3(1)): 'β = ? {0.75}
+'<b>Geometry</b>
+'Depth (UC 254x254x73, section table): 'h = ? {254.1}mm
+'Width (UC 254x254x73, section table): 'b = ? {254.6}mm
+'Web thickness (UC 254x254x73, section table): 't_w = ? {8.6}mm
+'Flange thickness (UC 254x254x73, section table): 't_f = ? {14.2}mm
+'Root radius (UC 254x254x73, section table): 'r = ? {12.7}mm
+'Cross-section area (UC 254x254x73, section table): 'A_a = ? {93.1}cm^2
+'Second moment of area, major axis (UC 254x254x73, section table): 'I_y = ? {11400}cm^4
+'Second moment of area, minor axis (UC 254x254x73, section table): 'I_z = ? {3870}cm^4
+'Plastic modulus, major axis (UC 254x254x73, section table): 'W_pl,y = ? {992}cm^3
+'Elastic modulus, major axis (UC 254x254x73, section table): 'W_el,y = ? {898}cm^3
+'Torsion constant (UC 254x254x73, section table): 'I_t = ? {57.6}cm^4
+'Warping constant (UC 254x254x73, section table): 'I_w = ? {0.562}dm^6
+'Storey height, base to top (Revit model): 'L = ? {4.5}m
+'Buckling length about y-y (Pinned at both ends about both axes, no intermediate restraint): 'L_cr,y = ? {4.5}m
+'Buckling length about z-z (Pinned at both ends about both axes, no intermediate restraint): 'L_cr,z = ? {4.5}m
+'Length between lateral restraints, k = 1 (Pinned at both ends about both axes, no intermediate restraint): 'L_cr = ? {4.5}m
+'Moment shape factor C1 (SCI NCCI SN003b, Table 3.1, end moments, ψ = 0, k = 1): 'C_1 = ? {1.77}
+'<b>Loads</b>
+'Design axial force, compression (analysis, C2, x = 4.5 m): 'N_Ed = ? {1400}kN
+'Design moment at the top, major axis (analysis, C2, x = 4.5 m): 'M_y,Ed = ? {37.889}kNm
+'Design moment at the base, major axis (analysis, C2, x = 0 m): 'M_y,Ed,b = ? {0}kNm
+'<h4>1. Cross-section classification (5.5, Table 5.2)</h4>
+'Material factor (Table 5.2): 'ε = sqrt(235MPa/f_y)
+'Flange outstand (Table 5.2 (sheet 2)): 'c_f = (b - t_w - 2*r)/2|mm
+'Flange slenderness (Table 5.2 (sheet 2)): 'λ_f = c_f/t_f
+'<i>Flange in compression: which class? (Table 5.2 (sheet 2))</i>
+#if λ_f ≤ 9*ε
+	'Flange is Class 1 (c/t ≤ 9ε).
+	'Flange class: 'Cl_f = 1
+#else if λ_f ≤ 10*ε
+	'Flange is Class 2 (c/t ≤ 10ε).
+	'Flange class: 'Cl_f = 2
+#else if λ_f ≤ 14*ε
+	'Flange is Class 3 (c/t ≤ 14ε).
+	'Flange class: 'Cl_f = 3
+#else
+	'Flange is Class 4.
+	'Flange class: 'Cl_f = 4
+#end if
+'Web depth between root radii (Table 5.2 (sheet 1)): 'c_w = h - 2*t_f - 2*r|mm
+'Web slenderness (Table 5.2 (sheet 1)): 'λ_w = c_w/t_w
+'The web is taken as wholly in compression, which is safe for combined axial force and bending. (Table 5.2 (sheet 1))
+'<i>Web in compression: which class? (Table 5.2 (sheet 1))</i>
+#if λ_w ≤ 33*ε
+	'Web is Class 1 (c/t ≤ 33ε).
+	'Web class: 'Cl_w = 1
+#else if λ_w ≤ 38*ε
+	'Web is Class 2 (c/t ≤ 38ε).
+	'Web class: 'Cl_w = 2
+#else if λ_w ≤ 42*ε
+	'Web is Class 3 (c/t ≤ 42ε).
+	'Web class: 'Cl_w = 3
+#else
+	'Web is Class 4.
+	'Web class: 'Cl_w = 4
+#end if
+'Section class, the higher of flange and web (5.5.2(6)): 'Cl = max(Cl_f; Cl_w)
+'<h4>2. Cross-section: axial force and bending (6.2.9)</h4>
+'<small>Combination C2: 1.25G + 1.5Q (ULS, EN 1990 eq. 6.10b), at x = 4.5 m (top)</small>
+'<i>Which section modulus? (6.2.5(2))</i>
+#if Cl ≤ 2
+	'Class 1 or 2: use the plastic modulus.
+	'Section modulus used: 'W_y = W_pl,y|cm^3
+#else if Cl ≡ 3
+	'Class 3: use the elastic modulus.
+	'Section modulus used: 'W_y = W_el,y|cm^3
+#else
+	'Class 4: effective section properties to EN 1993-1-5 are needed; these checks stop here.
+#end if
+'Design plastic resistance to compression (6.2.4(2), eq. 6.10): 'N_pl,Rd = A_a*f_y/γ_M0|kN
+'Design plastic moment resistance (6.2.5(2), eq. 6.13): 'M_pl,y,Rd = W_y*f_y/γ_M0|kNm
+'Web depth between flanges (6.2.9.1(4)): 'h_w = h - 2*t_f|mm
+'<i>Does the axial force reduce the moment resistance? (6.2.9.1(4), eqs. 6.33 and 6.34)</i>
+#if and(N_Ed ≤ 0.25*N_pl,Rd; N_Ed ≤ 0.5*h_w*t_w*f_y/γ_M0)
+	'No: the axial force is small enough to ignore.
+#else
+	'Yes: N_Ed is more than 0.25·N_pl,Rd or 0.5·h_w·t_w·f_y/γ_M0, so reduce M_pl,y,Rd.
+#end if
+'Axial force ratio (6.2.9.1(5)): 'n = N_Ed/N_pl,Rd
+'Web share of the area, not more than 0.5 (6.2.9.1(5)): 'a_w = min((A_a - 2*b*t_f)/A_a; 0.5)
+'Moment resistance reduced for axial force (6.2.9.1(5), eq. 6.36): 'M_N,y,Rd = min(M_pl,y,Rd*(1 - n)/(1 - 0.5*a_w); M_pl,y,Rd)|kNm
+'Cross-section utilisation (6.2.9.1(2), eq. 6.31): 'η_NM = max(n; M_y,Ed/M_N,y,Rd)
+#if η_NM ≤ 1
+	'<p class="ok">PASS - Axial force and moment within the section resistance</p>
+#else
+	'<p style="color:#C00000;background-color:#FFEEEE">FAIL - Axial force and moment exceed the section resistance</p>
+#end if
+'<h4>3. Flexural buckling (6.3.1)</h4>
+'<small>Combination C2: 1.25G + 1.5Q (ULS, EN 1990 eq. 6.10b), at x = 2.25 m (whole length)</small>
+'Characteristic resistance to compression (6.3.1.2(1)): 'N_Rk = A_a*f_y|kN
+'Elastic critical force about y-y (6.3.1.2(1)): 'N_cr,y = π^2*E*I_y/L_cr,y^2|kN
+'Elastic critical force about z-z (6.3.1.2(1)): 'N_cr,z = π^2*E*I_z/L_cr,z^2|kN
+'Non-dimensional slenderness about y-y (6.3.1.2(1), eq. 6.49): 'λ_y = sqrt(N_Rk/N_cr,y)
+'Non-dimensional slenderness about z-z (6.3.1.2(1), eq. 6.49): 'λ_z = sqrt(N_Rk/N_cr,z)
+'<i>Can flexural buckling be ignored? (6.3.1.2(4))</i>
+#if or(λ_z ≤ 0.2; N_Ed ≤ 0.04*N_cr,z)
+	'Yes: λ ≤ 0.2 or N_Ed ≤ 0.04·N_cr.
+#else
+	'No: λ_z &gt; 0.2 and N_Ed &gt; 0.04·N_cr,z, so work out χ.
+#end if
+'<i>Which buckling curves for a rolled I or H section? (Table 6.2 and Table 6.1)</i>
+#if and(h/b > 1.2; t_f ≤ 40mm)
+	'h/b &gt; 1.2 and t_f ≤ 40 mm: curve a about y-y, curve b about z-z.
+	'Imperfection factor, y-y: 'α_y = 0.21
+	'Imperfection factor, z-z: 'α_z = 0.34
+#else if and(h/b ≤ 1.2; t_f ≤ 100mm)
+	'h/b ≤ 1.2 and t_f ≤ 100 mm: curve b about y-y, curve c about z-z.
+	'Imperfection factor, y-y: 'α_y = 0.34
+	'Imperfection factor, z-z: 'α_z = 0.49
+#else
+	'Outside these rows: choose the curves by hand from Table 6.2.
+#end if
+'Value to find χ_y (6.3.1.2(1)): 'Φ_y = 0.5*(1 + α_y*(λ_y - 0.2) + λ_y^2)
+'Reduction factor about y-y, not more than 1 (6.3.1.2(1), eq. 6.49): 'χ_y = min(1/(Φ_y + sqrt(Φ_y^2 - λ_y^2)); 1)
+'Value to find χ_z (6.3.1.2(1)): 'Φ_z = 0.5*(1 + α_z*(λ_z - 0.2) + λ_z^2)
+'Reduction factor about z-z, not more than 1 (6.3.1.2(1), eq. 6.49): 'χ_z = min(1/(Φ_z + sqrt(Φ_z^2 - λ_z^2)); 1)
+'Buckling resistance about y-y (6.3.1.1(3), eq. 6.47): 'N_b,y,Rd = χ_y*N_Rk/γ_M1|kN
+'Buckling resistance about z-z (6.3.1.1(3), eq. 6.47): 'N_b,z,Rd = χ_z*N_Rk/γ_M1|kN
+'Buckling utilisation, the larger axis (6.3.1.1(1), eq. 6.46): 'η_b = max(N_Ed/N_b,y,Rd; N_Ed/N_b,z,Rd)
+#if η_b ≤ 1
+	'<p class="ok">PASS - Axial force below buckling resistance</p>
+#else
+	'<p style="color:#C00000;background-color:#FFEEEE">FAIL - Axial force exceeds buckling resistance</p>
+#end if
+'<h4>4. Lateral-torsional buckling (6.3.2)</h4>
+'<small>Combination C2: 1.25G + 1.5Q (ULS, EN 1990 eq. 6.10b), at x = 4.5 m (whole length)</small>
+'No transverse load between restraints, so the load height term drops out (z_g = 0). (SCI NCCI SN003b, 3.2)
+'Elastic critical moment (SCI NCCI SN003b, eq. (2)): 'M_cr = C_1*π^2*E*I_z/L_cr^2*sqrt(I_w/I_z + L_cr^2*G_a*I_t/(π^2*E*I_z))|kNm
+'Characteristic bending resistance (6.3.2.2(1)): 'M_y,Rk = W_y*f_y|kNm
+'Non-dimensional slenderness (6.3.2.2(1)): 'λ_LT = sqrt(M_y,Rk/M_cr)
+'<i>Can lateral-torsional buckling be ignored? (6.3.2.2(4))</i>
+#if λ_LT ≤ λ_LT,0
+	'Yes: λ_LT ≤ λ_LT,0, so only the cross-section check applies.
+#else
+	'No: λ_LT &gt; λ_LT,0, so work out χ_LT.
+#end if
+'<i>Which LTB curve for a rolled I section (UK NA)? (6.3.2.3(1), UK NA; Table 6.3)</i>
+#if h/b ≤ 2
+	'h/b ≤ 2: curve b, α_LT = 0.34.
+	'Imperfection factor: 'α_LT = 0.34
+#else if h/b ≤ 3.1
+	'2 < h/b ≤ 3.1: curve c, α_LT = 0.49.
+	'Imperfection factor: 'α_LT = 0.49
+#else
+	'h/b &gt; 3.1: curve d, α_LT = 0.76.
+	'Imperfection factor: 'α_LT = 0.76
+#end if
+'Value to find χ_LT (6.3.2.3(1)): 'Φ_LT = 0.5*(1 + α_LT*(λ_LT - λ_LT,0) + β*λ_LT^2)
+'Reduction factor before the limits (6.3.2.3(1), eq. 6.57): 'χ_LT,0 = 1/(Φ_LT + sqrt(Φ_LT^2 - β*λ_LT^2))
+'Reduction factor, not more than 1 or 1/λ_LT² (6.3.2.3(1), eq. 6.57): 'χ_LT = min(χ_LT,0; 1; 1/λ_LT^2)
+'Correction factor for the moment shape (6.3.2.3(2), UK NA): 'k_c = 1/sqrt(C_1)
+'Modification factor, not more than 1 (6.3.2.3(2), eq. 6.58): 'f = min(1 - 0.5*(1 - k_c)*(1 - 2*(λ_LT - 0.8)^2); 1)
+'Modified reduction factor (6.3.2.3(2), eq. 6.58): 'χ_LT,mod = min(χ_LT/f; 1; 1/λ_LT^2)
+'Buckling resistance moment (6.3.2.1(3), eq. 6.55): 'M_b,Rd = χ_LT,mod*W_y*f_y/γ_M1|kNm
+'Lateral-torsional buckling utilisation (6.3.2.1(1), eq. 6.54): 'η_LT = M_y,Ed/M_b,Rd
+#if η_LT ≤ 1
+	'<p class="ok">PASS - Moment below buckling resistance moment</p>
+#else
+	'<p style="color:#C00000;background-color:#FFEEEE">FAIL - Moment exceeds buckling resistance moment</p>
+#end if
+'<h4>5. Axial force and bending: buckling interaction (6.3.3, Annex B)</h4>
+'<small>Combination C2: 1.25G + 1.5Q (ULS, EN 1990 eq. 6.10b), at x = 4.5 m (whole length)</small>
+'Open I section, not restrained against twisting along its length, so it is susceptible to torsional deformation: use Table B.2. (Annex B, Table B.2)
+'M_z,Ed = 0, so the minor-axis bending terms of eqs. 6.61 and 6.62 vanish; ΔM = 0 for Class 1 and 2. (6.3.3(4))
+'Ratio of end moments (Table B.3): 'ψ_y = M_y,Ed,b/M_y,Ed
+'Equivalent moment factor about y-y, linear moment (Table B.3): 'C_my = max(0.6 + 0.4*ψ_y; 0.4)
+'Equivalent moment factor for LTB, same moment shape (Table B.3): 'C_mLT = max(0.6 + 0.4*ψ_y; 0.4)
+'Axial ratio about y-y (Table B.2): 'n_y = N_Ed/N_b,y,Rd
+'Axial ratio about z-z (Table B.2): 'n_z = N_Ed/N_b,z,Rd
+'Interaction factor k_yy, Class 1 and 2 (Table B.2): 'k_yy = min(C_my*(1 + (λ_y - 0.2)*n_y); C_my*(1 + 0.8*n_y))
+'<i>Which k_zy expression? (Table B.2)</i>
+#if λ_z ≥ 0.4
+	'λ_z ≥ 0.4: k_zy = 1 − 0.1·λ_z·n_z/(C_mLT − 0.25), not less than its value at λ_z = 1.
+	'Interaction factor k_zy: 'k_zy = max(1 - 0.1*λ_z/(C_mLT - 0.25)*n_z; 1 - 0.1/(C_mLT - 0.25)*n_z)
+#else
+	'λ_z < 0.4: k_zy = 0.6 + λ_z, not more than 1 − 0.1·λ_z·n_z/(C_mLT − 0.25).
+	'Interaction factor k_zy: 'k_zy = min(0.6 + λ_z; 1 - 0.1*λ_z/(C_mLT - 0.25)*n_z)
+#end if
+'Interaction about y-y (6.3.3(4), eq. 6.61): 'η_y = n_y + k_yy*M_y,Ed/M_b,Rd
+'Interaction about z-z (6.3.3(4), eq. 6.62): 'η_z = n_z + k_zy*M_y,Ed/M_b,Rd
+'Interaction utilisation, the larger (6.3.3(4)): 'η_NMb = max(η_y; η_z)
+#if η_NMb ≤ 1
+	'<p class="ok">PASS - Combined axial force and bending within buckling resistance</p>
+#else
+	'<p style="color:#C00000;background-color:#FFEEEE">FAIL - Combined axial force and bending exceed buckling resistance</p>
+#end if
+'<h4>Summary</h4>
+'<table class="bordered">
+'<tr><th>Check</th><th>Clause</th><th>Utilisation</th><th>Result</th></tr>
+'<tr><td>Cross-section: axial force and bending</td><td>6.2.9</td><td>'η_NM'</td><td>
+#if η_NM ≤ 1
+ '<b class="ok">PASS</b>
+#else
+ '<b style="color:#C00000">FAIL</b>
+#end if
+'</td></tr>
+'<tr><td>Flexural buckling</td><td>6.3.1</td><td>'η_b'</td><td>
+#if η_b ≤ 1
+ '<b class="ok">PASS</b>
+#else
+ '<b style="color:#C00000">FAIL</b>
+#end if
+'</td></tr>
+'<tr><td>Lateral-torsional buckling</td><td>6.3.2</td><td>'η_LT'</td><td>
+#if η_LT ≤ 1
+ '<b class="ok">PASS</b>
+#else
+ '<b style="color:#C00000">FAIL</b>
+#end if
+'</td></tr>
+'<tr><td>Axial force and bending: buckling interaction</td><td>6.3.3, Annex B</td><td>'η_NMb'</td><td>
+#if η_NMb ≤ 1
+ '<b class="ok">PASS</b>
+#else
+ '<b style="color:#C00000">FAIL</b>
+#end if
+'</td></tr>
+'</table>
+'<p>Governing utilisation: 'η_max = max(η_NM; η_b; η_LT; η_NMb)'</p>
+#if η_max ≤ 1
+ '<p class="ok">PASS - The member passes every check</p>
+#else
+ '<p style="color:#C00000;background-color:#FFEEEE">FAIL - The member fails at least one check</p>
+#end if

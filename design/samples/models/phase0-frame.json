@@ -1,0 +1,296 @@
+{
+  "format": "konstrui.analysis",
+  "version": 1,
+  "units": {
+    "length": "m",
+    "force": "kN",
+    "stress": "MPa"
+  },
+  "model": {
+    "name": "Phase 0 sample frame",
+    "nodes": [
+      {
+        "id": "B1-1",
+        "x": 0,
+        "y": 0,
+        "z": 4.5
+      },
+      {
+        "id": "B1-2",
+        "x": 7.5,
+        "y": 0,
+        "z": 4.5
+      },
+      {
+        "id": "B2-1",
+        "x": 0,
+        "y": 8,
+        "z": 4.5
+      },
+      {
+        "id": "B2-2",
+        "x": 6,
+        "y": 8,
+        "z": 4.5
+      },
+      {
+        "id": "C1-1",
+        "x": 0,
+        "y": 16,
+        "z": 0
+      },
+      {
+        "id": "C1-2",
+        "x": 0,
+        "y": 16,
+        "z": 4.5
+      }
+    ],
+    "materials": [
+      {
+        "id": "S355",
+        "name": "Structural steel S355",
+        "E": 210000,
+        "G": 81000,
+        "nu": 0.3,
+        "density": 7850
+      }
+    ],
+    "sections": [
+      {
+        "id": "UB457x191x67",
+        "name": "UB 457x191x67",
+        "A": 0.00855,
+        "Iy": 0.000294,
+        "Iz": 1.45e-05,
+        "J": 3.7100000000000003e-07,
+        "Iw": 7.049999999999999e-07,
+        "Avz": 0.0040939999999999995,
+        "Avy": 0.00482346
+      },
+      {
+        "id": "UC254x254x73",
+        "name": "UC 254x254x73",
+        "A": 0.00931,
+        "Iy": 0.000114,
+        "Iz": 3.87e-05,
+        "J": 5.760000000000001e-07,
+        "Iw": 5.620000000000001e-07,
+        "Avz": 0.002298,
+        "Avy": 0.00723064
+      }
+    ],
+    "members": [
+      {
+        "id": "B1",
+        "revit_id": 401101,
+        "start": "B1-1",
+        "end": "B1-2",
+        "material": "S355",
+        "section": "UB457x191x67",
+        "releases": {
+          "start": {
+            "T": false,
+            "My": true,
+            "Mz": true
+          },
+          "end": {
+            "T": false,
+            "My": true,
+            "Mz": true
+          }
+        }
+      },
+      {
+        "id": "B2",
+        "revit_id": 401102,
+        "start": "B2-1",
+        "end": "B2-2",
+        "material": "S355",
+        "section": "UB457x191x67",
+        "releases": {
+          "start": {
+            "T": false,
+            "My": true,
+            "Mz": true
+          },
+          "end": {
+            "T": false,
+            "My": true,
+            "Mz": true
+          }
+        }
+      },
+      {
+        "id": "C1",
+        "revit_id": 401201,
+        "start": "C1-1",
+        "end": "C1-2",
+        "material": "S355",
+        "section": "UC254x254x73",
+        "orientation": {
+          "local_z": [
+            1,
+            0,
+            0
+          ]
+        }
+      }
+    ],
+    "supports": [
+      {
+        "node": "B1-1",
+        "fix": [
+          "ux",
+          "uy",
+          "uz",
+          "rx"
+        ]
+      },
+      {
+        "node": "B1-2",
+        "fix": [
+          "uy",
+          "uz",
+          "rx"
+        ]
+      },
+      {
+        "node": "B2-1",
+        "fix": [
+          "ux",
+          "uy",
+          "uz",
+          "rx"
+        ]
+      },
+      {
+        "node": "B2-2",
+        "fix": [
+          "uy",
+          "uz",
+          "rx"
+        ]
+      },
+      {
+        "node": "C1-1",
+        "fix": [
+          "ux",
+          "uy",
+          "uz",
+          "rz"
+        ]
+      },
+      {
+        "node": "C1-2",
+        "fix": [
+          "ux",
+          "uy"
+        ]
+      }
+    ]
+  },
+  "load_cases": [
+    {
+      "id": "G",
+      "name": "Permanent, including self-weight",
+      "kind": "permanent",
+      "loads": [
+        {
+          "type": "member_line",
+          "member": "B1",
+          "axis": "global_z",
+          "q": -14.0
+        },
+        {
+          "type": "member_line",
+          "member": "B2",
+          "axis": "global_z",
+          "q": -11.0
+        },
+        {
+          "type": "node",
+          "node": "C1-2",
+          "f": [
+            0,
+            0,
+            -640.0
+          ],
+          "m": [
+            0,
+            -11.9201,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Q",
+      "name": "Imposed, offices (category B)",
+      "kind": "imposed",
+      "category": "B",
+      "loads": [
+        {
+          "type": "member_line",
+          "member": "B1",
+          "axis": "global_z",
+          "q": -18.0
+        },
+        {
+          "type": "member_line",
+          "member": "B2",
+          "axis": "global_z",
+          "q": -11.5
+        },
+        {
+          "type": "node",
+          "node": "C1-2",
+          "f": [
+            0,
+            0,
+            -400.0
+          ],
+          "m": [
+            0,
+            -15.3259,
+            0
+          ]
+        }
+      ]
+    }
+  ],
+  "analysis": {
+    "kind": "linear",
+    "combinations": [
+      {
+        "id": "C1",
+        "factors": {
+          "G": 1.35,
+          "Q": 1.05
+        }
+      },
+      {
+        "id": "C2",
+        "factors": {
+          "G": 1.25,
+          "Q": 1.5
+        }
+      },
+      {
+        "id": "S1",
+        "factors": {
+          "Q": 1.0
+        }
+      }
+    ],
+    "stations": {
+      "per_member": 9
+    },
+    "results": [
+      "displacements",
+      "reactions",
+      "member_forces",
+      "member_deflections"
+    ]
+  }
+}

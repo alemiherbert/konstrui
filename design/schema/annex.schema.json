@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://konstrui/schema/annex.schema.json",
+  "title": "National Annex data file (konstrui.annex), version 1",
+  "description": "Every Nationally Determined Parameter Konstrui uses, for one country, in one file. Swap the file to change country. Keys are '<document>/<name>'.",
+  "type": "object",
+  "required": ["format", "version", "id", "name", "country", "documents", "values"],
+  "additionalProperties": false,
+  "properties": {
+    "format": {"const": "konstrui.annex"},
+    "version": {"const": 1},
+    "id": {"type": "string", "pattern": "^[a-z0-9-]+$"},
+    "name": {"type": "string"},
+    "country": {"type": "string", "pattern": "^[A-Z]{2}$"},
+    "status": {"type": "string"},
+    "documents": {"type": "object", "additionalProperties": {"type": "string"}},
+    "values": {
+      "type": "object",
+      "propertyNames": {"pattern": "^EN [0-9]{4}(-[0-9]+)*/[A-Za-z0-9_]+$"},
+      "additionalProperties": {
+        "type": "object", "required": ["clause", "label"], "additionalProperties": false,
+        "oneOf": [{"required": ["value"]}, {"required": ["table"]}],
+        "properties": {
+          "value": {"type": ["number", "string"]},
+          "table": {"type": ["object", "array"]},
+          "columns": {"type": "array", "items": {"type": "string"}},
+          "unit": {"type": "string"},
+          "clause": {"type": "string"},
+          "label": {"type": "string"},
+          "note": {"type": "string"},
+          "recommended": {"type": ["number", "string"], "description": "The Eurocode's recommended value, where the annex differs."},
+          "phase": {"type": "integer"}
+        }
+      }
+    }
+  }
+}
