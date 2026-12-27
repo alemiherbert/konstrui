@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <!-- Revit 2025 and 2026 bring .NET 8; a computer with only a later one (Revit 2027) works too. -->
+    <RollForward>Major</RollForward>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <!-- On Windows the usual switch; elsewhere the same assemblies by framework reference, as in the add-in. -->
+    <UseWindowsForms Condition="'$(OS)' == 'Windows_NT'">true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <PlatformTarget>x64</PlatformTarget>
+    <RootNamespace>Konstrui.Viewer</RootNamespace>
+    <Description>Konstrui's 3D window: a program of its own that sits in a tab inside Revit, so nothing that goes wrong in it can take Revit down.</Description>
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(OS)' != 'Windows_NT'">
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
+    <Using Include="System.Drawing" />
+    <Using Include="System.Windows.Forms" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Konstrui.Render/Konstrui.Render.csproj" />
+    <ProjectReference Include="../Konstrui.Engine/Konstrui.Engine.csproj" />
+  </ItemGroup>
+</Project>

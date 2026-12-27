@@ -2,7 +2,7 @@ using System.Text;
 using Konstrui.Display;
 using Konstrui.Engine;
 
-namespace Konstrui.Revit.Window;
+namespace Konstrui.Viewer;
 
 /// <summary>
 /// Runs Konstrui's engine for the mode shapes of a generated test building. Revit models are not
@@ -15,8 +15,9 @@ internal static class EngineTest
     {
         var env = Environment.GetEnvironmentVariable("KONSTRUI_ENGINE_EXE");
         if (!string.IsNullOrEmpty(env) && File.Exists(env)) return env;
-        var here = Path.Combine(Path.GetDirectoryName(typeof(EngineTest).Assembly.Location)!, "konstrui-engine.exe");
-        return File.Exists(here) ? here : null;
+        // Beside this program, or beside the add-in, which keeps this program in a folder of its own.
+        var here = AppContext.BaseDirectory;
+        return new[] { here, Path.Combine(here, "..") }.Select(d => Path.GetFullPath(Path.Combine(d, "konstrui-engine.exe"))).FirstOrDefault(File.Exists);
     }
 
     public static async Task<(DisplayMesh Mesh, IReadOnlyList<ModeShape> Modes)> RunAsync(string exe, CancellationToken cancel)

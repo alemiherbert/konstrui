@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <PlatformTarget>x64</PlatformTarget>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Konstrui.Scene/Konstrui.Scene.csproj" />
+    <!-- Started as a program, not used as a library. -->
+    <ProjectReference Include="../../src/Konstrui.Viewer/Konstrui.Viewer.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <!-- Revit's side of the link, which needs nothing of Revit. -->
+    <Compile Include="../../../revit/Konstrui.Revit.Window/ViewerProgram.cs" Link="ViewerProgram.cs" />
+    <Compile Include="../../src/Konstrui.Engine/JobObject.cs" Link="JobObject.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>Viewer</_Parameter1>
+      <_Parameter2>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/../../src/Konstrui.Viewer/bin/$(Configuration)/net8.0-windows/Konstrui.Viewer.exe'))</_Parameter2>
+    </AssemblyAttribute>
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

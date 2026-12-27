@@ -15,5 +15,7 @@
   <ItemGroup>
     <!-- The stress tests build meshes of any shape, including broken ones, without the engine. -->
     <InternalsVisibleTo Include="Konstrui.Display.Tests" />
+    <!-- Puts meshes back together on the other side of the link to the 3D window. -->
+    <InternalsVisibleTo Include="Konstrui.Scene" />
   </ItemGroup>
 </Project>

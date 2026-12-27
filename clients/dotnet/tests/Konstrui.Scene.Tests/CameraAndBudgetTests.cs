@@ -120,6 +120,49 @@ public class AdapterAndBudgetTests
     }
 
     [Fact]
+    public void Other_cards_are_tried_before_software()
+    {
+        var nv = A("NVIDIA", AdapterChoice.Nvidia, 4096);
+        var intel = A("Intel UHD", AdapterChoice.Intel, 128);
+        var virt = A("Virtual display", AdapterChoice.Microsoft, 0);
+        var soft = A("Microsoft Basic Render Driver", AdapterChoice.Microsoft, 0, true);
+        var list = new[] { nv, intel, virt, soft };
+        Assert.Equal(new[] { nv, intel, virt }, AdapterChoice.InOrder(list));
+        Assert.Equal(new[] { intel, nv, virt }, AdapterChoice.InOrder(list, "intel"));
+        Assert.Equal(new[] { intel, virt }, AdapterChoice.InOrder(list, null, new HashSet<string> { "NVIDIA" }));
+        // The user's card failed: do not insist on it.
+        Assert.Equal(new[] { nv, virt }, AdapterChoice.InOrder(list, "intel", new HashSet<string> { "Intel UHD" }));
+        Assert.Empty(AdapterChoice.InOrder(list, null, new HashSet<string> { "NVIDIA", "Intel UHD", "Virtual display" }));
+        Assert.Empty(AdapterChoice.InOrder(list, "Basic Render"));
+        Assert.Empty(AdapterChoice.InOrder(new[] { soft }));
+        Assert.Empty(AdapterChoice.InOrder(Array.Empty<AdapterInfo>()));
+    }
+
+    [Fact]
+    public void Integrated_graphics_may_use_the_computers_memory()
+    {
+        Assert.True(AdapterChoice.SharesMemory(A("Intel UHD", AdapterChoice.Intel, 128), unifiedMemory: false));
+        Assert.True(AdapterChoice.SharesMemory(A("AMD Radeon Graphics", AdapterChoice.Amd, 2048), unifiedMemory: true));
+        Assert.False(AdapterChoice.SharesMemory(A("NVIDIA", AdapterChoice.Nvidia, 4096), unifiedMemory: false));
+        Assert.Contains("shares", AdapterChoice.Describe(A("Intel UHD", AdapterChoice.Intel, 128), sharesMemory: true));
+
+        Assert.Equal(2L << 30, GpuBudget.ForSharedMemory(128L << 20, 8L << 30));   // 16 GB fitted
+        Assert.Equal(4L << 30, GpuBudget.ForSharedMemory(128L << 20, 64L << 30));  // never more than 4 GB
+        Assert.Equal(256L << 20, GpuBudget.ForSharedMemory(0, 0));
+        Assert.Equal((2L << 30) / 10 * 6, GpuBudget.ForSharedMemory(2L << 30, 2L << 30));
+    }
+
+    [Fact]
+    public void Only_the_software_renderer_rests_between_frames()
+    {
+        Assert.Equal(0, GpuBudget.RestAfterFrame(false, 500));
+        Assert.Equal(40, GpuBudget.RestAfterFrame(true, 40));
+        Assert.Equal(1, GpuBudget.RestAfterFrame(true, 0.2));
+        Assert.Equal(100, GpuBudget.RestAfterFrame(true, 560));
+        Assert.Equal(0, GpuBudget.RestAfterFrame(true, 0));
+    }
+
+    [Fact]
     public void Budget_keeps_room_for_revit()
     {
         Assert.Equal(256L << 20, GpuBudget.ForDedicatedMemory(0));

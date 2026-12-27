@@ -15,6 +15,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Konstrui.Scene", "..\dotnet
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Konstrui.Render", "..\dotnet\src\Konstrui.Render\Konstrui.Render.csproj", "{47FC7F52-384E-4FFC-BC16-3B3EC7271EC2}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Konstrui.Viewer", "..\dotnet\src\Konstrui.Viewer\Konstrui.Viewer.csproj", "{98121C85-A55C-4078-8D70-65292B3154A6}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -48,5 +50,9 @@ Global
 		{47FC7F52-384E-4FFC-BC16-3B3EC7271EC2}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{47FC7F52-384E-4FFC-BC16-3B3EC7271EC2}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{47FC7F52-384E-4FFC-BC16-3B3EC7271EC2}.Release|Any CPU.Build.0 = Release|Any CPU
+		{98121C85-A55C-4078-8D70-65292B3154A6}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{98121C85-A55C-4078-8D70-65292B3154A6}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{98121C85-A55C-4078-8D70-65292B3154A6}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{98121C85-A55C-4078-8D70-65292B3154A6}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

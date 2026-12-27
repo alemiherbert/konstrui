@@ -1,90 +1,360 @@
-using System.Windows.Forms;
+using System.Runtime.InteropServices;
+using System.Windows.Threading;
+using Konstrui.Scene;
 
 namespace Konstrui.Revit.Window;
 
 /// <summary>
-/// Runs the 3D window on a thread of its own, so orbiting and animating never wait for Revit and
-/// Revit never waits for the window. Only <see cref="Deliver"/> and <see cref="Close"/> cross over.
+/// Konstrui's 3D window, from Revit's side. The window is a program of its own
+/// (<see cref="ViewerProgram"/>) that sits in a tab beside Revit's views (<see cref="ViewTab"/>) or
+/// shows as a separate window. If it crashes or freezes, Revit goes on: the tab says what happened
+/// and offers to open it again. Everything here runs on Revit's thread and never waits for the window.
 /// </summary>
 internal sealed class ViewerHost
 {
-    private readonly Thread _thread;
-    private readonly ManualResetEventSlim _ready = new();
-    private ViewerForm? _form;
-    private CancellationTokenSource _cancel = new();
+    /// <summary>How often the window crashed on each graphics card in this Revit session; after twice, the next card is used.</summary>
+    private static readonly Dictionary<string, int> CrashesByCard = new();
+
+    private readonly Dispatcher _revit = Dispatcher.CurrentDispatcher;
+    private readonly IntPtr _revitWindow;
+    private readonly ViewerLook _look;
+    private readonly Func<bool> _askForModel;
+    private ViewerProgram? _program;
+    private ViewTab? _tab;
+    private string? _card;
+    private string _title = "Konstrui 3D";
+    private bool _moving; // the window is on its way out of the tab: the tab's end does not close it
+    private bool _closed;
+    private volatile CancellationTokenSource? _reading;
 
     public static ViewerHost? Current { get; private set; }
 
-    private ViewerHost()
+    /// <summary>True while it is a tab beside Revit's views.</summary>
+    public bool InTab => _tab != null;
+
+    private ViewerHost(IntPtr revitWindow, ViewerLook look, Func<bool> askForModel)
     {
-        _thread = new Thread(Run) { IsBackground = true, Name = "Konstrui 3D window" };
-        _thread.SetApartmentState(ApartmentState.STA);
+        _revitWindow = revitWindow;
+        _look = look;
+        _askForModel = askForModel;
     }
 
-    /// <summary>Opens the window, or brings the open one forward. Returns whether it was newly opened.</summary>
-    public static bool OpenOrShow()
+    /// <summary>Opens the window and asks for the model, or brings the open one forward.</summary>
+    /// <param name="revitWindow">Revit's main window, whose view tabs to join.</param>
+    /// <param name="askForModel">Asks Revit to read the model when it is next free; false if it cannot.</param>
+    /// <returns>What went wrong, or null.</returns>
+    public static string? OpenOrShow(IntPtr revitWindow, ViewerLook look, Func<bool> askForModel)
     {
-        var host = Current;
-        if (host != null && host._thread.IsAlive)
+        if (Current is { } open)
         {
-            host.Post(f => f.ShowOnTop());
-            return false;
+            open._tab?.Select();
+            if (open._program == null) return open.OpenAgain();
+            if (open._tab == null)
+            {
+                AllowSetForegroundWindow(open._program.Id);
+                open._program.Send(ToViewer.Front);
+            }
+            return null;
         }
-        host = new ViewerHost();
+
+        var host = new ViewerHost(revitWindow, look, askForModel);
+        if (host.StartProgram() is { } problem) return problem;
         Current = host;
-        host._thread.Start();
-        host._ready.Wait(TimeSpan.FromSeconds(10));
+        string why;
+        if (TabGuard.LastRunCrashed()) why = "Revit did not close normally while Konstrui was a tab, so it opened as a separate window this time.";
+        else if (host.OpenTab(out why)) why = "";
+        if (host._tab == null) host.ShowSeparately();
+        if (why.Length > 0) host.Status(why);
+        host.AskForModel();
+        return null;
+    }
+
+    // ---------- The program ----------
+
+    /// <summary>Starts the window's program. Returns what went wrong, or null.</summary>
+    private string? StartProgram()
+    {
+        var exe = Environment.GetEnvironmentVariable("KONSTRUI_VIEWER_EXE") is { Length: > 0 } given
+            ? given : Path.Combine(Path.GetDirectoryName(typeof(ViewerHost).Assembly.Location)!, "viewer", "Konstrui.Viewer.exe");
+        if (!File.Exists(exe)) return $"Konstrui's 3D window was not found at {exe}. Install the add-in again.";
+        try
+        {
+            ViewerProgram? p = null;
+            p = new ViewerProgram(exe, _look, Scaling(_revitWindow), CrashesByCard.Where(c => c.Value >= 2).Select(c => c.Key),
+                (kind, text) => OnRevit(() => Heard(p!, kind, text)),
+                ending =>
+                {
+                    _reading?.Cancel(); // at once: Revit's thread may be busy with that very read
+                    OnRevit(() => Ended(p!, ending));
+                });
+            _program = p;
+            _card = null;
+            return null;
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException)
+        {
+            ViewerLog.Write("3D window did not start: " + ex);
+            return "Konstrui's 3D window could not be started: " + ex.Message;
+        }
+    }
+
+    private void OnRevit(Action action) => _revit.BeginInvoke(() => Guard.Run("3D window, Revit's side", action));
+
+    private void Heard(ViewerProgram from, FromViewer kind, string text)
+    {
+        if (from != _program || _closed) return;
+        switch (kind)
+        {
+            case FromViewer.Card: _card = text; break;
+            case FromViewer.SwitchPlace: SwitchPlace(); break;
+            case FromViewer.Reload: AskForModel(); break;
+            case FromViewer.Left:
+                // It is out of the tab: now the empty tab, and the space it sat in, can go.
+                _program.InsideRevit = false;
+                if (_moving) _tab?.Remove();
+                _moving = false;
+                _leaving?.LetGo();
+                _leaving = null;
+                break;
+            case FromViewer.NotInside:
+                _program.InsideRevit = false;
+                _moving = true;
+                _tab?.Remove();
+                _moving = false;
+                _leaving?.LetGo(); // it never got in
+                _leaving = null;
+                ShowSeparately();
+                Status("Could not become a tab: " + text);
+                break;
+            case FromViewer.TestReply: TestReplied?.Invoke(text); break;
+        }
+    }
+
+    private void Ended(ViewerProgram which, Ending ending)
+    {
+        if (which != _program) return;
+        _program = null;
+        // Nothing sits in them any more: the tab's space, or that of a tab already closed.
+        _tab?.LetGo();
+        _leaving?.LetGo();
+        _leaving = null;
+        if (_closed) return;
+        if (ending.Normal)
+        {
+            // The user closed the separate window.
+            Close();
+            return;
+        }
+        if (_card != null) CrashesByCard[_card] = CrashesByCard.GetValueOrDefault(_card) + 1;
+        var text = $"The reason: {ending.Describe()}.\nRevit is not affected, and nothing in your model was changed.";
+        _moving = false;
+        if (_tab != null) _tab.ShowStopped(text, () => OpenAgain(), Close);
+        else StoppedPage.ShowWindow(_revitWindow, _look, text, () => { if (Current == null || Current == this) { Current = this; OpenAgain(); } }, Close);
+    }
+
+    /// <summary>After a crash: a new program in the same place, and the model read again.</summary>
+    private string? OpenAgain()
+    {
+        if (_closed || _program != null) return null;
+        if (StartProgram() is { } problem)
+        {
+            _tab?.ShowStopped(problem, () => OpenAgain(), Close);
+            return problem;
+        }
+        if (_tab != null) _tab.Fill(this, _revitWindow);
+        else ShowSeparately();
+        AskForModel();
+        return null;
+    }
+
+    private void AskForModel()
+    {
+        if (!_askForModel()) Status("Revit is busy. Finish what it is doing, then press Reload.");
+    }
+
+    // ---------- A tab, or a separate window ----------
+
+    /// <summary>Revit is about to tile its views (true) or bring them back to tabs (false).</summary>
+    public void RevitArranges(bool tile) => _tab?.RevitArranges(tile);
+
+    private bool OpenTab(out string why)
+    {
+        TabGuard.Opened();
+        _tab = ViewTab.TryOpen(_revitWindow, this, _look, _title, out why);
+        if (_tab == null) { TabGuard.Closed(); return false; }
+        var tab = _tab;
+        tab.Closed += () =>
+        {
+            if (_tab == tab) _tab = null;
+            TabGuard.Closed();
+            // The space inside is taken down only when the window has said it left, or its program has
+            // ended: before that it would take the window down too, or make Revit wait for a stuck one.
+            if (_program == null) tab.LetGo();
+            else _leaving = tab;
+            if (!_moving) Close();
+        };
         return true;
     }
 
-    /// <summary>A fresh token for the next read; the last read, if still running, is cancelled, and closing the window cancels it.</summary>
+    private ViewTab? _leaving; // closed, but the window's program has not ended yet
+
+    private void ShowSeparately()
+    {
+        if (_program == null) return;
+        AllowSetForegroundWindow(_program.Id);
+        _program.Send(ToViewer.Separate);
+    }
+
+    private void SwitchPlace()
+    {
+        if (_moving) return;
+        if (_tab != null)
+        {
+            _moving = true; // until it says it has left
+            ShowSeparately();
+        }
+        else if (!OpenTab(out var why)) Status("Could not become a tab: " + why);
+    }
+
+    // From the tab's frame.
+    public void MoveInto(IntPtr box)
+    {
+        if (_program == null) return;
+        _program.InsideRevit = true;
+        _program.SendNumbers(ToViewer.Inside, box);
+    }
+
+    public void FillBox(int width, int height) => _program?.SendNumbers(ToViewer.Fill, width, height);
+    public void SetHidden(bool hidden) => _program?.SendNumbers(ToViewer.Hidden, hidden ? 1 : 0);
+
+    // ---------- The model ----------
+
+    /// <summary>A fresh token for the next read. The last read, if still running, is cancelled, and so is this one when the window goes.</summary>
     public CancellationToken NewRead()
     {
-        var old = Interlocked.Exchange(ref _cancel, new CancellationTokenSource());
-        old.Cancel();
-        old.Dispose();
-        return _cancel.Token;
+        _reading?.Cancel();
+        var now = new CancellationTokenSource();
+        _reading = now;
+        if (_program == null) now.Cancel();
+        return now.Token;
     }
 
-    public void Deliver(Snapshot snapshot) => Post(f => f.ShowModel(snapshot));
-    public void Status(string message) => Post(f => f.SetMessage(message));
-    public void Failed(string message) => Post(f => f.ReadFailed(message));
+    public void Deliver(ViewerModel model)
+    {
+        _title = "Konstrui 3D: " + model.Title;
+        _tab?.SetTitle(_title);
+        _program?.Send(model);
+    }
 
+    public void Status(string message) => _program?.SendText(ToViewer.Message, message);
+    public void Failed(string message) => _program?.SendText(ToViewer.Failed, message);
+
+    // ---------- Closing ----------
+
+    /// <summary>Closes the window and its tab. Does not wait: the program ends on its own time, or is ended.</summary>
     public void Close()
     {
-        Post(f => f.Close());
-        _thread.Join(TimeSpan.FromSeconds(5));
+        if (_closed) return;
+        _closed = true;
+        if (Current == this) Current = null;
+        _reading?.Cancel();
+        _program?.Close();
+        _tab?.Remove();
     }
 
-    private void Post(Action<ViewerForm> action)
+    /// <summary>For when Revit is closing: the tab must be gone, and nothing left in it, before Revit takes its windows down.</summary>
+    public void CloseAtOnce()
     {
-        var f = _form;
-        if (f == null || f.IsDisposed || !f.IsHandleCreated) return;
-        try { f.BeginInvoke(() => { if (!f.IsDisposed) action(f); }); }
-        catch (InvalidOperationException) { /* closing */ }
+        var program = _program;
+        _closed = true;
+        if (Current == this) Current = null;
+        _reading?.Cancel();
+        program?.Stop("Revit is closing");
+        var gone = program?.WaitForEnd(1500) ?? true;
+        var tab = _tab ?? _leaving;
+        _tab?.Remove();
+        if (gone) tab?.LetGo();
     }
 
-    private void Run()
+    /// <summary>Tests only: what the program answered to a test command.</summary>
+    internal event Action<string>? TestReplied;
+
+    /// <summary>Tests only (needs KONSTRUI_VIEWER_TEST_HOOKS=1).</summary>
+    internal void Test(string command) => _program?.SendText(ToViewer.Test, command);
+
+    // ---------- Windows ----------
+
+    /// <summary>Revit's display scaling, which the window's program must share to sit inside it.</summary>
+    private static string Scaling(IntPtr window)
     {
-        // An exception on this thread must never reach Revit: it would take Revit down with it.
-        Application.ThreadException += (_, e) => _form?.SetMessage("Something went wrong in the 3D window: " + e.Exception.Message);
+        var c = GetWindowDpiAwarenessContext(window);
+        return AreDpiAwarenessContextsEqual(c, -4) ? "monitor2" : AreDpiAwarenessContextsEqual(c, -3) ? "monitor" : AreDpiAwarenessContextsEqual(c, -1) ? "unaware" : "system";
+    }
+
+    [DllImport("user32.dll")] private static extern IntPtr GetWindowDpiAwarenessContext(IntPtr window);
+    [DllImport("user32.dll")] private static extern bool AreDpiAwarenessContextsEqual(IntPtr a, IntPtr b);
+    [DllImport("user32.dll")] private static extern bool AllowSetForegroundWindow(int process);
+}
+
+/// <summary>
+/// Remembers, in a small file, when Konstrui last did something to Revit's view tabs, and that Revit
+/// is still alive since. If Revit ended within seconds of it, the tab may be to blame, and Konstrui
+/// opens as a separate window once. If Revit went on for longer, or was simply ended, it does not.
+/// </summary>
+internal static class TabGuard
+{
+    private static readonly TimeSpan TooSoon = TimeSpan.FromSeconds(20);
+    private static string Marker => Path.Combine(ViewerLog.Folder, "view-tab-open.txt");
+    private static DispatcherTimer? _alive;
+
+    public static bool LastRunCrashed()
+    {
         try
         {
-            using var form = new ViewerForm();
-            _form = form;
-            form.HandleCreated += (_, _) => _ready.Set();
-            form.FormClosed += (_, _) => _cancel.Cancel();
-            Application.Run(form);
+            if (!File.Exists(Marker)) return false;
+            var lines = File.ReadAllLines(Marker);
+            // Another Revit that is still running is not a crash.
+            if (lines.Length > 0 && int.TryParse(lines[0], out var id) && id != Environment.ProcessId && IsRevit(id)) return false;
+            var alive = File.GetLastWriteTimeUtc(Marker);
+            File.Delete(Marker);
+            return lines.Length > 1 && long.TryParse(lines[1], out var acted) && alive - new DateTime(acted, DateTimeKind.Utc) < TooSoon;
         }
-        catch (Exception ex)
-        {
-            System.Diagnostics.Trace.WriteLine("Konstrui 3D window stopped: " + ex);
-        }
-        finally
-        {
-            _ready.Set();
-            _form = null;
-            if (Current == this) Current = null;
-        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return false; }
+    }
+
+    /// <summary>The tab is being opened. From now on, on Revit's thread, a sign of life every few seconds.</summary>
+    public static void Opened()
+    {
+        Acting();
+        if (_alive != null) return;
+        _alive = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        _alive.Tick += (_, _) => Quietly(() => { if (File.Exists(Marker)) File.SetLastWriteTimeUtc(Marker, DateTime.UtcNow); });
+        _alive.Start();
+    }
+
+    /// <summary>Konstrui is about to change something about Revit's view tabs.</summary>
+    public static void Acting() => Quietly(() =>
+    {
+        Directory.CreateDirectory(ViewerLog.Folder);
+        File.WriteAllLines(Marker, new[] { Environment.ProcessId.ToString(), DateTime.UtcNow.Ticks.ToString() });
+    });
+
+    public static void Closed()
+    {
+        _alive?.Stop();
+        _alive = null;
+        Quietly(() => File.Delete(Marker));
+    }
+
+    private static void Quietly(Action a)
+    {
+        try { a(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* go without */ }
+    }
+
+    private static bool IsRevit(int id)
+    {
+        try { using var p = System.Diagnostics.Process.GetProcessById(id); return p.ProcessName == "Revit"; }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { return false; }
     }
 }

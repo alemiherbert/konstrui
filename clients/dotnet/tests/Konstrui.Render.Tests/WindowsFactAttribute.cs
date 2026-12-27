@@ -10,17 +10,21 @@ public sealed class WindowsFactAttribute : FactAttribute
 }
 
 /// <summary>
-/// One device shared by a test class: WARP, or the computer's own graphics card when the
-/// environment variable KONSTRUI_TEST_GPU is 1.
+/// One device shared by a test class: WARP, or one of the computer's own graphics cards when the
+/// environment variable KONSTRUI_TEST_GPU is set: 1 for the best card, or part of a card's name
+/// (for example Intel) for that one.
 /// </summary>
 public sealed class WarpFixture : IDisposable
 {
-    public static bool UseCard => Environment.GetEnvironmentVariable("KONSTRUI_TEST_GPU") == "1";
+    private static string Choice => Environment.GetEnvironmentVariable("KONSTRUI_TEST_GPU")?.Trim() ?? "";
+    public static bool UseCard => Choice is not ("" or "0");
 
     public WarpFixture()
     {
         if (!OperatingSystem.IsWindows()) return;
-        Gpu = GpuDevice.Create(useWarp: !UseCard);
+        Gpu = GpuDevice.Create(Choice == "1" ? null : Choice, useWarp: !UseCard);
+        if (UseCard && Choice != "1" && !Gpu.Adapter.Description.Contains(Choice, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException($"No graphics card named {Choice} could be used; got {Gpu.Adapter.Description}.");
         Renderer = new SceneRenderer(Gpu);
     }
 

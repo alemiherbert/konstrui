@@ -4,9 +4,6 @@
     <TargetFramework>net8.0-windows</TargetFramework>
     <!-- Lets the project compile on Linux and macOS too (for CI); it only runs inside Revit on Windows. -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
-    <!-- Windows Forms for the window. On Windows the usual switch; elsewhere (Linux CI with a source-built
-         SDK that has no Windows Desktop targets) the same assemblies by framework reference. -->
-    <UseWindowsForms Condition="'$(OS)' == 'Windows_NT'">true</UseWindowsForms>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
@@ -26,18 +23,28 @@
     <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" Version="2025.*" ExcludeAssets="runtime" PrivateAssets="all" />
   </ItemGroup>
 
-  <ItemGroup Condition="'$(OS)' != 'Windows_NT'">
-    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
-    <Using Include="System.Drawing" />
-    <Using Include="System.Windows.Forms" />
+  <ItemGroup>
+    <!-- WPF, for the tab beside Revit's views. Not UseWPF: that would drop System.IO from the implicit usings. -->
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF" />
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../../dotnet/src/Konstrui.Render/Konstrui.Render.csproj" />
-    <ProjectReference Include="../../dotnet/src/Konstrui.Engine/Konstrui.Engine.csproj" />
+    <ProjectReference Include="../../dotnet/src/Konstrui.Scene/Konstrui.Scene.csproj" />
+    <!-- The 3D window is a program of its own, so nothing that goes wrong in it can take Revit down.
+         It is built first and shipped in viewer\; the add-in uses no code from it. -->
+    <ProjectReference Include="../../dotnet/src/Konstrui.Viewer/Konstrui.Viewer.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <!-- Ties the program to Revit's process, as the engine client does. -->
+    <Compile Include="../../dotnet/src/Konstrui.Engine/JobObject.cs" Link="JobObject.cs" />
   </ItemGroup>
 
   <ItemGroup>
     <None Include="Konstrui.Window.addin" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+
+  <Target Name="CopyViewer" AfterTargets="Build">
+    <ItemGroup>
+      <ViewerFile Include="../../dotnet/src/Konstrui.Viewer/bin/$(Configuration)/net8.0-windows/**/*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(ViewerFile)" DestinationFiles="@(ViewerFile->'$(OutDir)viewer/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
 </Project>
