@@ -56,37 +56,45 @@ public static class MotionSplit
         if (minRigidPrimitives < 1) throw new ArgumentOutOfRangeException(nameof(minRigidPrimitives));
         foreach (var g in indices)
             if ((uint)g >= (uint)nodeCount) throw new ArgumentException($"Index {g} is outside the {nodeCount} nodes.");
+        for (var i = 0; i < field.Length; i++)
+            if (!float.IsFinite(field[i])) throw new ArgumentException($"The field's value at node {i / 3} is not a finite number.");
 
-        // One key id per node, so each primitive compares small integers.
+        // A primitive is rigid when its nodes' keys match. Key ids are only handed out to nodes of
+        // rigid primitives, so a field where everything deforms costs no lookup table at all.
         var keyIds = new Dictionary<(long, long, long), int>();
         var keys = new List<(long, long, long)>();
         var firstNode = new List<int>();
         var nodeKey = new int[nodeCount];
-        for (var n = 0; n < nodeCount; n++)
-        {
-            var k = Key(field, n, tolerance);
-            if (!keyIds.TryGetValue(k, out var id))
-            {
-                id = keys.Count;
-                keyIds[k] = id;
-                keys.Add(k);
-                firstNode.Add(n);
-            }
-            nodeKey[n] = id;
-        }
-
-        // Primitive p's group: its key id when rigid, −1 when it deforms.
+        Array.Fill(nodeKey, -1);
         var prims = indices.Length / verticesPerPrimitive;
         var groupOf = new int[prims];
-        var count = new int[keys.Count];
+        var count = new List<int>();
         for (var p = 0; p < prims; p++)
         {
             var o = p * verticesPerPrimitive;
-            var id = nodeKey[indices[o]];
-            for (var k = 1; k < verticesPerPrimitive; k++)
-                if (nodeKey[indices[o + k]] != id) { id = -1; break; }
+            var n0 = indices[o];
+            var id = nodeKey[n0];
+            var k0 = id >= 0 ? keys[id] : Key(field, n0, tolerance);
+            var rigid = true;
+            for (var k = 1; k < verticesPerPrimitive && rigid; k++)
+            {
+                var nk = indices[o + k];
+                var known = nodeKey[nk];
+                if (known < 0) rigid = Key(field, nk, tolerance) == k0;
+                else rigid = id >= 0 ? known == id : keys[known] == k0;
+            }
+            if (!rigid) { groupOf[p] = -1; continue; }
+            if (id < 0 && !keyIds.TryGetValue(k0, out id))
+            {
+                id = keys.Count;
+                keyIds[k0] = id;
+                keys.Add(k0);
+                firstNode.Add(n0);
+                count.Add(0);
+            }
+            for (var k = 0; k < verticesPerPrimitive; k++) nodeKey[indices[o + k]] = id;
             groupOf[p] = id;
-            if (id >= 0) count[id]++;
+            count[id]++;
         }
 
         // Keep rigid groups big enough to be worth a draw, in order of first use; fold the rest into the deforming group.
@@ -109,28 +117,28 @@ public static class MotionSplit
             }
         }
 
-        var lists = kept.Select(id => new int[count[id] * verticesPerPrimitive]).ToArray();
-        var fill = new int[kept.Count];
-        var deforming = new int[deformingPrims * verticesPerPrimitive];
-        var dfill = 0;
-        for (var p = 0; p < prims; p++)
-        {
-            var src = indices.Slice(p * verticesPerPrimitive, verticesPerPrimitive);
-            var gi = groupOf[p];
-            if (gi >= 0) { src.CopyTo(lists[gi].AsSpan(fill[gi])); fill[gi] += verticesPerPrimitive; }
-            else { src.CopyTo(deforming.AsSpan(dfill)); dfill += verticesPerPrimitive; }
-        }
+        // Primitive numbers per group (deforming group last), in drawing order, in one array.
+        var groupCount = kept.Count + (deformingPrims > 0 ? 1 : 0);
+        var start = new int[groupCount + 1];
+        for (var p = 0; p < prims; p++) start[(groupOf[p] < 0 ? kept.Count : groupOf[p]) + 1]++;
+        for (var g = 0; g < groupCount; g++) start[g + 1] += start[g];
+        var order = new int[prims];
+        var at = start.AsSpan(0, groupCount).ToArray();
+        for (var p = 0; p < prims; p++) order[at[groupOf[p] < 0 ? kept.Count : groupOf[p]]++] = p;
 
         var scratch = new MeshChunker.Scratch(nodeCount);
-        var groups = new List<MotionGroup>(kept.Count + 1);
-        for (var i = 0; i < kept.Count; i++)
+        var groups = new List<MotionGroup>(groupCount);
+        for (var i = 0; i < groupCount; i++)
         {
-            var id = kept[i];
-            var t = Translation(keys[id], tolerance, field, firstNode[id]);
-            groups.Add(new MotionGroup(true, t, MeshChunker.Split(lists[i], verticesPerPrimitive, nodeCount, maxVertices, scratch)));
+            var sel = order.AsSpan(start[i], start[i + 1] - start[i]);
+            var chunks = MeshChunker.Split(indices, verticesPerPrimitive, nodeCount, maxVertices, scratch, sel, sel.Length);
+            if (i < kept.Count)
+            {
+                var id = kept[i];
+                groups.Add(new MotionGroup(true, Translation(keys[id], tolerance, field, firstNode[id]), chunks));
+            }
+            else groups.Add(new MotionGroup(false, (0, 0, 0), chunks));
         }
-        if (deforming.Length > 0)
-            groups.Add(new MotionGroup(false, (0, 0, 0), MeshChunker.Split(deforming, verticesPerPrimitive, nodeCount, maxVertices, scratch)));
         return groups;
     }
 

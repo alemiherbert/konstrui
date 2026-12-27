@@ -55,20 +55,33 @@ public static class MeshChunker
         // Local[g] = local index of node g in the current chunk; Stamp[g] = which chunk set it.
         public readonly int[] Local, Stamp;
         public int ChunkNo;
+        // Growing lists for the chunk being filled, kept between splits so they grow only once.
+        public readonly List<int> Verts = new(), Loc = new();
     }
 
-    internal static IReadOnlyList<MeshChunk> Split(ReadOnlySpan<int> indices, int verticesPerPrimitive, int nodeCount, int maxVertices, Scratch scratch)
+    internal static IReadOnlyList<MeshChunk> Split(ReadOnlySpan<int> indices, int verticesPerPrimitive, int nodeCount, int maxVertices, Scratch scratch) =>
+        Split(indices, verticesPerPrimitive, nodeCount, maxVertices, scratch, ReadOnlySpan<int>.Empty, indices.Length / verticesPerPrimitive);
+
+    /// <summary>
+    /// Splits only the primitives listed in <paramref name="primitives"/> (primitive numbers into
+    /// <paramref name="indices"/>, in drawing order), or all <paramref name="count"/> primitives when the list is empty.
+    /// </summary>
+    internal static IReadOnlyList<MeshChunk> Split(ReadOnlySpan<int> indices, int verticesPerPrimitive, int nodeCount, int maxVertices, Scratch scratch,
+        ReadOnlySpan<int> primitives, int count)
     {
         if (scratch.Local.Length != nodeCount) throw new ArgumentException("Scratch arrays do not match the node count.");
         var chunks = new List<MeshChunk>();
         var local = scratch.Local;
         var stamp = scratch.Stamp;
         var chunkNo = ++scratch.ChunkNo;
-        var verts = new List<int>();
-        var loc = new List<int>();
+        var verts = scratch.Verts;
+        var loc = scratch.Loc;
+        verts.Clear(); loc.Clear();
+        var all = primitives.IsEmpty;
 
-        for (var p = 0; p < indices.Length; p += verticesPerPrimitive)
+        for (var i = 0; i < count; i++)
         {
+            var p = (all ? i : primitives[i]) * verticesPerPrimitive;
             var fresh = 0;
             for (var k = 0; k < verticesPerPrimitive; k++)
             {
@@ -96,6 +109,7 @@ public static class MeshChunker
             }
         }
         if (loc.Count > 0) chunks.Add(new MeshChunk(verts.ToArray(), loc.ToArray(), verticesPerPrimitive));
+        verts.Clear(); loc.Clear();
         return chunks;
     }
 }

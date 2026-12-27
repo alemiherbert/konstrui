@@ -23,7 +23,7 @@ internal sealed class MeshServer : IDirectContext3DServer
 
     private readonly LayoutProbe _probe = new();
     private Scene? _scene;
-    private GpuMesh? _gpu;
+    private IGpuMesh? _gpu;
 
     /// <summary>The scene to draw, or null to draw nothing. Takes effect on the next redraw.</summary>
     public Scene? Scene
@@ -43,7 +43,13 @@ internal sealed class MeshServer : IDirectContext3DServer
     /// <summary>Draws since start-up (all views).</summary>
     public long FrameCount { get; private set; }
 
-    public GpuMesh? Gpu => _gpu;
+    public IGpuMesh? Gpu => _gpu;
+
+    /// <summary>Times the graphics buffers were built since start-up.</summary>
+    public int Builds { get; private set; }
+
+    /// <summary>Times Revit dropped the buffers (a graphics state change) and they were built again.</summary>
+    public int Lost { get; private set; }
     public string LayoutReport => _probe.Report;
 
     // IExternalServer
@@ -81,9 +87,11 @@ internal sealed class MeshServer : IDirectContext3DServer
 
             if (_gpu == null || _gpu.Version != scene.Version || !_gpu.IsValid())
             {
+                if (_gpu != null && _gpu.Version == scene.Version) Lost++;
                 _gpu?.Dispose();
                 _gpu = null;
-                _gpu = new GpuMesh(scene, _probe);
+                _gpu = BenchPlan.Lean(scene.Mode) ? new CompactGpuMesh(scene, _probe) : new GpuMesh(scene, _probe);
+                Builds++;
             }
 
             var frame = 0;

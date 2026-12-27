@@ -74,6 +74,23 @@ internal sealed class Scene
     /// <summary>How far along the shape to draw now, from −1 to 1 (1 when not animating).</summary>
     public float Factor() => Animate ? Animation.Factor(Elapsed) : 1f;
 
+    /// <summary>Lean modes treat a part as moving whole when its nodes move alike to this share of the largest movement.</summary>
+    public const float RigidTolerance = 1e-3f;
+
+    private CompactLayout? _compact;
+
+    /// <summary>
+    /// The compact layout of this scene, worked out on first use and kept, so buffers that Revit
+    /// drops (when the graphics state changes) are rebuilt without working it out again.
+    /// </summary>
+    public CompactLayout Compact()
+    {
+        if (_compact != null) return _compact;
+        var field = Shape?.Values ?? Array.Empty<float>();
+        var tol = Shape == null ? 0 : RigidTolerance * Shape.MaxMagnitude();
+        return _compact = CompactLayout.Build(Mesh, Bands, Map.Bands, field, tol);
+    }
+
     /// <summary>Line colour for edges and members.</summary>
     public static readonly Rgb LineColor = new(40, 40, 40);
 

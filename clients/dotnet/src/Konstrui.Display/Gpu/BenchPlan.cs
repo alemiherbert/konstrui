@@ -152,6 +152,15 @@ public sealed class CaseRecorder
     public double MovedWholePercent { get; set; } = double.NaN;
     public long PrivateBytes { get; set; }
     public long ManagedBytes { get; set; }
+
+    /// <summary>Bytes in the case's vertex and index buffers, as laid out.</summary>
+    public long BufferBytes { get; set; }
+
+    /// <summary>The card's own memory used by the whole process, in MB, with the case's buffers loaded; NaN when unknown.</summary>
+    public double GpuDedicatedMb { get; set; } = double.NaN;
+
+    /// <summary>System memory the card borrowed for the whole process, in MB; NaN when unknown.</summary>
+    public double GpuSharedMb { get; set; } = double.NaN;
     public HashSet<string> ViewTypes { get; } = new(StringComparer.Ordinal);
     public List<string> Notes { get; } = new();
 
@@ -192,7 +201,7 @@ public sealed class CaseRecorder
 
     public static string CsvHeader =>
         "target_triangles,mode,shape,triangles,nodes,chunks,frames,screen_fps,draw_fps,interval_median_ms,interval_p95_ms,render_median_ms,render_p95_ms," +
-        "fill_median_ms,fill_p95_ms,refresh_call_median_ms,upload_ms,preupload_frames,moved_whole_pct,private_mb,managed_mb,views,notes";
+        "fill_median_ms,fill_p95_ms,refresh_call_median_ms,upload_ms,preupload_frames,moved_whole_pct,private_mb,managed_mb,buffers_mb,gpu_dedicated_mb,gpu_shared_mb,views,notes";
 
     public string CsvRow()
     {
@@ -202,6 +211,6 @@ public sealed class CaseRecorder
         return string.Join(",",
             Case.TargetTriangles, Case.Mode, Case.Shape, Triangles, Nodes, Chunks, Frames, F(ScreenFps), F(i.PerSecond), F(i.Median), F(i.P95), F(r.Median), F(r.P95),
             F(f.Median), F(f.P95), F(RefreshCall.Median), F(UploadMs), PreuploadFrames, F(MovedWholePercent),
-            F(PrivateBytes / 1048576.0), F(ManagedBytes / 1048576.0), Q(string.Join(" ", ViewTypes.Order(StringComparer.Ordinal))), Q(string.Join("; ", Notes)));
+            F(PrivateBytes / 1048576.0), F(ManagedBytes / 1048576.0), F(BufferBytes / 1048576.0), F(GpuDedicatedMb), F(GpuSharedMb), Q(string.Join(" ", ViewTypes.Order(StringComparer.Ordinal))), Q(string.Join("; ", Notes)));
     }
 }
