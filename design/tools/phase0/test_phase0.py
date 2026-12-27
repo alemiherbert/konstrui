@@ -12,6 +12,8 @@ import math
 import os
 import re
 import sys
+import tempfile
+import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -92,6 +94,31 @@ def test_samples_name_the_annex_file_as_it_is():
     digest = build.sha256(os.path.join(DESIGN, "annex", "eurocode-uk.json"))
     for n in NAMES:
         assert sample(n)["run"]["annex"]["sha256"] == digest, n
+
+
+def test_annex_fingerprint_is_the_same_on_windows_and_linux():
+    import build
+    with tempfile.TemporaryDirectory() as d:
+        def digest(name, data):
+            path = os.path.join(d, name)
+            with open(path, "wb") as f:
+                f.write(data)
+            return build.sha256(path)
+        linux = digest("linux.json", b'{\n "gamma_M0": 1.0\n}\n')
+        assert digest("windows.json", b'{\r\n "gamma_M0": 1.0\r\n}\r\n') == linux
+        assert digest("changed.json", b'{\n "gamma_M0": 1.1\n}\n') != linux
+
+
+def test_build_writes_the_same_bytes_on_windows_and_linux():
+    import build
+    with tempfile.TemporaryDirectory() as d, patched(build, "OUT", d), patched(sys, "argv", ["build.py"]), \
+            patched(sys, "stdout", open(os.devnull, "w", encoding="utf8")):
+        build.main()
+        for n in NAMES:
+            for end in (".trace.json", ".cpd"):
+                with open(os.path.join(d, n + end), "rb") as new, open(os.path.join(SAMPLES, n + end), "rb") as old:
+                    # git may have given the committed file Windows line endings.
+                    assert new.read() == old.read().replace(b"\r\n", b"\n"), n + end
 
 
 # --- the checker catches tampering ------------------------------------------------------------
@@ -531,8 +558,7 @@ def test_adapter_engine_version_is_never_empty():
 
 def test_adapter_reproduces_the_committed_result():
     if not os.path.exists(ad.DEFAULT_ENGINE):
-        print("  (skipped: engine program not built; cargo build --release -p konstrui-engine-host)")
-        return
+        raise unittest.SkipTest("engine program not built; cargo build --release -p konstrui-engine-host")
     new = ad.analyse(request())
     old = json.load(open(os.path.join(SAMPLES, "models", "phase0-frame.result.json"), encoding="utf8"))
     worst = 0.0
@@ -560,13 +586,16 @@ if __name__ == "__main__":
     tests = [(k, v) for k, v in sorted(globals().items(), key=lambda kv: kv[1].__code__.co_firstlineno
                                        if callable(kv[1]) and hasattr(kv[1], "__code__") else 0)
              if k.startswith("test_") and callable(v)]
-    failed = 0
+    failed = skipped = 0
     for name, fn in tests:
         try:
             fn()
             print("ok  ", name)
+        except unittest.SkipTest as e:
+            skipped += 1
+            print("skip", name, e)
         except Exception as e:  # noqa: BLE001
             failed += 1
             print("FAIL", name, type(e).__name__, str(e)[:300])
-    print(f"{len(tests) - failed} passed, {failed} failed")
+    print(f"{len(tests) - failed - skipped} passed, {failed} failed, {skipped} skipped")
     sys.exit(1 if failed else 0)

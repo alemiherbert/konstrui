@@ -19,7 +19,7 @@ trace
 │  ├─ model       name, file (and later the Revit document and its hash)
 │  ├─ engine      name, version, method
 │  ├─ codes       the standards checked against
-│  ├─ annex       id, file, sha256 of the annex file used
+│  ├─ annex       id, file, sha256 of the annex file used (with LF line endings)
 │  ├─ load_cases  id, name, kind, category
 │  └─ combinations id, name, limit_state, factors {case: factor}, basis, clause
 └─ members[]

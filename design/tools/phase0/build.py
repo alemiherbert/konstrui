@@ -60,8 +60,9 @@ COLUMN_REPORT = {
 
 
 def sha256(path):
+    """Fingerprint of a text file, the same whether git gave it Windows or Linux line endings."""
     with open(path, "rb") as f:
-        return hashlib.sha256(f.read()).hexdigest()
+        return hashlib.sha256(f.read().replace(b"\r\n", b"\n")).hexdigest()
 
 
 def main():
@@ -74,11 +75,11 @@ def main():
     for name, make in samples.SAMPLES.items():
         trace = make()
         trace["run"]["annex"]["sha256"] = digest
-        with open(os.path.join(OUT, f"{name}.trace.json"), "w", encoding="utf8") as f:
+        with open(os.path.join(OUT, f"{name}.trace.json"), "w", encoding="utf8", newline="\n") as f:
             json.dump(trace, f, ensure_ascii=False, indent=2, allow_nan=False)
             f.write("\n")
         member = trace["members"][0]
-        with open(os.path.join(OUT, f"{name}.cpd"), "w", encoding="utf8") as f:
+        with open(os.path.join(OUT, f"{name}.cpd"), "w", encoding="utf8", newline="\n") as f:
             f.write(sheet.worksheet(trace, member))
         s = member["summary"]
         print(f"{name}: {s['verdict'].upper()}, governing {s['governing']} at {s['utilisation']:.3f}")
