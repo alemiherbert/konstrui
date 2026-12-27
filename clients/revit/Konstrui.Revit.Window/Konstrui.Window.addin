@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RevitAddIns>
+  <AddIn Type="Application">
+    <Name>Konstrui 3D window</Name>
+    <Assembly>Konstrui.Window\Konstrui.Revit.Window.dll</Assembly>
+    <AddInId>6E1A2C55-4B7F-4C1E-9A43-2D8C1F0B7E31</AddInId>
+    <FullClassName>Konstrui.Revit.Window.App</FullClassName>
+    <VendorId>KONSTRUI</VendorId>
+    <VendorDescription>Konstrui</VendorDescription>
+  </AddIn>
+</RevitAddIns>
