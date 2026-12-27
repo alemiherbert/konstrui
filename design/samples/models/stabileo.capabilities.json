@@ -1,0 +1,12 @@
+{
+  "format": "konstrui.capabilities",
+  "version": 1,
+  "engine": {"name": "stabileo", "version": "konstrui main", "licence": "AGPL-3.0",
+             "licence_note": "Downloaded by the user at install; runs as a separate program, so the add-in stays closed."},
+  "analyses": ["linear", "pdelta", "modal", "buckling"],
+  "elements": ["frame", "truss", "shell3", "shell4"],
+  "loads": ["node", "member_line", "member_point", "shell_pressure", "self_weight"],
+  "features": {"releases": true, "springs": true, "offsets": false, "shear_deformation": true, "warping": false,
+               "member_loads_exact": true},
+  "limits": {"max_frame_bytes": 1073741824}
+}

@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://konstrui/schema/analysis-result.schema.json",
+  "title": "Konstrui analysis answer (konstrui.analysis-result), version 1",
+  "description": "What an engine adapter sends back: per load case and per combination, node displacements, reactions, and member forces and deflections at stations. Konstrui's signs and member axes throughout. See design/spec/analysis-contract.md.",
+  "type": "object",
+  "required": ["format", "version", "engine", "units", "results"],
+  "additionalProperties": false,
+  "properties": {
+    "format": {"const": "konstrui.analysis-result"},
+    "version": {"const": 1},
+    "engine": {"type": "object", "required": ["name"], "additionalProperties": false,
+               "properties": {"name": {"type": "string"}, "version": {"type": "string"}, "adapter": {"type": "string"}}},
+    "units": {"type": "object"},
+    "results": {"type": "array", "items": {
+      "type": "object", "additionalProperties": false,
+      "oneOf": [{"required": ["case"]}, {"required": ["combination"]}],
+      "properties": {
+        "case": {"type": "string"}, "combination": {"type": "string"},
+        "displacements": {"type": "array", "items": {
+          "type": "object", "required": ["node", "ux", "uy", "uz", "rx", "ry", "rz"], "additionalProperties": false,
+          "properties": {"node": {"type": "string"}, "ux": {"type": "number"}, "uy": {"type": "number"}, "uz": {"type": "number"},
+                         "rx": {"type": "number"}, "ry": {"type": "number"}, "rz": {"type": "number"}}}},
+        "reactions": {"type": "array", "items": {
+          "type": "object", "required": ["node", "f", "m"], "additionalProperties": false,
+          "properties": {"node": {"type": "string"}, "f": {"$ref": "#/$defs/vector"}, "m": {"$ref": "#/$defs/vector"}}}},
+        "members": {"type": "array", "items": {
+          "type": "object", "required": ["id", "stations"], "additionalProperties": false,
+          "properties": {"id": {"type": "string"}, "stations": {"type": "array", "minItems": 2, "items": {
+            "type": "object", "required": ["x", "N", "Vy", "Vz", "T", "My", "Mz"], "additionalProperties": false,
+            "properties": {"x": {"type": "number", "minimum": 0}, "N": {"type": "number"}, "Vy": {"type": "number"},
+                           "Vz": {"type": "number"}, "T": {"type": "number"}, "My": {"type": "number"}, "Mz": {"type": "number"},
+                           "dy": {"type": "number"}, "dz": {"type": "number"}}}}}}},
+        "converged": {"type": "boolean", "description": "pdelta only."},
+        "iterations": {"type": "integer"}
+      }}},
+    "modal": {"type": "array", "items": {
+      "type": "object", "required": ["mode", "frequency"], "additionalProperties": false,
+      "properties": {"mode": {"type": "integer"}, "frequency": {"type": "number", "description": "Hz"},
+                     "mass_ratio": {"$ref": "#/$defs/vector"}, "shape": {"type": "array"}}}},
+    "buckling": {"type": "array", "items": {
+      "type": "object", "required": ["mode", "factor"], "additionalProperties": false,
+      "properties": {"mode": {"type": "integer"}, "factor": {"type": "number", "description": "Critical load factor α_cr on the combination."},
+                     "shape": {"type": "array"}}}},
+    "warnings": {"type": "array", "items": {"type": "string"}},
+    "stats": {"type": "object"}
+  },
+  "$defs": {"vector": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3}}
+}

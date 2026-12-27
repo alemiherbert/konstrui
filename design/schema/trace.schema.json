@@ -1,0 +1,217 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://konstrui/schema/trace.schema.json",
+  "title": "Konstrui design trace, version 1",
+  "description": "Every design check Konstrui runs, written out step by step: inputs with their sources, each calculation with its formula and values, each decision with its branches, and a verdict. See design/spec/trace.md.",
+  "type": "object",
+  "required": ["format", "version", "run", "members"],
+  "additionalProperties": false,
+  "properties": {
+    "format": {"const": "konstrui.trace"},
+    "version": {"const": 1},
+    "run": {"$ref": "#/$defs/run"},
+    "members": {"type": "array", "items": {"$ref": "#/$defs/member"}}
+  },
+  "$defs": {
+    "symbol": {
+      "description": "A Calcpad variable name: letters (Greek allowed), digits, an underscore before the subscript, commas inside the subscript.",
+      "type": "string",
+      "pattern": "^[A-Za-zΑ-Ωα-ω][A-Za-zΑ-Ωα-ω0-9]*(_[A-Za-zΑ-Ωα-ω0-9,.′]+)?$"
+    },
+    "unit": {
+      "description": "A Calcpad unit, or empty for a number with no unit.",
+      "type": "string",
+      "pattern": "^([A-Za-z]+(\\^[0-9]+)?)?$"
+    },
+    "formula": {"description": "One Calcpad expression, using ; between function arguments.", "type": "string", "minLength": 1},
+    "clause": {"type": "string"},
+    "run": {
+      "type": "object",
+      "required": ["id", "created", "konstrui", "model", "engine", "codes", "annex", "load_cases", "combinations"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string"},
+        "created": {"type": "string", "format": "date-time"},
+        "konstrui": {"type": "string", "description": "Konstrui version that wrote the trace."},
+        "model": {
+          "type": "object", "required": ["name"], "additionalProperties": false,
+          "properties": {"name": {"type": "string"}, "file": {"type": "string"}, "revit_document": {"type": "string"}, "sha256": {"type": "string"}}
+        },
+        "engine": {
+          "type": "object", "required": ["name", "method"], "additionalProperties": false,
+          "properties": {"name": {"type": "string"}, "version": {"type": "string"}, "method": {"type": "string"}}
+        },
+        "codes": {"type": "array", "items": {"type": "string"}},
+        "annex": {
+          "type": "object", "required": ["id", "file"], "additionalProperties": false,
+          "properties": {"id": {"type": "string"}, "file": {"type": "string"}, "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}}
+        },
+        "load_cases": {
+          "type": "array",
+          "items": {
+            "type": "object", "required": ["id", "name", "kind"], "additionalProperties": false,
+            "properties": {
+              "id": {"type": "string"}, "name": {"type": "string"},
+              "kind": {"enum": ["permanent", "imposed", "snow", "wind", "accidental", "seismic", "other"]},
+              "category": {"type": "string"}
+            }
+          }
+        },
+        "combinations": {
+          "type": "array",
+          "items": {
+            "type": "object", "required": ["id", "name", "limit_state", "factors"], "additionalProperties": false,
+            "properties": {
+              "id": {"type": "string"}, "name": {"type": "string"},
+              "limit_state": {"enum": ["ULS", "SLS", "ALS"]},
+              "factors": {"type": "object", "additionalProperties": {"type": "number"}},
+              "basis": {"type": "string"}, "clause": {"type": "string"}
+            }
+          }
+        }
+      }
+    },
+    "member": {
+      "type": "object",
+      "required": ["id", "kind", "name", "section", "inputs", "checks", "summary"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string"},
+        "revit_id": {"type": "integer"},
+        "kind": {"enum": ["beam", "column", "brace", "other"]},
+        "name": {"type": "string"},
+        "description": {"type": "string"},
+        "section": {
+          "type": "object", "required": ["designation", "grade"], "additionalProperties": false,
+          "properties": {"designation": {"type": "string"}, "grade": {"type": "string"}, "table": {"type": "string"}}
+        },
+        "length": {"$ref": "#/$defs/quantity"},
+        "inputs": {"type": "array", "items": {"$ref": "#/$defs/input"}},
+        "checks": {"type": "array", "items": {"$ref": "#/$defs/check"}},
+        "summary": {
+          "type": "object", "required": ["governing", "utilisation", "verdict"], "additionalProperties": false,
+          "properties": {
+            "governing": {"type": ["string", "null"], "description": "Id of the check with the highest utilisation."},
+            "utilisation": {"type": ["number", "null"]},
+            "verdict": {"enum": ["pass", "fail", "stopped"]}
+          }
+        }
+      }
+    },
+    "quantity": {
+      "type": "object", "required": ["value", "unit"], "additionalProperties": false,
+      "properties": {"value": {"type": "number"}, "unit": {"$ref": "#/$defs/unit"}}
+    },
+    "input": {
+      "type": "object",
+      "required": ["symbol", "label", "value", "unit", "group", "source"],
+      "additionalProperties": false,
+      "properties": {
+        "symbol": {"$ref": "#/$defs/symbol"},
+        "label": {"type": "string"},
+        "value": {"type": "number"},
+        "unit": {"$ref": "#/$defs/unit"},
+        "group": {"enum": ["materials", "geometry", "loads"]},
+        "source": {"$ref": "#/$defs/source"}
+      }
+    },
+    "source": {
+      "description": "Where an input came from. Every input has exactly one source.",
+      "oneOf": [
+        {"type": "object", "required": ["kind", "table", "designation", "property"], "additionalProperties": false,
+         "properties": {"kind": {"const": "section"}, "table": {"type": "string"}, "designation": {"type": "string"}, "property": {"type": "string"}}},
+        {"type": "object", "required": ["kind", "key", "clause"], "additionalProperties": false,
+         "properties": {"kind": {"const": "annex"}, "key": {"type": "string"}, "clause": {"type": "string"}, "select": {"type": "string"}}},
+        {"type": "object", "required": ["kind", "clause"], "additionalProperties": false,
+         "properties": {"kind": {"const": "code"}, "clause": {"type": "string"}, "document": {"type": "string"}}},
+        {"type": "object", "required": ["kind", "element", "parameter"], "additionalProperties": false,
+         "properties": {"kind": {"const": "model"}, "element": {"type": "integer"}, "parameter": {"type": "string"}}},
+        {"type": "object", "required": ["kind", "engine", "combination", "quantity", "station"], "additionalProperties": false,
+         "properties": {
+           "kind": {"const": "analysis"}, "engine": {"type": "string"}, "combination": {"type": "string"},
+           "quantity": {"enum": ["N", "Vy", "Vz", "T", "My", "Mz", "dy", "dz", "dx"]},
+           "station": {"$ref": "#/$defs/station"}, "note": {"type": "string"}}},
+        {"type": "object", "required": ["kind", "note"], "additionalProperties": false,
+         "properties": {"kind": {"const": "setting"}, "note": {"type": "string"}}},
+        {"type": "object", "required": ["kind", "document", "item"], "additionalProperties": false,
+         "properties": {"kind": {"const": "reference"}, "document": {"type": "string"}, "item": {"type": "string"}}},
+        {"type": "object", "required": ["kind", "by", "reason"], "additionalProperties": false,
+         "properties": {"kind": {"const": "user"}, "by": {"type": "string"}, "reason": {"type": "string"}, "replaces": {"type": "number"}}}
+      ]
+    },
+    "station": {
+      "type": "object", "required": ["x", "unit"], "additionalProperties": false,
+      "properties": {"x": {"type": "number"}, "unit": {"const": "m"}, "note": {"type": "string"}}
+    },
+    "check": {
+      "type": "object",
+      "required": ["id", "title", "clause", "steps", "result"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z0-9-]+$"},
+        "title": {"type": "string"},
+        "clause": {"$ref": "#/$defs/clause"},
+        "combination": {"type": ["string", "null"]},
+        "location": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/station"}]},
+        "steps": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/step"}},
+        "result": {
+          "type": "object", "required": ["verdict", "text"], "additionalProperties": false,
+          "properties": {
+            "verdict": {"enum": ["pass", "fail", "info", "stopped"]},
+            "text": {"type": "string"},
+            "utilisation": {
+              "type": "object", "required": ["symbol", "value"], "additionalProperties": false,
+              "properties": {"symbol": {"$ref": "#/$defs/symbol"}, "value": {"type": "number"}}
+            }
+          }
+        }
+      }
+    },
+    "use": {
+      "description": "One value a step used, and where it came from: an input, or check-id/step-number for an earlier result.",
+      "type": "object", "required": ["symbol", "value", "unit", "from"], "additionalProperties": false,
+      "properties": {
+        "symbol": {"$ref": "#/$defs/symbol"}, "value": {"type": "number"}, "unit": {"$ref": "#/$defs/unit"},
+        "from": {"type": "string", "pattern": "^(input|[a-z0-9-]+/[0-9]+)$"}
+      }
+    },
+    "set": {
+      "type": "object", "required": ["symbol", "label", "unit"], "additionalProperties": false,
+      "properties": {
+        "symbol": {"$ref": "#/$defs/symbol"}, "label": {"type": "string"}, "unit": {"$ref": "#/$defs/unit"},
+        "value": {"type": "number", "description": "A fixed value; or the result, when formula is given and the branch was taken."},
+        "formula": {"$ref": "#/$defs/formula"}
+      }
+    },
+    "step": {
+      "oneOf": [
+        {"type": "object", "required": ["n", "kind", "label", "symbol", "formula", "unit", "uses", "result"], "additionalProperties": false,
+         "properties": {
+           "n": {"type": "integer", "minimum": 1}, "kind": {"const": "calc"}, "label": {"type": "string"},
+           "symbol": {"$ref": "#/$defs/symbol"}, "formula": {"$ref": "#/$defs/formula"}, "unit": {"$ref": "#/$defs/unit"},
+           "uses": {"type": "array", "items": {"$ref": "#/$defs/use"}}, "result": {"type": "number"}, "clause": {"$ref": "#/$defs/clause"}}},
+        {"type": "object", "required": ["n", "kind", "label", "symbol", "table", "key", "unit", "result"], "additionalProperties": false,
+         "properties": {
+           "n": {"type": "integer", "minimum": 1}, "kind": {"const": "lookup"}, "label": {"type": "string"},
+           "symbol": {"$ref": "#/$defs/symbol"}, "table": {"type": "string"}, "key": {"type": "string"},
+           "unit": {"$ref": "#/$defs/unit"}, "result": {"type": "number"}, "clause": {"$ref": "#/$defs/clause"}}},
+        {"type": "object", "required": ["n", "kind", "label", "uses", "branches", "chosen"], "additionalProperties": false,
+         "properties": {
+           "n": {"type": "integer", "minimum": 1}, "kind": {"const": "decision"}, "label": {"type": "string"},
+           "uses": {"type": "array", "items": {"$ref": "#/$defs/use"}},
+           "branches": {"type": "array", "minItems": 2, "items": {
+             "type": "object", "required": ["text"], "additionalProperties": false,
+             "properties": {"test": {"$ref": "#/$defs/formula"}, "text": {"type": "string"},
+                            "sets": {"type": "array", "items": {"$ref": "#/$defs/set"}}}}},
+           "chosen": {"type": "integer", "minimum": 0}, "clause": {"$ref": "#/$defs/clause"}}},
+        {"type": "object", "required": ["n", "kind", "text"], "additionalProperties": false,
+         "properties": {"n": {"type": "integer", "minimum": 1}, "kind": {"const": "note"}, "text": {"type": "string"}, "clause": {"$ref": "#/$defs/clause"}}},
+        {"type": "object", "required": ["n", "kind", "test", "uses", "outcome", "pass", "fail"], "additionalProperties": false,
+         "properties": {
+           "n": {"type": "integer", "minimum": 1}, "kind": {"const": "verdict"}, "test": {"$ref": "#/$defs/formula"},
+           "uses": {"type": "array", "items": {"$ref": "#/$defs/use"}}, "outcome": {"type": "boolean"},
+           "pass": {"type": "string"}, "fail": {"type": "string"}, "clause": {"$ref": "#/$defs/clause"}}}
+      ]
+    }
+  }
+}

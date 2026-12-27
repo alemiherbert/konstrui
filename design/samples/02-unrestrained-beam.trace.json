@@ -1,0 +1,1621 @@
+{
+  "format": "konstrui.trace",
+  "version": 1,
+  "run": {
+    "id": "phase0-02",
+    "created": "2026-12-27T20:00:00+03:00",
+    "konstrui": "0.0.0-phase0",
+    "model": {
+      "name": "Phase 0 sample frame",
+      "file": "samples/models/phase0-frame.json"
+    },
+    "engine": {
+      "name": "stabileo",
+      "method": "multiCase3d"
+    },
+    "codes": [
+      "BS EN 1990:2002+A1:2005",
+      "BS EN 1993-1-1:2005+A1:2014"
+    ],
+    "annex": {
+      "id": "uk",
+      "file": "annex/eurocode-uk.json",
+      "sha256": "4545805d3087b39a093634452d820590da236a64aa0fabc3f66a81d70ada8a39"
+    },
+    "load_cases": [
+      {
+        "id": "G",
+        "name": "Permanent, including self-weight",
+        "kind": "permanent"
+      },
+      {
+        "id": "Q",
+        "name": "Imposed, offices (category B)",
+        "kind": "imposed",
+        "category": "B"
+      }
+    ],
+    "combinations": [
+      {
+        "id": "C1",
+        "name": "ULS, EN 1990 eq. 6.10a",
+        "limit_state": "ULS",
+        "factors": {
+          "G": 1.35,
+          "Q": 1.05
+        },
+        "basis": "γ_G = 1.35; ψ_0·γ_Q = 0.7 × 1.5",
+        "clause": "EN 1990 6.4.3.2, UK NA Table NA.A1.2(B)"
+      },
+      {
+        "id": "C2",
+        "name": "ULS, EN 1990 eq. 6.10b",
+        "limit_state": "ULS",
+        "factors": {
+          "G": 1.25,
+          "Q": 1.5
+        },
+        "basis": "ξ·γ_G = 0.925 × 1.35 = 1.249, taken as 1.25; γ_Q = 1.5",
+        "clause": "EN 1990 6.4.3.2, UK NA Table NA.A1.2(B)"
+      },
+      {
+        "id": "S1",
+        "name": "SLS, variable action only",
+        "limit_state": "SLS",
+        "factors": {
+          "Q": 1.0
+        },
+        "basis": "Deflection under variable action (UK NA to EN 1993-1-1, 7.2.1)",
+        "clause": "EN 1990 6.5.3, UK NA to BS EN 1993-1-1 7.2.1"
+      }
+    ]
+  },
+  "members": [
+    {
+      "id": "B2",
+      "revit_id": 401102,
+      "kind": "beam",
+      "name": "Beam B2, grid C/1-2, roof",
+      "section": {
+        "designation": "UB 457x191x67",
+        "grade": "S355",
+        "table": "SCI P363 (Blue Book) section tables, BS EN 10365"
+      },
+      "length": {
+        "value": 6.0,
+        "unit": "m"
+      },
+      "description": "Simply supported beam, 6.0 m span, restrained laterally and torsionally at the supports only, load applied to the top flange",
+      "inputs": [
+        {
+          "symbol": "f_y",
+          "label": "Yield strength",
+          "value": 355,
+          "unit": "MPa",
+          "group": "materials",
+          "source": {
+            "kind": "annex",
+            "key": "EN 1993-1-1/yield_strength",
+            "clause": "3.2.1(1)",
+            "select": "S355, t_f = 12.7 mm ≤ 16 mm"
+          }
+        },
+        {
+          "symbol": "E",
+          "label": "Modulus of elasticity",
+          "value": 210000,
+          "unit": "MPa",
+          "group": "materials",
+          "source": {
+            "kind": "code",
+            "clause": "3.2.6(1)"
+          }
+        },
+        {
+          "symbol": "G_a",
+          "label": "Shear modulus of steel",
+          "value": 81000,
+          "unit": "MPa",
+          "group": "materials",
+          "source": {
+            "kind": "code",
+            "clause": "3.2.6(1)"
+          }
+        },
+        {
+          "symbol": "γ_M0",
+          "label": "Partial factor for cross-section resistance",
+          "value": 1.0,
+          "unit": "",
+          "group": "materials",
+          "source": {
+            "kind": "annex",
+            "key": "EN 1993-1-1/gamma_M0",
+            "clause": "6.1(1)"
+          }
+        },
+        {
+          "symbol": "γ_M1",
+          "label": "Partial factor for member buckling resistance",
+          "value": 1.0,
+          "unit": "",
+          "group": "materials",
+          "source": {
+            "kind": "annex",
+            "key": "EN 1993-1-1/gamma_M1",
+            "clause": "6.1(1)"
+          }
+        },
+        {
+          "symbol": "η",
+          "label": "Shear area factor",
+          "value": 1.0,
+          "unit": "",
+          "group": "materials",
+          "source": {
+            "kind": "annex",
+            "key": "EN 1993-1-5/eta",
+            "clause": "5.1(2)"
+          }
+        },
+        {
+          "symbol": "λ_LT,0",
+          "label": "Plateau length of the LTB curves",
+          "value": 0.4,
+          "unit": "",
+          "group": "materials",
+          "source": {
+            "kind": "annex",
+            "key": "EN 1993-1-1/lambda_LT0",
+            "clause": "6.3.2.3(1)"
+          }
+        },
+        {
+          "symbol": "β",
+          "label": "LTB curve correction",
+          "value": 0.75,
+          "unit": "",
+          "group": "materials",
+          "source": {
+            "kind": "annex",
+            "key": "EN 1993-1-1/beta_LT",
+            "clause": "6.3.2.3(1)"
+          }
+        },
+        {
+          "symbol": "h",
+          "label": "Depth",
+          "value": 453.4,
+          "unit": "mm",
+          "group": "geometry",
+          "source": {
+            "kind": "section",
+            "table": "SCI P363 (Blue Book) section tables, BS EN 10365",
+            "designation": "UB 457x191x67",
+            "property": "h"
+          }
+        },
+        {
+          "symbol": "b",
+          "label": "Width",
+          "value": 189.9,
+          "unit": "mm",
+          "group": "geometry",
+          "source": {
+            "kind": "section",
+            "table": "SCI P363 (Blue Book) section tables, BS EN 10365",
+            "designation": "UB 457x191x67",
+            "property": "b"
+          }
+        },
+        {
+          "symbol": "t_w",
+          "label": "Web thickness",
+          "value": 8.5,
+          "unit": "mm",
+          "group": "geometry",
+          "source": {
+            "kind": "section",
+            "table": "SCI P363 (Blue Book) section tables, BS EN 10365",
+            "designation": "UB 457x191x67",
+            "property": "tw"
+          }
+        },
+        {
+          "symbol": "t_f",
+          "label": "Flange thickness",
+          "value": 12.7,
+          "unit": "mm",
+          "group": "geometry",
+          "source": {
+            "kind": "section",
+            "table": "SCI P363 (Blue Book) section tables, BS EN 10365",
+            "designation": "UB 457x191x67",
+            "property": "tf"
+          }
+        },
+        {
+          "symbol": "r",
+          "label": "Root radius",
+          "value": 10.2,
+          "unit": "mm",
+          "group": "geometry",
+          "source": {
+            "kind": "section",
+            "table": "SCI P363 (Blue Book) section tables, BS EN 10365",
+            "designation": "UB 457x191x67",
+            "property": "r"
+          }
+        },
+        {
+          "symbol": "A_a",
+          "label": "Cross-section area",
+          "value": 85.5,
+          "unit": "cm^2",
+          "group": "geometry",
+          "source": {
+            "kind": "section",
+            "table": "SCI P363 (Blue Book) section tables, BS EN 10365",
+            "designation": "UB 457x191x67",
+            "property": "A"
+          }
+        },
+        {
+          "symbol": "I_y",
+          "label": "Second moment of area, major axis",
+          "value": 29400,
+          "unit": "cm^4",
+          "group": "geometry",
+          "source": {
+            "kind": "section",
+            "table": "SCI P363 (Blue Book) section tables, BS EN 10365",
+            "designation": "UB 457x191x67",
+            "property": "Iy"
+          }
+        },
+        {
+          "symbol": "W_pl,y",
+          "label": "Plastic modulus, major axis",
+          "value": 1470,
+          "unit": "cm^3",
+          "group": "geometry",
+          "source": {
+            "kind": "section",
+            "table": "SCI P363 (Blue Book) section tables, BS EN 10365",
+            "designation": "UB 457x191x67",
+            "property": "Wpl,y"
+          }
+        },
+        {
+          "symbol": "W_el,y",
+          "label": "Elastic modulus, major axis",
+          "value": 1300,
+          "unit": "cm^3",
+          "group": "geometry",
+          "source": {
+            "kind": "section",
+            "table": "SCI P363 (Blue Book) section tables, BS EN 10365",
+            "designation": "UB 457x191x67",
+            "property": "Wel,y"
+          }
+        },
+        {
+          "symbol": "I_z",
+          "label": "Second moment of area, minor axis",
+          "value": 1450,
+          "unit": "cm^4",
+          "group": "geometry",
+          "source": {
+            "kind": "section",
+            "table": "SCI P363 (Blue Book) section tables, BS EN 10365",
+            "designation": "UB 457x191x67",
+            "property": "Iz"
+          }
+        },
+        {
+          "symbol": "I_t",
+          "label": "Torsion constant",
+          "value": 37.1,
+          "unit": "cm^4",
+          "group": "geometry",
+          "source": {
+            "kind": "section",
+            "table": "SCI P363 (Blue Book) section tables, BS EN 10365",
+            "designation": "UB 457x191x67",
+            "property": "It"
+          }
+        },
+        {
+          "symbol": "I_w",
+          "label": "Warping constant",
+          "value": 0.705,
+          "unit": "dm^6",
+          "group": "geometry",
+          "source": {
+            "kind": "section",
+            "table": "SCI P363 (Blue Book) section tables, BS EN 10365",
+            "designation": "UB 457x191x67",
+            "property": "Iw"
+          }
+        },
+        {
+          "symbol": "L",
+          "label": "Span",
+          "value": 6.0,
+          "unit": "m",
+          "group": "geometry",
+          "source": {
+            "kind": "model",
+            "element": 401102,
+            "parameter": "analytical length"
+          }
+        },
+        {
+          "symbol": "L_cr",
+          "label": "Length between lateral restraints, k = 1",
+          "value": 6.0,
+          "unit": "m",
+          "group": "geometry",
+          "source": {
+            "kind": "setting",
+            "note": "Restraints at the supports only; k = k_w = 1 (no fixity in plan or against warping)"
+          }
+        },
+        {
+          "symbol": "C_1",
+          "label": "Moment shape factor C1",
+          "value": 1.127,
+          "unit": "",
+          "group": "geometry",
+          "source": {
+            "kind": "reference",
+            "document": "SCI NCCI SN003b",
+            "item": "Table 3.2, uniform load, k = 1"
+          }
+        },
+        {
+          "symbol": "C_2",
+          "label": "Load height factor C2",
+          "value": 0.454,
+          "unit": "",
+          "group": "geometry",
+          "source": {
+            "kind": "reference",
+            "document": "SCI NCCI SN003b",
+            "item": "Table 3.2, uniform load, k = 1"
+          }
+        },
+        {
+          "symbol": "M_Ed",
+          "label": "Design bending moment",
+          "value": 139.5,
+          "unit": "kNm",
+          "group": "loads",
+          "source": {
+            "kind": "analysis",
+            "engine": "stabileo",
+            "combination": "C2",
+            "quantity": "My",
+            "station": {
+              "x": 3.0,
+              "unit": "m"
+            },
+            "note": "largest of C1 and C2; g_k = 11 kN/m, q_k = 11.5 kN/m"
+          }
+        },
+        {
+          "symbol": "V_Ed",
+          "label": "Design shear force",
+          "value": 93.0,
+          "unit": "kN",
+          "group": "loads",
+          "source": {
+            "kind": "analysis",
+            "engine": "stabileo",
+            "combination": "C2",
+            "quantity": "Vz",
+            "station": {
+              "x": 0.0,
+              "unit": "m"
+            },
+            "note": "largest of C1 and C2, at the support"
+          }
+        }
+      ],
+      "checks": [
+        {
+          "id": "class",
+          "title": "Cross-section classification",
+          "clause": "5.5, Table 5.2",
+          "steps": [
+            {
+              "n": 1,
+              "kind": "calc",
+              "label": "Material factor",
+              "symbol": "ε",
+              "formula": "sqrt(235MPa/f_y)",
+              "unit": "",
+              "uses": [
+                {
+                  "symbol": "f_y",
+                  "value": 355.0,
+                  "unit": "MPa",
+                  "from": "input"
+                }
+              ],
+              "result": 0.8136165134668271,
+              "clause": "Table 5.2"
+            },
+            {
+              "n": 2,
+              "kind": "calc",
+              "label": "Flange outstand",
+              "symbol": "c_f",
+              "formula": "(b - t_w - 2*r)/2",
+              "unit": "mm",
+              "uses": [
+                {
+                  "symbol": "b",
+                  "value": 189.9,
+                  "unit": "mm",
+                  "from": "input"
+                },
+                {
+                  "symbol": "t_w",
+                  "value": 8.5,
+                  "unit": "mm",
+                  "from": "input"
+                },
+                {
+                  "symbol": "r",
+                  "value": 10.2,
+                  "unit": "mm",
+                  "from": "input"
+                }
+              ],
+              "result": 80.5,
+              "clause": "Table 5.2 (sheet 2)"
+            },
+            {
+              "n": 3,
+              "kind": "calc",
+              "label": "Flange slenderness",
+              "symbol": "λ_f",
+              "formula": "c_f/t_f",
+              "unit": "",
+              "uses": [
+                {
+                  "symbol": "c_f",
+                  "value": 80.5,
+                  "unit": "mm",
+                  "from": "class/2"
+                },
+                {
+                  "symbol": "t_f",
+                  "value": 12.7,
+                  "unit": "mm",
+                  "from": "input"
+                }
+              ],
+              "result": 6.338582677165355,
+              "clause": "Table 5.2 (sheet 2)"
+            },
+            {
+              "n": 4,
+              "kind": "decision",
+              "label": "Flange in compression: which class?",
+              "uses": [
+                {
+                  "symbol": "λ_f",
+                  "value": 6.338582677165355,
+                  "unit": "",
+                  "from": "class/3"
+                },
+                {
+                  "symbol": "ε",
+                  "value": 0.8136165134668271,
+                  "unit": "",
+                  "from": "class/1"
+                }
+              ],
+              "branches": [
+                {
+                  "text": "Flange is Class 1 (c/t ≤ 9ε).",
+                  "test": "λ_f ≤ 9*ε",
+                  "sets": [
+                    {
+                      "symbol": "Cl_f",
+                      "label": "Flange class",
+                      "unit": "",
+                      "value": 1
+                    }
+                  ]
+                },
+                {
+                  "text": "Flange is Class 2 (c/t ≤ 10ε).",
+                  "test": "λ_f ≤ 10*ε",
+                  "sets": [
+                    {
+                      "symbol": "Cl_f",
+                      "label": "Flange class",
+                      "unit": "",
+                      "value": 2
+                    }
+                  ]
+                },
+                {
+                  "text": "Flange is Class 3 (c/t ≤ 14ε).",
+                  "test": "λ_f ≤ 14*ε",
+                  "sets": [
+                    {
+                      "symbol": "Cl_f",
+                      "label": "Flange class",
+                      "unit": "",
+                      "value": 3
+                    }
+                  ]
+                },
+                {
+                  "text": "Flange is Class 4.",
+                  "sets": [
+                    {
+                      "symbol": "Cl_f",
+                      "label": "Flange class",
+                      "unit": "",
+                      "value": 4
+                    }
+                  ]
+                }
+              ],
+              "chosen": 0,
+              "clause": "Table 5.2 (sheet 2)"
+            },
+            {
+              "n": 5,
+              "kind": "calc",
+              "label": "Web depth between root radii",
+              "symbol": "c_w",
+              "formula": "h - 2*t_f - 2*r",
+              "unit": "mm",
+              "uses": [
+                {
+                  "symbol": "h",
+                  "value": 453.4,
+                  "unit": "mm",
+                  "from": "input"
+                },
+                {
+                  "symbol": "t_f",
+                  "value": 12.7,
+                  "unit": "mm",
+                  "from": "input"
+                },
+                {
+                  "symbol": "r",
+                  "value": 10.2,
+                  "unit": "mm",
+                  "from": "input"
+                }
+              ],
+              "result": 407.6,
+              "clause": "Table 5.2 (sheet 1)"
+            },
+            {
+              "n": 6,
+              "kind": "calc",
+              "label": "Web slenderness",
+              "symbol": "λ_w",
+              "formula": "c_w/t_w",
+              "unit": "",
+              "uses": [
+                {
+                  "symbol": "c_w",
+                  "value": 407.6,
+                  "unit": "mm",
+                  "from": "class/5"
+                },
+                {
+                  "symbol": "t_w",
+                  "value": 8.5,
+                  "unit": "mm",
+                  "from": "input"
+                }
+              ],
+              "result": 47.95294117647059,
+              "clause": "Table 5.2 (sheet 1)"
+            },
+            {
+              "n": 7,
+              "kind": "decision",
+              "label": "Web in bending: which class?",
+              "uses": [
+                {
+                  "symbol": "λ_w",
+                  "value": 47.95294117647059,
+                  "unit": "",
+                  "from": "class/6"
+                },
+                {
+                  "symbol": "ε",
+                  "value": 0.8136165134668271,
+                  "unit": "",
+                  "from": "class/1"
+                }
+              ],
+              "branches": [
+                {
+                  "text": "Web is Class 1 (c/t ≤ 72ε).",
+                  "test": "λ_w ≤ 72*ε",
+                  "sets": [
+                    {
+                      "symbol": "Cl_w",
+                      "label": "Web class",
+                      "unit": "",
+                      "value": 1
+                    }
+                  ]
+                },
+                {
+                  "text": "Web is Class 2 (c/t ≤ 83ε).",
+                  "test": "λ_w ≤ 83*ε",
+                  "sets": [
+                    {
+                      "symbol": "Cl_w",
+                      "label": "Web class",
+                      "unit": "",
+                      "value": 2
+                    }
+                  ]
+                },
+                {
+                  "text": "Web is Class 3 (c/t ≤ 124ε).",
+                  "test": "λ_w ≤ 124*ε",
+                  "sets": [
+                    {
+                      "symbol": "Cl_w",
+                      "label": "Web class",
+                      "unit": "",
+                      "value": 3
+                    }
+                  ]
+                },
+                {
+                  "text": "Web is Class 4.",
+                  "sets": [
+                    {
+                      "symbol": "Cl_w",
+                      "label": "Web class",
+                      "unit": "",
+                      "value": 4
+                    }
+                  ]
+                }
+              ],
+              "chosen": 0,
+              "clause": "Table 5.2 (sheet 1)"
+            },
+            {
+              "n": 8,
+              "kind": "calc",
+              "label": "Section class, the higher of flange and web",
+              "symbol": "Cl",
+              "formula": "max(Cl_f; Cl_w)",
+              "unit": "",
+              "uses": [
+                {
+                  "symbol": "Cl_f",
+                  "value": 1.0,
+                  "unit": "",
+                  "from": "class/4"
+                },
+                {
+                  "symbol": "Cl_w",
+                  "value": 1.0,
+                  "unit": "",
+                  "from": "class/7"
+                }
+              ],
+              "result": 1.0,
+              "clause": "5.5.2(6)"
+            }
+          ],
+          "result": {
+            "verdict": "info",
+            "text": "Class 1"
+          }
+        },
+        {
+          "id": "shear",
+          "title": "Shear resistance",
+          "clause": "6.2.6",
+          "combination": "C2",
+          "location": {
+            "x": 0.0,
+            "unit": "m",
+            "note": "support"
+          },
+          "steps": [
+            {
+              "n": 1,
+              "kind": "calc",
+              "label": "Shear area of a rolled I or H section, load parallel to the web",
+              "symbol": "A_v,1",
+              "formula": "A_a - 2*b*t_f + (t_w + 2*r)*t_f",
+              "unit": "mm^2",
+              "uses": [
+                {
+                  "symbol": "A_a",
+                  "value": 85.5,
+                  "unit": "cm^2",
+                  "from": "input"
+                },
+                {
+                  "symbol": "b",
+                  "value": 189.9,
+                  "unit": "mm",
+                  "from": "input"
+                },
+                {
+                  "symbol": "t_f",
+                  "value": 12.7,
+                  "unit": "mm",
+                  "from": "input"
+                },
+                {
+                  "symbol": "t_w",
+                  "value": 8.5,
+                  "unit": "mm",
+                  "from": "input"
+                },
+                {
+                  "symbol": "r",
+                  "value": 10.2,
+                  "unit": "mm",
+                  "from": "input"
+                }
+              ],
+              "result": 4093.5699999999997,
+              "clause": "6.2.6(3)a"
+            },
+            {
+              "n": 2,
+              "kind": "calc",
+              "label": "Web depth between flanges",
+              "symbol": "h_w",
+              "formula": "h - 2*t_f",
+              "unit": "mm",
+              "uses": [
+                {
+                  "symbol": "h",
+                  "value": 453.4,
+                  "unit": "mm",
+                  "from": "input"
+                },
+                {
+                  "symbol": "t_f",
+                  "value": 12.7,
+                  "unit": "mm",
+                  "from": "input"
+                }
+              ],
+              "result": 428.0,
+              "clause": "6.2.6(3)a"
+            },
+            {
+              "n": 3,
+              "kind": "calc",
+              "label": "Shear area, not less than η·h_w·t_w",
+              "symbol": "A_v",
+              "formula": "max(A_v,1; η*h_w*t_w)",
+              "unit": "mm^2",
+              "uses": [
+                {
+                  "symbol": "A_v,1",
+                  "value": 4093.5699999999997,
+                  "unit": "mm^2",
+                  "from": "shear/1"
+                },
+                {
+                  "symbol": "η",
+                  "value": 1.0,
+                  "unit": "",
+                  "from": "input"
+                },
+                {
+                  "symbol": "h_w",
+                  "value": 428.0,
+                  "unit": "mm",
+                  "from": "shear/2"
+                },
+                {
+                  "symbol": "t_w",
+                  "value": 8.5,
+                  "unit": "mm",
+                  "from": "input"
+                }
+              ],
+              "result": 4093.5699999999997,
+              "clause": "6.2.6(3)a"
+            },
+            {
+              "n": 4,
+              "kind": "calc",
+              "label": "Plastic shear resistance",
+              "symbol": "V_pl,Rd",
+              "formula": "A_v*(f_y/sqrt(3))/γ_M0",
+              "unit": "kN",
+              "uses": [
+                {
+                  "symbol": "A_v",
+                  "value": 4093.5699999999997,
+                  "unit": "mm^2",
+                  "from": "shear/3"
+                },
+                {
+                  "symbol": "f_y",
+                  "value": 355.0,
+                  "unit": "MPa",
+                  "from": "input"
+                },
+                {
+                  "symbol": "γ_M0",
+                  "value": 1.0,
+                  "unit": "",
+                  "from": "input"
+                }
+              ],
+              "result": 839.0154282135346,
+              "clause": "6.2.6(2), eq. 6.18"
+            },
+            {
+              "n": 5,
+              "kind": "decision",
+              "label": "Is a shear buckling check needed?",
+              "uses": [
+                {
+                  "symbol": "h_w",
+                  "value": 428.0,
+                  "unit": "mm",
+                  "from": "shear/2"
+                },
+                {
+                  "symbol": "t_w",
+                  "value": 8.5,
+                  "unit": "mm",
+                  "from": "input"
+                },
+                {
+                  "symbol": "ε",
+                  "value": 0.8136165134668271,
+                  "unit": "",
+                  "from": "class/1"
+                },
+                {
+                  "symbol": "η",
+                  "value": 1.0,
+                  "unit": "",
+                  "from": "input"
+                }
+              ],
+              "branches": [
+                {
+                  "text": "No: h_w/t_w ≤ 72ε/η, so shear buckling need not be checked.",
+                  "test": "h_w/t_w ≤ 72*ε/η"
+                },
+                {
+                  "text": "Yes: check shear buckling to EN 1993-1-5 Section 5."
+                }
+              ],
+              "chosen": 0,
+              "clause": "6.2.6(6)"
+            },
+            {
+              "n": 6,
+              "kind": "calc",
+              "label": "Shear utilisation",
+              "symbol": "η_V",
+              "formula": "V_Ed/V_pl,Rd",
+              "unit": "",
+              "uses": [
+                {
+                  "symbol": "V_Ed",
+                  "value": 93.0,
+                  "unit": "kN",
+                  "from": "input"
+                },
+                {
+                  "symbol": "V_pl,Rd",
+                  "value": 839.0154282135346,
+                  "unit": "kN",
+                  "from": "shear/4"
+                }
+              ],
+              "result": 0.11084420723706993,
+              "clause": "6.2.6(1), eq. 6.17"
+            },
+            {
+              "n": 7,
+              "kind": "verdict",
+              "test": "η_V ≤ 1",
+              "uses": [
+                {
+                  "symbol": "η_V",
+                  "value": 0.11084420723706993,
+                  "unit": "",
+                  "from": "shear/6"
+                }
+              ],
+              "outcome": true,
+              "pass": "PASS - Shear force below shear resistance",
+              "fail": "FAIL - Shear force exceeds shear resistance"
+            }
+          ],
+          "result": {
+            "utilisation": {
+              "symbol": "η_V",
+              "value": 0.11084420723706993
+            },
+            "verdict": "pass",
+            "text": "PASS - Shear force below shear resistance"
+          }
+        },
+        {
+          "id": "bending",
+          "title": "Bending resistance",
+          "clause": "6.2.5",
+          "combination": "C2",
+          "location": {
+            "x": 3.0,
+            "unit": "m",
+            "note": "mid-span"
+          },
+          "steps": [
+            {
+              "n": 1,
+              "kind": "decision",
+              "label": "Which section modulus?",
+              "uses": [
+                {
+                  "symbol": "Cl",
+                  "value": 1.0,
+                  "unit": "",
+                  "from": "class/8"
+                },
+                {
+                  "symbol": "W_pl,y",
+                  "value": 1470.0,
+                  "unit": "cm^3",
+                  "from": "input"
+                }
+              ],
+              "branches": [
+                {
+                  "text": "Class 1 or 2: use the plastic modulus.",
+                  "test": "Cl ≤ 2",
+                  "sets": [
+                    {
+                      "symbol": "W_y",
+                      "label": "Section modulus used",
+                      "unit": "cm^3",
+                      "formula": "W_pl,y",
+                      "value": 1470.0
+                    }
+                  ]
+                },
+                {
+                  "text": "Class 3: use the elastic modulus.",
+                  "test": "Cl ≡ 3",
+                  "sets": [
+                    {
+                      "symbol": "W_y",
+                      "label": "Section modulus used",
+                      "unit": "cm^3",
+                      "formula": "W_el,y"
+                    }
+                  ]
+                },
+                {
+                  "text": "Class 4: effective section properties to EN 1993-1-5 are needed; these checks stop here."
+                }
+              ],
+              "chosen": 0,
+              "clause": "6.2.5(2), eqs. 6.13 and 6.14"
+            },
+            {
+              "n": 2,
+              "kind": "calc",
+              "label": "Design bending resistance",
+              "symbol": "M_c,Rd",
+              "formula": "W_y*f_y/γ_M0",
+              "unit": "kNm",
+              "uses": [
+                {
+                  "symbol": "W_y",
+                  "value": 1470.0,
+                  "unit": "cm^3",
+                  "from": "bending/1"
+                },
+                {
+                  "symbol": "f_y",
+                  "value": 355.0,
+                  "unit": "MPa",
+                  "from": "input"
+                },
+                {
+                  "symbol": "γ_M0",
+                  "value": 1.0,
+                  "unit": "",
+                  "from": "input"
+                }
+              ],
+              "result": 521.8500000000001,
+              "clause": "6.2.5(2)"
+            },
+            {
+              "n": 3,
+              "kind": "decision",
+              "label": "Does shear reduce the bending resistance?",
+              "uses": [
+                {
+                  "symbol": "V_Ed",
+                  "value": 93.0,
+                  "unit": "kN",
+                  "from": "input"
+                },
+                {
+                  "symbol": "V_pl,Rd",
+                  "value": 839.0154282135346,
+                  "unit": "kN",
+                  "from": "shear/4"
+                }
+              ],
+              "branches": [
+                {
+                  "text": "No: V_Ed ≤ 0.5·V_pl,Rd, so no reduction for shear.",
+                  "test": "V_Ed ≤ 0.5*V_pl,Rd"
+                },
+                {
+                  "text": "Yes: reduce the yield strength of the shear area by (1 − ρ)."
+                }
+              ],
+              "chosen": 0,
+              "clause": "6.2.8(2)"
+            },
+            {
+              "n": 4,
+              "kind": "calc",
+              "label": "Bending utilisation",
+              "symbol": "η_M",
+              "formula": "M_Ed/M_c,Rd",
+              "unit": "",
+              "uses": [
+                {
+                  "symbol": "M_Ed",
+                  "value": 139.5,
+                  "unit": "kNm",
+                  "from": "input"
+                },
+                {
+                  "symbol": "M_c,Rd",
+                  "value": 521.8500000000001,
+                  "unit": "kNm",
+                  "from": "bending/2"
+                }
+              ],
+              "result": 0.26731819488358716,
+              "clause": "6.2.5(1), eq. 6.12"
+            },
+            {
+              "n": 5,
+              "kind": "verdict",
+              "test": "η_M ≤ 1",
+              "uses": [
+                {
+                  "symbol": "η_M",
+                  "value": 0.26731819488358716,
+                  "unit": "",
+                  "from": "bending/4"
+                }
+              ],
+              "outcome": true,
+              "pass": "PASS - Moment below bending resistance",
+              "fail": "FAIL - Moment exceeds bending resistance"
+            }
+          ],
+          "result": {
+            "utilisation": {
+              "symbol": "η_M",
+              "value": 0.26731819488358716
+            },
+            "verdict": "pass",
+            "text": "PASS - Moment below bending resistance"
+          }
+        },
+        {
+          "id": "ltb",
+          "title": "Lateral-torsional buckling",
+          "clause": "6.3.2",
+          "combination": "C2",
+          "location": {
+            "x": 3.0,
+            "unit": "m",
+            "note": "mid-span"
+          },
+          "steps": [
+            {
+              "n": 1,
+              "kind": "calc",
+              "label": "Height of the load above the shear centre: load on the top flange (destabilising)",
+              "symbol": "z_g",
+              "formula": "h/2",
+              "unit": "mm",
+              "uses": [
+                {
+                  "symbol": "h",
+                  "value": 453.4,
+                  "unit": "mm",
+                  "from": "input"
+                }
+              ],
+              "result": 226.7,
+              "clause": "SCI NCCI SN003b, 3.2"
+            },
+            {
+              "n": 2,
+              "kind": "calc",
+              "label": "Elastic critical moment",
+              "symbol": "M_cr",
+              "formula": "C_1*π^2*E*I_z/L_cr^2*(sqrt(I_w/I_z + L_cr^2*G_a*I_t/(π^2*E*I_z) + (C_2*z_g)^2) - C_2*z_g)",
+              "unit": "kNm",
+              "uses": [
+                {
+                  "symbol": "C_1",
+                  "value": 1.127,
+                  "unit": "",
+                  "from": "input"
+                },
+                {
+                  "symbol": "E",
+                  "value": 210000.0,
+                  "unit": "MPa",
+                  "from": "input"
+                },
+                {
+                  "symbol": "I_z",
+                  "value": 1450.0,
+                  "unit": "cm^4",
+                  "from": "input"
+                },
+                {
+                  "symbol": "L_cr",
+                  "value": 6.0,
+                  "unit": "m",
+                  "from": "input"
+                },
+                {
+                  "symbol": "I_w",
+                  "value": 0.705,
+                  "unit": "dm^6",
+                  "from": "input"
+                },
+                {
+                  "symbol": "G_a",
+                  "value": 81000.0,
+                  "unit": "MPa",
+                  "from": "input"
+                },
+                {
+                  "symbol": "I_t",
+                  "value": 37.1,
+                  "unit": "cm^4",
+                  "from": "input"
+                },
+                {
+                  "symbol": "C_2",
+                  "value": 0.454,
+                  "unit": "",
+                  "from": "input"
+                },
+                {
+                  "symbol": "z_g",
+                  "value": 226.7,
+                  "unit": "mm",
+                  "from": "ltb/1"
+                }
+              ],
+              "result": 193.47240764662806,
+              "clause": "SCI NCCI SN003b, eq. (2)"
+            },
+            {
+              "n": 3,
+              "kind": "calc",
+              "label": "Characteristic bending resistance",
+              "symbol": "M_y,Rk",
+              "formula": "W_y*f_y",
+              "unit": "kNm",
+              "uses": [
+                {
+                  "symbol": "W_y",
+                  "value": 1470.0,
+                  "unit": "cm^3",
+                  "from": "bending/1"
+                },
+                {
+                  "symbol": "f_y",
+                  "value": 355.0,
+                  "unit": "MPa",
+                  "from": "input"
+                }
+              ],
+              "result": 521.8500000000001,
+              "clause": "6.3.2.2(1)"
+            },
+            {
+              "n": 4,
+              "kind": "calc",
+              "label": "Non-dimensional slenderness",
+              "symbol": "λ_LT",
+              "formula": "sqrt(M_y,Rk/M_cr)",
+              "unit": "",
+              "uses": [
+                {
+                  "symbol": "M_y,Rk",
+                  "value": 521.8500000000001,
+                  "unit": "kNm",
+                  "from": "ltb/3"
+                },
+                {
+                  "symbol": "M_cr",
+                  "value": 193.47240764662806,
+                  "unit": "kNm",
+                  "from": "ltb/2"
+                }
+              ],
+              "result": 1.6423409655352355,
+              "clause": "6.3.2.2(1)"
+            },
+            {
+              "n": 5,
+              "kind": "decision",
+              "label": "Can lateral-torsional buckling be ignored?",
+              "uses": [
+                {
+                  "symbol": "λ_LT",
+                  "value": 1.6423409655352355,
+                  "unit": "",
+                  "from": "ltb/4"
+                },
+                {
+                  "symbol": "λ_LT,0",
+                  "value": 0.4,
+                  "unit": "",
+                  "from": "input"
+                }
+              ],
+              "branches": [
+                {
+                  "text": "Yes: λ_LT ≤ λ_LT,0, so only the cross-section check applies.",
+                  "test": "λ_LT ≤ λ_LT,0"
+                },
+                {
+                  "text": "No: λ_LT > λ_LT,0, so work out χ_LT."
+                }
+              ],
+              "chosen": 1,
+              "clause": "6.3.2.2(4)"
+            },
+            {
+              "n": 6,
+              "kind": "decision",
+              "label": "Which LTB curve for a rolled I section (UK NA)?",
+              "uses": [
+                {
+                  "symbol": "h",
+                  "value": 453.4,
+                  "unit": "mm",
+                  "from": "input"
+                },
+                {
+                  "symbol": "b",
+                  "value": 189.9,
+                  "unit": "mm",
+                  "from": "input"
+                }
+              ],
+              "branches": [
+                {
+                  "text": "h/b ≤ 2: curve b, α_LT = 0.34.",
+                  "test": "h/b ≤ 2",
+                  "sets": [
+                    {
+                      "symbol": "α_LT",
+                      "label": "Imperfection factor",
+                      "unit": "",
+                      "value": 0.34
+                    }
+                  ]
+                },
+                {
+                  "text": "2 < h/b ≤ 3.1: curve c, α_LT = 0.49.",
+                  "test": "h/b ≤ 3.1",
+                  "sets": [
+                    {
+                      "symbol": "α_LT",
+                      "label": "Imperfection factor",
+                      "unit": "",
+                      "value": 0.49
+                    }
+                  ]
+                },
+                {
+                  "text": "h/b > 3.1: curve d, α_LT = 0.76.",
+                  "sets": [
+                    {
+                      "symbol": "α_LT",
+                      "label": "Imperfection factor",
+                      "unit": "",
+                      "value": 0.76
+                    }
+                  ]
+                }
+              ],
+              "chosen": 1,
+              "clause": "6.3.2.3(1), UK NA; Table 6.3"
+            },
+            {
+              "n": 7,
+              "kind": "calc",
+              "label": "Value to find χ_LT",
+              "symbol": "Φ_LT",
+              "formula": "0.5*(1 + α_LT*(λ_LT - λ_LT,0) + β*λ_LT^2)",
+              "unit": "",
+              "uses": [
+                {
+                  "symbol": "α_LT",
+                  "value": 0.49,
+                  "unit": "",
+                  "from": "ltb/6"
+                },
+                {
+                  "symbol": "λ_LT",
+                  "value": 1.6423409655352355,
+                  "unit": "",
+                  "from": "ltb/4"
+                },
+                {
+                  "symbol": "λ_LT,0",
+                  "value": 0.4,
+                  "unit": "",
+                  "from": "input"
+                },
+                {
+                  "symbol": "β",
+                  "value": 0.75,
+                  "unit": "",
+                  "from": "input"
+                }
+              ],
+              "result": 1.8158549792093364,
+              "clause": "6.3.2.3(1)"
+            },
+            {
+              "n": 8,
+              "kind": "calc",
+              "label": "Reduction factor before the limits",
+              "symbol": "χ_LT,0",
+              "formula": "1/(Φ_LT + sqrt(Φ_LT^2 - β*λ_LT^2))",
+              "unit": "",
+              "uses": [
+                {
+                  "symbol": "Φ_LT",
+                  "value": 1.8158549792093364,
+                  "unit": "",
+                  "from": "ltb/7"
+                },
+                {
+                  "symbol": "β",
+                  "value": 0.75,
+                  "unit": "",
+                  "from": "input"
+                },
+                {
+                  "symbol": "λ_LT",
+                  "value": 1.6423409655352355,
+                  "unit": "",
+                  "from": "ltb/4"
+                }
+              ],
+              "result": 0.3395893191333585,
+              "clause": "6.3.2.3(1), eq. 6.57"
+            },
+            {
+              "n": 9,
+              "kind": "calc",
+              "label": "Reduction factor, not more than 1 or 1/λ_LT²",
+              "symbol": "χ_LT",
+              "formula": "min(χ_LT,0; 1; 1/λ_LT^2)",
+              "unit": "",
+              "uses": [
+                {
+                  "symbol": "χ_LT,0",
+                  "value": 0.3395893191333585,
+                  "unit": "",
+                  "from": "ltb/8"
+                },
+                {
+                  "symbol": "λ_LT",
+                  "value": 1.6423409655352355,
+                  "unit": "",
+                  "from": "ltb/4"
+                }
+              ],
+              "result": 0.3395893191333585,
+              "clause": "6.3.2.3(1), eq. 6.57"
+            },
+            {
+              "n": 10,
+              "kind": "calc",
+              "label": "Correction factor for the moment shape",
+              "symbol": "k_c",
+              "formula": "1/sqrt(C_1)",
+              "unit": "",
+              "uses": [
+                {
+                  "symbol": "C_1",
+                  "value": 1.127,
+                  "unit": "",
+                  "from": "input"
+                }
+              ],
+              "result": 0.9419721048511243,
+              "clause": "6.3.2.3(2), UK NA"
+            },
+            {
+              "n": 11,
+              "kind": "calc",
+              "label": "Modification factor, not more than 1",
+              "symbol": "f",
+              "formula": "min(1 - 0.5*(1 - k_c)*(1 - 2*(λ_LT - 0.8)^2); 1)",
+              "unit": "",
+              "uses": [
+                {
+                  "symbol": "k_c",
+                  "value": 0.9419721048511243,
+                  "unit": "",
+                  "from": "ltb/10"
+                },
+                {
+                  "symbol": "λ_LT",
+                  "value": 1.6423409655352355,
+                  "unit": "",
+                  "from": "ltb/4"
+                }
+              ],
+              "result": 1.0,
+              "clause": "6.3.2.3(2), eq. 6.58"
+            },
+            {
+              "n": 12,
+              "kind": "calc",
+              "label": "Modified reduction factor",
+              "symbol": "χ_LT,mod",
+              "formula": "min(χ_LT/f; 1; 1/λ_LT^2)",
+              "unit": "",
+              "uses": [
+                {
+                  "symbol": "χ_LT",
+                  "value": 0.3395893191333585,
+                  "unit": "",
+                  "from": "ltb/9"
+                },
+                {
+                  "symbol": "f",
+                  "value": 1.0,
+                  "unit": "",
+                  "from": "ltb/11"
+                },
+                {
+                  "symbol": "λ_LT",
+                  "value": 1.6423409655352355,
+                  "unit": "",
+                  "from": "ltb/4"
+                }
+              ],
+              "result": 0.3395893191333585,
+              "clause": "6.3.2.3(2), eq. 6.58"
+            },
+            {
+              "n": 13,
+              "kind": "calc",
+              "label": "Buckling resistance moment",
+              "symbol": "M_b,Rd",
+              "formula": "χ_LT,mod*W_y*f_y/γ_M1",
+              "unit": "kNm",
+              "uses": [
+                {
+                  "symbol": "χ_LT,mod",
+                  "value": 0.3395893191333585,
+                  "unit": "",
+                  "from": "ltb/12"
+                },
+                {
+                  "symbol": "W_y",
+                  "value": 1470.0,
+                  "unit": "cm^3",
+                  "from": "bending/1"
+                },
+                {
+                  "symbol": "f_y",
+                  "value": 355.0,
+                  "unit": "MPa",
+                  "from": "input"
+                },
+                {
+                  "symbol": "γ_M1",
+                  "value": 1.0,
+                  "unit": "",
+                  "from": "input"
+                }
+              ],
+              "result": 177.2146861897432,
+              "clause": "6.3.2.1(3), eq. 6.55"
+            },
+            {
+              "n": 14,
+              "kind": "calc",
+              "label": "Lateral-torsional buckling utilisation",
+              "symbol": "η_LT",
+              "formula": "M_Ed/M_b,Rd",
+              "unit": "",
+              "uses": [
+                {
+                  "symbol": "M_Ed",
+                  "value": 139.5,
+                  "unit": "kNm",
+                  "from": "input"
+                },
+                {
+                  "symbol": "M_b,Rd",
+                  "value": 177.2146861897432,
+                  "unit": "kNm",
+                  "from": "ltb/13"
+                }
+              ],
+              "result": 0.78718080876569,
+              "clause": "6.3.2.1(1), eq. 6.54"
+            },
+            {
+              "n": 15,
+              "kind": "verdict",
+              "test": "η_LT ≤ 1",
+              "uses": [
+                {
+                  "symbol": "η_LT",
+                  "value": 0.78718080876569,
+                  "unit": "",
+                  "from": "ltb/14"
+                }
+              ],
+              "outcome": true,
+              "pass": "PASS - Moment below buckling resistance moment",
+              "fail": "FAIL - Moment exceeds buckling resistance moment"
+            }
+          ],
+          "result": {
+            "utilisation": {
+              "symbol": "η_LT",
+              "value": 0.78718080876569
+            },
+            "verdict": "pass",
+            "text": "PASS - Moment below buckling resistance moment"
+          }
+        }
+      ],
+      "summary": {
+        "governing": "ltb",
+        "utilisation": 0.78718080876569,
+        "verdict": "pass"
+      }
+    }
+  ]
+}
