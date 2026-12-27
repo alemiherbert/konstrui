@@ -19,6 +19,8 @@ jobs:
         run: dotnet test clients/dotnet/tests/Konstrui.Scene.Tests -c Release
       - name: Drawing tests on WARP
         run: dotnet test clients/dotnet/tests/Konstrui.Render.Tests -c Release --logger "console;verbosity=normal"
+      - name: The window's program, broken on purpose
+        run: dotnet test clients/dotnet/tests/Konstrui.Viewer.Tests -c Release --logger "console;verbosity=normal"
       - name: Build the Revit add-ins
         run: dotnet build clients/revit/Konstrui.Revit.sln -c Release
 
