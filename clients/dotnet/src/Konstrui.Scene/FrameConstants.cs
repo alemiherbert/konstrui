@@ -102,7 +102,7 @@ public struct DrawConstants
 {
     public uint Mode;        // 0
     public uint UseColorMap; // 4
-    public float DepthBias;  // 8: pulls lines slightly toward the camera so they sit on top of their faces
+    public float DepthBias;  // 8: fraction nearer the camera lines are drawn, so they sit on top of their faces
     public float Pad;        // 12
     public Vector4 Color;    // 16
 

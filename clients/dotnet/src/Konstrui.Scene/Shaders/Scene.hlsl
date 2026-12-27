@@ -18,7 +18,7 @@ cbuffer Draw : register(b1)
 {
     uint Mode;          // 0 building, 1 analysis surface, 2 analysis lines
     uint UseColorMap;
-    float DepthBias;
+    float DepthBias;   // fraction nearer, e.g. 0.002
     float DrawPad;
     float4 DrawColor;
 };
@@ -117,8 +117,9 @@ PixelIn AnalysisVS(AnalysisIn i)
     PixelIn o;
     o.World = w;
     o.Clip = mul(float4(w, 1.0), ViewProj);
-    // Reversed depth: a larger depth is nearer. Lift lines a little so they show on their faces.
-    o.Clip.z += DepthBias * o.Clip.w;
+    // Reversed depth: a larger depth is nearer, and depth falls as 1 / distance. Scaling it up by
+    // a small fraction moves lines that fraction nearer at any distance, so they show on their faces.
+    o.Clip.z *= 1.0 + DepthBias;
     o.Normal = float3(0.0, 0.0, 1.0);
     o.Color = c;
     return o;
