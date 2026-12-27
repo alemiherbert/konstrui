@@ -24,7 +24,7 @@ internal sealed class MeshServer : IDirectContext3DServer
     private readonly LayoutProbe _probe = new();
     private readonly object _drawing = new(); // held while a draw uses the buffers
     private volatile Scene? _scene;
-    private volatile GpuMesh? _gpu;
+    private volatile IGpuMesh? _gpu;
     private volatile bool _releaseAsked;
     private long _frameCount;
     private volatile bool _isDrawing;
@@ -53,7 +53,13 @@ internal sealed class MeshServer : IDirectContext3DServer
     /// <summary>The thread Revit last drew on; 0 before the first draw.</summary>
     public int DrawThreadId { get; private set; }
 
-    public GpuMesh? Gpu => _gpu;
+    public IGpuMesh? Gpu => _gpu;
+
+    /// <summary>Times the graphics buffers were built since start-up.</summary>
+    public int Builds { get; private set; }
+
+    /// <summary>Times Revit dropped the buffers (a graphics state change) and they were built again.</summary>
+    public int Lost { get; private set; }
     public string LayoutReport => _probe.Report;
 
     // IExternalServer
@@ -103,10 +109,12 @@ internal sealed class MeshServer : IDirectContext3DServer
 
             if (_gpu == null || _gpu.Version != scene.Version || !_gpu.IsValid())
             {
+                if (_gpu != null && _gpu.Version == scene.Version) Lost++;
                 _gpu?.Dispose();
                 _gpu = null;
                 Live.Note($"loading: {scene.Title} ...");
-                _gpu = new GpuMesh(scene, _probe);
+                _gpu = BenchPlan.Lean(scene.Mode) ? new CompactGpuMesh(scene, _probe) : new GpuMesh(scene, _probe);
+                Builds++;
                 Live.Note($"loaded in {_gpu.UploadMs / 1000:0.0} s");
             }
 

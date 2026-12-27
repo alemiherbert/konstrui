@@ -12,4 +12,8 @@
     <Version>0.1.0</Version>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- The stress tests build meshes of any shape, including broken ones, without the engine. -->
+    <InternalsVisibleTo Include="Konstrui.Display.Tests" />
+  </ItemGroup>
 </Project>

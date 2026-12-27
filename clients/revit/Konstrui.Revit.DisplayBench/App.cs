@@ -14,7 +14,8 @@ public sealed class App : IExternalApplication
     internal static App? Instance { get; private set; }
 
     internal MeshServer Server { get; } = new();
-    internal BenchRunner? Bench { get; private set; }
+    /// <summary>The speed test or soak test running, if any.</summary>
+    internal IRun? Run { get; private set; }
     internal string RevitVersion { get; private set; } = "";
     private bool _idlingHooked;
     private UIControlledApplication? _app;
@@ -38,7 +39,8 @@ public sealed class App : IExternalApplication
         Add("KonstruiAnimate", "Animate", typeof(AnimateCommand), "Starts or stops animating the shape on the mesh that is showing.");
         Add("KonstruiEngineModes", "Engine\nmodes", typeof(EngineModesCommand), "Runs Konstrui's engine for the mode shapes of a generated building and animates the one you pick.");
         Add("KonstruiSpeedTest", "Speed\ntest", typeof(SpeedTestCommand), "Times drawing and animating meshes from 2,000 to 5,000,000 triangles in the active view and saves the results.");
-        Add("KonstruiClear", "Clear", typeof(ClearCommand), "Removes the drawing and stops any animation or speed test.");
+        Add("KonstruiSoakTest", "Soak\ntest", typeof(SoakTestCommand), "Animates about 5,000,000 triangles for minutes, rebuilding the graphics buffers every 30 seconds, and saves memory and frame rate every second.");
+        Add("KonstruiClear", "Clear", typeof(ClearCommand), "Removes the drawing and stops any animation, speed test or soak test.");
         return Result.Succeeded;
     }
 
@@ -53,10 +55,14 @@ public sealed class App : IExternalApplication
         return Result.Succeeded;
     }
 
-    internal void StartBench(BenchPlan plan, GraphicsCard.Info? card = null)
+    internal void StartBench(BenchPlan plan, GraphicsCard.Info? card = null) => Start(new BenchRunner(Server, plan, RevitVersion) { Card = card });
+
+    internal void StartSoak(SoakPlan plan, GraphicsCard.Info? card = null) => Start(new SoakRunner(Server, plan, RevitVersion, card));
+
+    private void Start(IRun run)
     {
-        Bench?.Stop();
-        Bench = new BenchRunner(Server, plan, RevitVersion) { Card = card };
+        Run?.Stop();
+        Run = run;
         Hook();
     }
 
@@ -77,13 +83,13 @@ public sealed class App : IExternalApplication
 
     internal void StopAll()
     {
-        var bench = Bench;
-        Bench = null;
-        bench?.Stop();
+        var run = Run;
+        Run = null;
+        run?.Stop();
         Unhook();
         Server.Scene = null;
         Server.ReleaseBuffers();
-        if (bench != null) ShowBenchResults(bench);
+        run?.ShowResults();
     }
 
     private void OnIdling(object? sender, IdlingEventArgs e)
@@ -96,16 +102,16 @@ public sealed class App : IExternalApplication
             if (Server.Scene is { Animate: true } shown) Server.Live.ScreenUpdate(shown);
         }
 
-        if (Bench != null)
+        if (Run != null)
         {
             e.SetRaiseWithoutDelay();
-            if (!Bench.Step(Refresh))
+            if (!Run.Step(Refresh))
             {
-                var done = Bench;
-                Bench = null;
+                var done = Run;
+                Run = null;
                 Unhook();
                 Refresh();
-                ShowBenchResults(done);
+                done.ShowResults();
             }
             return;
         }
@@ -121,16 +127,5 @@ public sealed class App : IExternalApplication
             Unhook();
             if (Server.LastError != null) TaskDialog.Show("Konstrui", "The drawing stopped: " + Server.LastError);
         }
-    }
-
-    private static void ShowBenchResults(BenchRunner bench)
-    {
-        var d = new TaskDialog("Konstrui speed test")
-        {
-            MainInstruction = bench.Results.Count == bench.CaseCount ? "Speed test finished" : $"Speed test stopped after {bench.Results.Count} of {bench.CaseCount} cases",
-            MainContent = bench.Summary(),
-            FooterText = bench.ResultsPath != null ? "Results saved to " + bench.ResultsPath : "Results could not be saved: " + bench.WriteError,
-        };
-        d.Show();
     }
 }

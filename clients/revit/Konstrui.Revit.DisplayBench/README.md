@@ -36,7 +36,8 @@ To remove it, delete `Konstrui.DisplayBench.addin` and the `Konstrui.DisplayBenc
 | Animate | Starts or stops the sway animation on the mesh that is showing (or on a 20,000-triangle building). |
 | Engine modes | Runs Konstrui's engine (modal analysis, 6 modes) on a 3 × 3-bay, 5-storey building and animates the mode you pick. |
 | Speed test | Times every mesh size in every buffer method in the active view and saves the results. |
-| Clear | Removes the drawing and stops any animation or speed test. |
+| Soak test | Animates about 5,000,000 triangles for 2, 10 or 30 minutes, throwing the graphics buffers away and building them again every 30 seconds, and saves memory and frame rate every second. |
+| Clear | Removes the drawing and stops any animation, speed test or soak test. |
 
 ## Watching the live frame rate
 
@@ -80,6 +81,8 @@ Each case shows the animated building and, after 10 warm-up frames, times up to 
 - **preupload_frames**: frames stored by the pre-made methods.
 - **moved_whole_pct**: share of vertices drawn from one copy that the graphics card moves (lean methods).
 - **private_mb / managed_mb**: Revit's memory after the case.
+- **buffers_mb**: graphics memory in the case's own vertex and index buffers, as laid out.
+- **gpu_dedicated_mb / gpu_shared_mb**: graphics memory Windows says the whole Revit process is using with the case loaded (the card's own memory, and system memory it borrows). Empty when Windows can't say.
 - **views**: which kinds of view Revit asked Konstrui to draw.
 
 The buffer methods:
@@ -92,8 +95,14 @@ The buffer methods:
 | StreamRefillShaded / RawRefillShaded | As above, plus normals for lit faces. |
 | Preuploaded | Up to 24 frames built once (within the memory budget); each frame only picks one. |
 | RawRefillParallel | As RawRefill, with the movement worked out by SIMD and written by every processor core. |
-| RefillLean | Parts that move as a whole are stored once and moved by the graphics card; only deforming parts are rewritten, as RawRefillParallel. |
-| PreuploadedLean | As Preuploaded, but a 24-frame loop stores 13 frames (frame i and frame 12 − i look the same), and parts that move as a whole are stored once and moved by the graphics card. |
+| RefillLean | Compact buffers (below). Parts that move as a whole are stored once and moved by the graphics card; only deforming parts are rewritten, on every core. |
+| PreuploadedLean | Compact buffers. A 24-frame loop stores 13 frames (frame i and frame 12 − i look the same), and parts that move as a whole are stored once and moved by the graphics card. |
+
+The lean methods use compact buffers to save graphics memory:
+
+- Each vertex holds only its position (12 bytes, against 16 with a colour).
+- Colour comes from the drawing call instead: each part's triangles are grouped by colour band and drawn band by band. A triangle takes the band of its three corners' average, so contours are flat per triangle rather than blended across it.
+- Edges reuse the triangles' own vertices instead of having their own, so a frame no longer stores every edge point a second time. Only members that sit on no shell get vertices of their own.
 
 The two lean methods run twice per size. With the plain **Sway**, every floor moves as a rigid
 plate: the best case, where almost nothing is rewritten or stored per frame. With **SwayAndSag**,
@@ -104,8 +113,8 @@ groups of fewer than 1,024 triangles or lines are not worth their own draw and a
 
 The memory budget for pre-made frames is a quarter of the graphics card's own memory, between
 256 MB and 3 GB (768 MB when the card can't be read). It's shown before the test starts and in
-the about file. At 5 million triangles one frame of the SwayAndSag case is about 77 MB, so the 13
-stored frames need about 1 GB.
+the about file. At 5 million triangles one frame of the SwayAndSag case is about 30 MB in the
+compact buffers (81 MB before), so the 13 stored frames and the indices need about 445 MB (1.1 GB before).
 
 The two Stream methods are left out above 1,000,000 triangles: they take about 0.5 s per draw at
 500,000 and grow in step with the mesh.
@@ -118,6 +127,24 @@ indices, written in one pass, which shortens the first draw in every method.
 The parallel methods map every buffer they write, write them all at once on every core, then
 unmap them. If Revit refuses to map several buffers at once, they write one at a time and say so
 in the notes column.
+
+## Running the soak test
+
+The soak test looks for memory that creeps up and frame rates that fall over a long session. Open
+a 3D view, press **Soak test** and pick 2, 10 or 30 minutes. It animates a generated building of
+about 5,000,000 triangles with the SwayAndSag shape, and every 30 seconds throws the graphics
+buffers away and builds them again, switching between PreuploadedLean and RefillLean. Leave Revit
+alone while it runs; **Clear** stops it early and still saves what was measured.
+
+It writes two files to `Documents\Konstrui`:
+
+- `display-soak-<time>.csv`: one row per second with draws, screen updates, draw and fill times, Revit's memory, the graphics memory Windows reports for Revit, the buffers' own size, rebuilds so far, and how many times Revit dropped the buffers and they had to be built again (`lost`, for example after a change of graphics settings).
+- `display-soak-<time>-about.txt`: Revit, Windows and graphics card details, the plan, and the summary.
+
+Once per build, near its end, it collects garbage and reads memory. The summary fits a straight
+line through those readings for each method: memory that grows by more than a few MB per rebuild,
+in Revit or on the graphics card, is a leak. It also compares screen updates per second in the
+first and last fifth of the run.
 
 ### Targets (from the display plan)
 
