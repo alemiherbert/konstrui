@@ -7,7 +7,7 @@ using Konstrui.Render;
 using Konstrui.Scene;
 using SharpGen.Runtime;
 
-namespace Konstrui.Revit.Window;
+namespace Konstrui.Viewer;
 
 /// <summary>
 /// Konstrui's 3D window. Everything on the graphics card is created, used and released on this
@@ -23,7 +23,14 @@ internal sealed class ViewerForm : Form
     private readonly StatusStrip _status = new();
     private readonly ToolStripStatusLabel _adapterLabel = new(), _fpsLabel = new(), _countLabel = new(), _memLabel = new();
     private readonly ToolStripStatusLabel _messageLabel = new() { Spring = true, TextAlign = System.Drawing.ContentAlignment.MiddleLeft };
-    private readonly ToolStripButton _building, _analytical, _ghost, _play, _colour;
+    private readonly ToolStripButton _building, _analytical, _ghost, _play, _colour, _place;
+    private readonly ToolStripLabel _info = new() { Alignment = ToolStripItemAlignment.Right, Overflow = ToolStripItemOverflow.Never, Visible = false };
+    private readonly ToolStripLabel _scaleLabel = new("Scale");
+    private readonly ToolStripButton _reload;
+    private IntPtr _box;      // the tab's inside, or zero as a separate window
+    private bool _hidden;     // another tab covers this one
+    private int _windowStyle; // to go back to a separate window
+    private long _messageUntil;
     private readonly ToolStripComboBox _results = new() { DropDownStyle = ComboBoxStyle.DropDownList, AutoSize = false, Width = 220 };
     private readonly ToolStripComboBox _shape = new() { DropDownStyle = ComboBoxStyle.DropDownList, AutoSize = false, Width = 190 };
     private readonly ToolStripComboBox _scale = new() { DropDownStyle = ComboBoxStyle.DropDownList, AutoSize = false, Width = 70 };
@@ -36,9 +43,10 @@ internal sealed class ViewerForm : Form
     private GpuScene? _scene;
     private GpuAnalysis? _analysis;
     private int _lostDevices;
+    private readonly HashSet<string> _failedCards; // cards that would not start or kept stopping
 
     // What is shown, kept in memory.
-    private Snapshot? _snapshot;
+    private ViewerModel? _snapshot;
     private AnalysisLayer? _layer;
     private ResultPlayer? _player;
     private Results _source;
@@ -50,12 +58,18 @@ internal sealed class ViewerForm : Form
     private bool _dirty = true;
     private FrameStats _last;
     private int _frames;
+    private long _drawn;
     private readonly Stopwatch _fpsClock = Stopwatch.StartNew();
     private Point _mouse;
     private MouseButtons _drag;
 
-    public ViewerForm()
+    /// <param name="link">The link to Revit; null when opened without it.</param>
+    /// <param name="avoid">Graphics cards not to use, because the window crashed on them.</param>
+    public ViewerForm(RevitLink? link, ViewerLook look, IEnumerable<string> avoid)
     {
+        Link = link;
+        _failedCards = new HashSet<string>(avoid);
+        Icon = CubeIcon();
         Text = "Konstrui 3D";
         Width = 1280;
         Height = 820;
@@ -70,7 +84,7 @@ internal sealed class ViewerForm : Form
             return b;
         }
 
-        Button("Reload from Revit", "Reads the active 3D view and the analytical model again.", (_, _) => Reload());
+        _reload = Button("Reload from Revit", "Reads the active 3D view and the analytical model again.", (_, _) => Reload());
         Button("Fit", "Shows the whole model (F).", (_, _) => Fit());
         _tools.Items.Add(new ToolStripSeparator());
         _building = Button("Building", "Shows the Revit model.", (_, _) => { _settings.ShowBuilding = _building!.Checked; Redraw(); }, true, true);
@@ -84,7 +98,7 @@ internal sealed class ViewerForm : Form
         _tools.Items.Add(_results);
         _shape.SelectedIndexChanged += (_, _) => { if (_player != null && _shape.SelectedIndex >= 0) { _player.ShapeInSet = _shape.SelectedIndex; Redraw(); } };
         _tools.Items.Add(_shape);
-        _tools.Items.Add(new ToolStripLabel("Scale"));
+        _tools.Items.Add(_scaleLabel);
         foreach (var s in ScaleSteps) _scale.Items.Add($"× {s:0.##}");
         _scale.SelectedIndex = Array.IndexOf(ScaleSteps, 1f);
         _scale.SelectedIndexChanged += (_, _) => ApplyScale();
@@ -97,13 +111,25 @@ internal sealed class ViewerForm : Form
         _tools.Items.Add(check);
         _colour = Button("Colour by movement", "Colours the analytical model by how far each point moves.", (_, _) => { _settings.ColorByMovement = _colour!.Checked; Redraw(); }, true);
 
+        _place = new ToolStripButton("Separate window") { Alignment = ToolStripItemAlignment.Right, Overflow = ToolStripItemOverflow.Never, DisplayStyle = ToolStripItemDisplayStyle.Text,
+            ToolTipText = "Changes between a tab beside Revit's views and a separate window." };
+        _place.Click += (_, _) => Link?.SwitchPlace();
+        _place.Available = _reload.Available = Link != null;
+        _tools.Items.Add(_place);
+        _tools.Items.Add(_info);
+
         _status.Items.AddRange(new ToolStripItem[] { _messageLabel, _countLabel, _memLabel, _fpsLabel, _adapterLabel });
         Controls.Add(_panel);
         Controls.Add(_tools);
         Controls.Add(_status);
         UpdateResultControls();
+        Dress(look);
 
-        _panel.HandleCreated += (_, _) => EnsureGpu();
+        _panel.HandleCreated += (_, _) =>
+        {
+            // A model that arrived before the window was shown is uploaded now.
+            if (_gpu == null && EnsureGpu() && _snapshot != null) { UploadBuilding(); BuildAnalysis(); Fit(); }
+        };
         _panel.Paint += (_, _) => Redraw();
         _panel.Resize += (_, _) => OnPanelResize();
         _panel.MouseDown += OnMouseDown;
@@ -115,7 +141,9 @@ internal sealed class ViewerForm : Form
         Application.Idle += OnIdle;
     }
 
-    // ---------- Messages from Revit's thread ----------
+    public RevitLink? Link { get; }
+
+    // ---------- Messages from Revit ----------
 
     public void ShowOnTop()
     {
@@ -123,15 +151,163 @@ internal sealed class ViewerForm : Form
         Activate();
     }
 
-    public void SetMessage(string message) => _messageLabel.Text = message;
+    public void SetMessage(string message)
+    {
+        _messageLabel.Text = message;
+        _messageUntil = Environment.TickCount64 + 10_000;
+        UpdateInfo();
+    }
+
+    // ---------- A tab beside Revit's views, or a separate window ----------
+
+    /// <summary>Moves the window into the tab: no frame of its own, controls along the bottom like Revit's view control bar.</summary>
+    public void ShowInside(IntPtr box)
+    {
+        if (WindowState != FormWindowState.Normal) WindowState = FormWindowState.Normal;
+        if (_box == IntPtr.Zero) _windowStyle = GetWindowLongW(Handle, GwlStyle);
+        _box = box;
+        _hidden = false;
+        SetWindowLongW(Handle, GwlStyle, WsChild | WsClipChildren | WsClipSiblings | (Visible ? WsVisible : 0));
+        SetWindowLongW(Handle, GwlExStyle, WsExControlParent | WsExNoParentNotify);
+        if (SetParent(Handle, box) == IntPtr.Zero && Marshal.GetLastWin32Error() is var error and not 0)
+        {
+            // Stay a window of its own, and say so: Revit's side then takes the empty tab away.
+            _box = IntPtr.Zero;
+            SetWindowLongW(Handle, GwlStyle, _windowStyle);
+            SetWindowLongW(Handle, GwlExStyle, WsExControlParent | WsExAppWindow);
+            Link?.NotInside(new System.ComponentModel.Win32Exception(error).Message);
+            return;
+        }
+        _tools.Dock = DockStyle.Bottom;
+        _status.Visible = false;
+        _info.Visible = true;
+        _place.Text = "Separate window";
+        Compact(true);
+        GetClientRect(box, out var r);
+        FillBox(r.Right, r.Bottom);
+        if (!Visible) Show();
+        UpdateInfo();
+        Redraw();
+    }
+
+    /// <summary>Shows as a window of its own.</summary>
+    public void ShowSeparately()
+    {
+        var was = _box;
+        _box = IntPtr.Zero;
+        _hidden = false;
+        _tools.Dock = DockStyle.Top;
+        _status.Visible = true;
+        _info.Visible = false;
+        _place.Text = "Tab in Revit";
+        Compact(false);
+        if (was != IntPtr.Zero)
+        {
+            SetParent(Handle, IntPtr.Zero);
+            SetWindowLongW(Handle, GwlStyle, _windowStyle | WsVisible);
+            SetWindowLongW(Handle, GwlExStyle, WsExControlParent | WsExAppWindow);
+            var area = Screen.FromHandle(was).WorkingArea; // the screen Revit is on
+            SetWindowPos(Handle, IntPtr.Zero, area.X + (area.Width - 1280) / 2, area.Y + (area.Height - 820) / 2, 1280, 820, SwpNoZOrder | SwpFrameChanged | SwpShowWindow);
+            Link?.Left();
+        }
+        if (!Visible) Show();
+        Activate();
+        Redraw();
+    }
+
+    /// <summary>In a tab everything shares one bar, so names are shorter and lists narrower. The tips say the rest.</summary>
+    private void Compact(bool on)
+    {
+        _reload.Text = on ? "Reload" : "Reload from Revit";
+        _colour.Text = on ? "Colour" : "Colour by movement";
+        _results.Width = on ? 120 : 220;
+        _shape.Width = on ? 130 : 190;
+        _results.DropDownWidth = _shape.DropDownWidth = 260;
+    }
+
+    /// <summary>The tab changed size.</summary>
+    public void FillBox(int width, int height)
+    {
+        if (_box == IntPtr.Zero || width <= 0 || height <= 0) return;
+        SetWindowPos(Handle, IntPtr.Zero, 0, 0, width, height, SwpNoZOrder | SwpNoActivate | SwpFrameChanged);
+        Redraw();
+    }
+
+    /// <summary>Another tab covers this one (no drawing until it shows again).</summary>
+    public void SetHidden(bool hidden)
+    {
+        _hidden = hidden && _box != IntPtr.Zero;
+        Redraw();
+    }
+
+    /// <summary>In a tab there is no status bar: the bar shows the latest message, then speed and size. The rest is in its tip.</summary>
+    private void UpdateInfo()
+    {
+        if (!_info.Visible) return;
+        var message = _messageLabel.Text ?? "";
+        var text = message.Length > 0 && Environment.TickCount64 < _messageUntil ? message : $"{_countLabel.Text}   {_fpsLabel.Text}";
+        var room = Math.Clamp(ClientSize.Width / 26, 24, 90); // so a long message does not push the controls away
+        _info.Text = text.Length > room ? text[..(room - 1)] + "…" : text;
+        _info.ToolTipText = string.Join(Environment.NewLine, new[] { message, _countLabel.Text, _memLabel.Text, _fpsLabel.Text, _adapterLabel.Text }.Where(s => !string.IsNullOrEmpty(s)));
+    }
+
+    /// <summary>Revit's background and theme.</summary>
+    private void Dress(ViewerLook look)
+    {
+        _settings.Background = new Vortice.Mathematics.Color4(look.R / 255f, look.G / 255f, look.B / 255f, 1f);
+        // Lines are dark blue; on a dark background they would not show.
+        if (0.299 * look.R + 0.587 * look.G + 0.114 * look.B < 110) _settings.LineColor = new Vector4(0.75f, 0.82f, 0.95f, 1f);
+        var back = look.Dark ? System.Drawing.Color.FromArgb(59, 68, 83) : System.Drawing.Color.FromArgb(245, 245, 245);
+        var fore = look.Dark ? System.Drawing.Color.FromArgb(235, 235, 235) : System.Drawing.Color.FromArgb(30, 30, 30);
+        foreach (var strip in new ToolStrip[] { _tools, _status })
+        {
+            strip.Renderer = new ToolStripProfessionalRenderer(new FlatColours(back, look.Dark)) { RoundedEdges = false };
+            strip.BackColor = back;
+            strip.ForeColor = fore;
+            foreach (ToolStripItem i in strip.Items)
+            {
+                if (i is ToolStripComboBox list)
+                {
+                    if (!look.Dark) continue;
+                    list.FlatStyle = FlatStyle.Flat;
+                    list.BackColor = System.Drawing.Color.FromArgb(75, 86, 104);
+                }
+                i.ForeColor = fore;
+            }
+        }
+    }
+
+    private sealed class FlatColours(System.Drawing.Color back, bool dark) : ProfessionalColorTable
+    {
+        private readonly System.Drawing.Color _on = dark ? System.Drawing.Color.FromArgb(85, 105, 135) : System.Drawing.Color.FromArgb(204, 228, 247);
+        public override System.Drawing.Color ToolStripGradientBegin => back;
+        public override System.Drawing.Color ToolStripGradientMiddle => back;
+        public override System.Drawing.Color ToolStripGradientEnd => back;
+        public override System.Drawing.Color ToolStripBorder => back;
+        public override System.Drawing.Color StatusStripGradientBegin => back;
+        public override System.Drawing.Color StatusStripGradientEnd => back;
+        public override System.Drawing.Color OverflowButtonGradientBegin => back;
+        public override System.Drawing.Color OverflowButtonGradientMiddle => back;
+        public override System.Drawing.Color OverflowButtonGradientEnd => back;
+        // The first three are used when Windows' own colours are on, the rest when not.
+        public override System.Drawing.Color ButtonCheckedHighlight => _on;
+        public override System.Drawing.Color ButtonSelectedHighlight => _on;
+        public override System.Drawing.Color ButtonPressedHighlight => _on;
+        public override System.Drawing.Color ButtonCheckedGradientBegin => _on;
+        public override System.Drawing.Color ButtonCheckedGradientMiddle => _on;
+        public override System.Drawing.Color ButtonCheckedGradientEnd => _on;
+        public override System.Drawing.Color ButtonSelectedGradientBegin => _on;
+        public override System.Drawing.Color ButtonSelectedGradientMiddle => _on;
+        public override System.Drawing.Color ButtonSelectedGradientEnd => _on;
+    }
 
     public void ReadFailed(string message)
     {
         SetMessage(message);
-        if (_snapshot == null) MessageBox.Show(this, message, "Konstrui 3D", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        if (_snapshot == null && _box == IntPtr.Zero) MessageBox.Show(this, message, "Konstrui 3D", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
-    public void ShowModel(Snapshot snapshot)
+    public void ShowModel(ViewerModel snapshot)
     {
         var first = _snapshot == null;
         _snapshot = snapshot;
@@ -151,19 +327,27 @@ internal sealed class ViewerForm : Form
     {
         if (_gpu != null) return true;
         if (!_panel.IsHandleCreated) return false;
-        try
+        while (true)
         {
-            _gpu = GpuDevice.Create(Environment.GetEnvironmentVariable("KONSTRUI_GPU"));
-            _renderer = new SceneRenderer(_gpu);
-            _target = new SwapChainTarget(_gpu, _panel.Handle, _panel.ClientSize.Width, _panel.ClientSize.Height);
-            _adapterLabel.Text = AdapterChoice.Describe(_gpu.Adapter) + (_target.Samples > 1 ? $", {_target.Samples}× smoothing" : "");
-            return true;
-        }
-        catch (Exception ex) when (ex is SharpGenException or InvalidOperationException or NotSupportedException)
-        {
-            ReleaseGpu();
-            SetMessage("Konstrui could not start Direct3D 11 on this computer: " + ex.Message);
-            return false;
+            try
+            {
+                _gpu = GpuDevice.Create(Environment.GetEnvironmentVariable("KONSTRUI_GPU"), avoid: _failedCards);
+                _renderer = new SceneRenderer(_gpu);
+                // Smoothing makes the software renderer up to three times slower, so it goes without.
+                _target = new SwapChainTarget(_gpu, _panel.Handle, _panel.ClientSize.Width, _panel.ClientSize.Height, _gpu.Adapter.IsSoftware ? 1 : 4);
+                _adapterLabel.Text = AdapterChoice.Describe(_gpu.Adapter, _gpu.SharesMemory) + (_target.Samples > 1 ? $", {_target.Samples}× smoothing" : "");
+                Link?.Card(_gpu.Adapter.Description);
+                return true;
+            }
+            catch (Exception ex) when (ex is SharpGenException or InvalidOperationException or NotSupportedException)
+            {
+                // Try the next card, and the software renderer last.
+                var failed = _gpu?.Adapter;
+                ReleaseGpu();
+                if (failed is { IsSoftware: false } && _failedCards.Add(failed.Description)) continue;
+                SetMessage("Konstrui could not start Direct3D 11 on this computer: " + ex.Message);
+                return false;
+            }
         }
     }
 
@@ -205,11 +389,24 @@ internal sealed class ViewerForm : Form
     /// <summary>The device was lost: make a new one and upload everything again from memory.</summary>
     private void RecoverDevice(string why)
     {
+        Link?.Busy(true); // uploading everything again can take seconds
+        try { Recover(why); }
+        finally { Link?.Busy(false); }
+    }
+
+    private void Recover(string why)
+    {
+        ViewerLog.Write($"graphics card reset ({why}): {_gpu?.Adapter.Description}");
+        var card = _gpu?.Adapter;
         ReleaseGpu();
         if (++_lostDevices > 3)
         {
-            SetMessage($"The graphics card stopped responding {_lostDevices} times ({why}). Close and reopen the window to try again.");
-            return;
+            if (card is not { IsSoftware: false } || !_failedCards.Add(card.Description))
+            {
+                SetMessage($"The graphics card stopped responding {_lostDevices} times ({why}). Close and reopen the window to try again.");
+                return;
+            }
+            _lostDevices = 0; // give up on this card and carry on with the next one
         }
         if (!EnsureGpu()) return;
         UploadBuilding();
@@ -253,7 +450,8 @@ internal sealed class ViewerForm : Form
             SetMessage("Konstrui's engine was not found. Put konstrui-engine.exe next to the add-in, or set KONSTRUI_ENGINE_EXE to its path.");
             return;
         }
-        var run = _engineRun = new CancellationTokenSource();
+        using var run = new CancellationTokenSource();
+        _engineRun = run;
         SetMessage("Konstrui's engine is working out the test building's modes…");
         try
         {
@@ -273,11 +471,15 @@ internal sealed class ViewerForm : Form
         {
             if (!IsDisposed) SetMessage("The engine could not run: " + ex.Message);
         }
+        finally
+        {
+            if (_engineRun == run) _engineRun = null;
+        }
         Redraw();
     }
 
     private long ShapeBudget() =>
-        _gpu == null ? 256L << 20 : Math.Max(16L << 20, Math.Min(_gpu.Budget - (_scene?.Bytes ?? 0) - (_target?.Bytes ?? 0), _gpu.MaxBufferBytes));
+        _gpu == null ? 256L << 20 : Math.Max(16L << 20, Math.Min(_gpu.Budget - (_scene?.Bytes ?? 0) - (_target?.Bytes ?? 0), _gpu.MaxShapeBytes));
 
     private void SetLayer(AnalysisLayer? layer, params string[] shapeNames)
     {
@@ -316,7 +518,7 @@ internal sealed class ViewerForm : Form
     private void UpdateResultControls()
     {
         var has = _player != null;
-        _shape.Visible = _scale.Visible = _play.Visible = _colour.Visible = has;
+        _shape.Visible = _scale.Visible = _scaleLabel.Visible = _play.Visible = _colour.Visible = has;
     }
 
     /// <summary>
@@ -367,9 +569,12 @@ internal sealed class ViewerForm : Form
     {
         while (IsApplicationIdle())
         {
-            if (WindowState == FormWindowState.Minimized || (!_dirty && !Animating)) return;
+            if (WindowState == FormWindowState.Minimized || _hidden || (!_dirty && !Animating)) return;
             _dirty = false;
+            var start = Stopwatch.GetTimestamp();
             DrawFrame();
+            var rest = GpuBudget.RestAfterFrame(_gpu?.Adapter.IsSoftware == true, Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+            if (rest > 0) Thread.Sleep(rest);
         }
     }
 
@@ -390,6 +595,7 @@ internal sealed class ViewerForm : Form
             return;
         }
         _frames++;
+        _drawn++;
         if (_fpsClock.ElapsedMilliseconds >= 500)
         {
             _fpsLabel.Text = $"{_frames * 1000.0 / _fpsClock.ElapsedMilliseconds:0} fps";
@@ -407,7 +613,8 @@ internal sealed class ViewerForm : Form
         var lines = (_layer?.Lines.Length ?? 0) / 2;
         _countLabel.Text = $"{tris:N0} triangles, {lines:N0} lines";
         var bytes = (_scene?.Bytes ?? 0) + (_analysis?.Layer.GpuBytes ?? 0) + (_target?.Bytes ?? 0);
-        _memLabel.Text = $"{bytes / (1024.0 * 1024.0):N0} MB on the card";
+        UpdateInfo();
+        _memLabel.Text = $"{bytes / (1024.0 * 1024.0):N0} MB {(_gpu?.SharesMemory == true ? "of graphics memory" : "on the card")}";
     }
 
     private void OnPanelResize()
@@ -443,7 +650,9 @@ internal sealed class ViewerForm : Form
         if (_drag == MouseButtons.None) return;
         float dx = e.X - _mouse.X, dy = e.Y - _mouse.Y;
         _mouse = e.Location;
-        if (_drag == MouseButtons.Left && (ModifierKeys & Keys.Shift) == 0) _camera.Orbit(dx, dy);
+        // Shift + middle orbits and middle pans, as in Revit; left drag orbits too.
+        var shift = (ModifierKeys & Keys.Shift) != 0;
+        if (_drag == MouseButtons.Left && !shift || _drag == MouseButtons.Middle && shift) _camera.Orbit(dx, dy);
         else _camera.Pan(dx, dy, Math.Max(_panel.ClientSize.Height, 1));
         Redraw();
     }
@@ -462,15 +671,98 @@ internal sealed class ViewerForm : Form
         else if (e.KeyCode == Keys.Space && _player != null) { TogglePlay(); e.Handled = true; }
     }
 
-    private static void Reload()
+    private void Reload()
     {
-        if (App.ReloadEvent == null) return;
-        ViewerHost.Current?.Status("Waiting for Revit to be free…");
-        App.ReloadEvent.Raise();
+        if (Link == null) return;
+        SetMessage("Waiting for Revit to be free…");
+        Link.Reload();
+    }
+
+    /// <summary>Tests only (see <see cref="TestHooks"/>): presses the controls and says how things stand.</summary>
+    internal string TestCommand(string[] p)
+    {
+        int Number() => int.Parse(p[1], System.Globalization.CultureInfo.InvariantCulture);
+        switch (p[0])
+        {
+            case "results": _results.SelectedIndex = Number(); break;
+            case "shape": _shape.SelectedIndex = Number(); break;
+            case "ghost": _ghost.PerformClick(); break;
+            case "colour": _colour.PerformClick(); break;
+            case "play": _play.PerformClick(); break;
+            case "place": _place.PerformClick(); break;
+            case "reload": _reload.PerformClick(); break;
+            case "check": CheckCard(); break;
+            case "lose": RecoverDevice("made to fail"); break;
+            case "orbit": _camera.Orbit(Number(), 3); Redraw(); break;
+            case "size": Width = Number(); Height = Number() * 2 / 3; break;
+            case "leak": _gpu!.Device.CreateBuffer(new int[256], Vortice.Direct3D11.BindFlags.VertexBuffer, Vortice.Direct3D11.ResourceUsage.Immutable); break;
+            case "close": Close(); break;
+            case "status":
+                GetClientRect(Handle, out var mine);
+                var box = default(WinRect);
+                if (_box != IntPtr.Zero) GetClientRect(_box, out box);
+                return string.Join('|', $"drawn={_drawn}", $"inside={_box}", $"window={Handle}", $"size={mine.Right}x{mine.Bottom}", $"box={box.Right}x{box.Bottom}",
+                    $"hidden={_hidden}", $"fps={_fpsLabel.Text}", $"counts={_countLabel.Text}", $"memory={_memLabel.Text}", $"card={_adapterLabel.Text}",
+                    $"managed={GC.GetTotalMemory(false) >> 10}", $"committed={GC.GetGCMemoryInfo().TotalCommittedBytes >> 10}", $"message={_messageLabel.Text}",
+                    $"references={DeviceReferences()}");
+            default: return "unknown command";
+        }
+        return "ok";
+    }
+
+    /// <summary>Direct3D's own count of what holds the device: every buffer, texture and view on it does.</summary>
+    private uint DeviceReferences()
+    {
+        if (_gpu == null) return 0;
+        _gpu.Context.Flush(); // what was let go of goes now
+        _gpu.Device.AddRef();
+        return _gpu.Device.Release();
+    }
+
+    /// <summary>The add-in's cube, for the title bar and the task bar.</summary>
+    private static System.Drawing.Icon CubeIcon()
+    {
+        using var picture = new System.Drawing.Bitmap(32, 32);
+        using (var g = System.Drawing.Graphics.FromImage(picture))
+        {
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            void Face(byte r, byte gr, byte b, params float[] xy)
+            {
+                var corners = Enumerable.Range(0, xy.Length / 2).Select(i => new System.Drawing.PointF(2 * xy[2 * i], 2 * xy[2 * i + 1])).ToArray();
+                using var fill = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(r, gr, b));
+                using var edge = new System.Drawing.Pen(System.Drawing.Color.FromArgb(40, 60, 90), 1.2f);
+                g.FillPolygon(fill, corners);
+                g.DrawPolygon(edge, corners);
+            }
+            Face(150, 190, 235, 8, 1, 15, 4.5f, 8, 8, 1, 4.5f);
+            Face(70, 120, 185, 1, 4.5f, 8, 8, 8, 15, 1, 12);
+            Face(105, 155, 215, 15, 4.5f, 8, 8, 8, 15, 15, 12);
+        }
+        return System.Drawing.Icon.FromHandle(picture.GetHicon()); // kept until the program ends
+    }
+
+    /// <summary>True from the moment the window starts to close.</summary>
+    public bool Going { get; private set; }
+
+    protected override void OnHandleDestroyed(EventArgs e)
+    {
+        base.OnHandleDestroyed(e);
+        if (Going || RecreatingHandle) return;
+        // Windows took this window down along with the one it sat in. There is nothing left to show in:
+        // end, and Revit's side starts afresh.
+        ViewerLog.Write("3D window: the space it sat in was taken away");
+        Environment.Exit(7);
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        base.OnFormClosing(e);
+        Going = !e.Cancel;
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
+        Going = true;
         Application.Idle -= OnIdle;
         _engineRun?.Cancel();
         ReleaseGpu();
@@ -484,6 +776,20 @@ internal sealed class ViewerForm : Form
 
     [DllImport("user32.dll")]
     private static extern int PeekMessage(out NativeMessage message, IntPtr window, uint filterMin, uint filterMax, uint remove);
+
+    private const int GwlStyle = -16, GwlExStyle = -20;
+    private const int WsChild = 0x40000000, WsVisible = 0x10000000, WsClipSiblings = 0x04000000, WsClipChildren = 0x02000000;
+    private const int WsExNoParentNotify = 0x4, WsExControlParent = 0x10000, WsExAppWindow = 0x40000;
+    private const uint SwpNoZOrder = 0x4, SwpNoActivate = 0x10, SwpFrameChanged = 0x20, SwpShowWindow = 0x40;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WinRect { public int Left, Top, Right, Bottom; }
+
+    [DllImport("user32.dll")] private static extern int GetWindowLongW(IntPtr window, int index);
+    [DllImport("user32.dll")] private static extern int SetWindowLongW(IntPtr window, int index, int value);
+    [DllImport("user32.dll", SetLastError = true)] private static extern IntPtr SetParent(IntPtr child, IntPtr parent);
+    [DllImport("user32.dll")] private static extern bool GetClientRect(IntPtr window, out WinRect rect);
+    [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int w, int h, uint flags);
 
     private static bool IsApplicationIdle() => PeekMessage(out _, IntPtr.Zero, 0, 0, 0) == 0;
 }

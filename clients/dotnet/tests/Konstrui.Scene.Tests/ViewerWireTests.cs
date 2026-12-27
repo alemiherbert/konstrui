@@ -1,0 +1,144 @@
+using Konstrui.Display;
+using Konstrui.Scene;
+
+namespace Konstrui.Scene.Tests;
+
+/// <summary>What Revit's side sends to the 3D window's program must come out the same, and a broken stream must end in an exception.</summary>
+public class ViewerWireTests
+{
+    private static ViewerModel Model(int copies = 40, SyntheticBuilding? building = null)
+    {
+        var b = new SceneBuilder(new SceneBuilderOptions { UnitsToMetres = 0.3048 });
+        for (var i = 0; i < 5; i++)
+        {
+            b.BeginElement(100 + i);
+            b.SetMaterial(i % 2 == 0 ? new Rgba(10, 20, 30) : new Rgba(120, 180, 220, 90)); // solid and glass
+            b.Add(Meshes.Box());
+            b.EndElement();
+        }
+        for (var i = 0; i < copies; i++)
+        {
+            b.BeginElement(1000 + i);
+            if (b.BeginInstance("chair", new Affine3d(1, 0, 0, 0, 1, 0, 0, 0, 1, 3 * i, i, 0))) { b.SetMaterial(new Rgba(200, 100, 50)); b.Add(Meshes.Box()); }
+            b.EndInstance("chair");
+            b.EndElement();
+        }
+        return new ViewerModel("{3D} – Étage 1 ⌂", TimeSpan.FromSeconds(1.5), "2 members, 1 panel", b.Build(), (building ?? new SyntheticBuilding(3, 2, 4, 3)).Mesh);
+    }
+
+    private static byte[] Bytes(ViewerModel m)
+    {
+        using var s = new MemoryStream();
+        ViewerWire.WriteModel(s, m);
+        return s.ToArray();
+    }
+
+    private static void Same(SceneBatch a, SceneBatch b)
+    {
+        Assert.Equal(a.Vertices, b.Vertices);
+        Assert.Equal(a.Opaque, b.Opaque);
+        Assert.Equal(a.Transparent, b.Transparent);
+        Assert.Equal(a.Elements, b.Elements);
+    }
+
+    private static void Same(ViewerModel a, ViewerModel b)
+    {
+        Assert.Equal((a.Title, a.Took, a.Notes), (b.Title, b.Took, b.Notes));
+        Assert.Equal(a.Scene.Origin, b.Scene.Origin);
+        Assert.Equal(a.Scene.Bounds, b.Scene.Bounds);
+        Assert.Equal(a.Scene.DrawnTriangles, b.Scene.DrawnTriangles);
+        Assert.Equal(a.Scene.GpuBytes, b.Scene.GpuBytes);
+        Assert.Equal((a.Scene.Stats.Elements, a.Scene.Stats.TrianglesIn, a.Scene.Stats.TrianglesKept, a.Scene.Stats.InstancesSkipped, a.Scene.Stats.Truncated, a.Scene.Stats.BuildTime),
+            (b.Scene.Stats.Elements, b.Scene.Stats.TrianglesIn, b.Scene.Stats.TrianglesKept, b.Scene.Stats.InstancesSkipped, b.Scene.Stats.Truncated, b.Scene.Stats.BuildTime));
+        Same(a.Scene.Static, b.Scene.Static);
+        Assert.Equal(a.Scene.Definitions.Count, b.Scene.Definitions.Count);
+        foreach (var (x, y) in a.Scene.Definitions.Zip(b.Scene.Definitions))
+        {
+            Assert.Equal(x.Key, y.Key);
+            Assert.Equal(x.Instances, y.Instances);
+            Same(x.Batch, y.Batch);
+        }
+        Assert.Equal(a.Analytical.NodeIds, b.Analytical.NodeIds);
+        Assert.Equal(a.Analytical.Positions, b.Analytical.Positions);
+        Assert.Equal(a.Analytical.Triangles, b.Analytical.Triangles);
+        Assert.Equal(a.Analytical.Edges, b.Analytical.Edges);
+        Assert.Equal(a.Analytical.Members, b.Analytical.Members);
+        Assert.Equal(a.Analytical.TriangleElement, b.Analytical.TriangleElement);
+        Assert.Equal(a.Analytical.NotDrawn, b.Analytical.NotDrawn);
+        Assert.Equal(a.Analytical.IndexOf(a.Analytical.NodeIds[^1]), b.Analytical.IndexOf(a.Analytical.NodeIds[^1]));
+    }
+
+    [Fact]
+    public void A_model_comes_out_as_it_went_in()
+    {
+        var m = Model();
+        Assert.NotEmpty(m.Scene.Definitions);
+        Assert.NotEmpty(m.Scene.Static.Transparent);
+        using var s = new MemoryStream(Bytes(m));
+        Same(m, ViewerWire.ReadModel(s));
+        Assert.Equal(s.Length, s.Position); // nothing left over: the next message starts here
+    }
+
+    [Fact]
+    public void An_empty_model_too()
+    {
+        var m = new ViewerModel("", TimeSpan.Zero, "", SceneModel.Empty(SceneOrigin.Zero), new DisplayMeshBuilder().Build());
+        using var s = new MemoryStream(Bytes(m));
+        var back = ViewerWire.ReadModel(s);
+        Assert.Equal(0, back.Scene.DrawnTriangles);
+        Assert.Equal(0, back.Analytical.NodeCount);
+    }
+
+    [Fact]
+    public void Arrays_longer_than_one_write_arrive_whole_through_a_pipe_that_gives_a_little_at_a_time()
+    {
+        // 500,000 triangles: 1.5 million indices, over the million elements written at once.
+        var m = Model(2, SyntheticBuilding.WithAboutTriangles(500_000));
+        using var s = new Dribble(Bytes(m));
+        Same(m, ViewerWire.ReadModel(s));
+    }
+
+    [Fact]
+    public void A_stream_that_stops_early_is_an_error_wherever_it_stops()
+    {
+        var all = Bytes(Model(3));
+        var r = new Random(7);
+        foreach (var cut in Enumerable.Range(0, 40).Concat(Enumerable.Range(0, 200).Select(_ => r.Next(all.Length))).Append(all.Length - 1))
+            Assert.Throws<EndOfStreamException>(() => ViewerWire.ReadModel(new MemoryStream(all, 0, cut)));
+    }
+
+    [Fact]
+    public void Bad_lengths_are_refused_without_claiming_memory()
+    {
+        var all = Bytes(Model(3));
+        var r = new Random(11);
+        var before = GC.GetTotalAllocatedBytes(true);
+        for (var i = 0; i < 300; i++)
+        {
+            var bad = (byte[])all.Clone();
+            for (var k = 0; k < 4; k++) bad[r.Next(bad.Length)] = (byte)r.Next(256);
+            // It may still be a readable model (a changed coordinate); anything else is one of these.
+            try { ViewerWire.ReadModel(new MemoryStream(bad)); }
+            catch (Exception ex) when (ex is EndOfStreamException or InvalidDataException or OverflowException or ArgumentException) { }
+        }
+        Assert.True(GC.GetTotalAllocatedBytes(true) - before < 300L * (all.Length * 8 + (70 << 20)), "wrong lengths claimed too much memory");
+        Assert.Throws<InvalidDataException>(() => ViewerWire.ReadText(new MemoryStream(BitConverter.GetBytes(long.MaxValue))));
+        Assert.Throws<InvalidDataException>(() => ViewerWire.ReadText(new MemoryStream(BitConverter.GetBytes(-1L))));
+    }
+
+    [Fact]
+    public void The_look_survives_a_command_line()
+    {
+        var look = new ViewerLook(30, 34, 40, true);
+        Assert.Equal(look, ViewerLook.Parse(look.ToArgument()));
+        foreach (var odd in new[] { null, "", "1,2,3", "300,0,0,dark", "a,b,c,light", "1,2,3,light,5" }) Assert.Equal(ViewerLook.Default, ViewerLook.Parse(odd));
+    }
+
+    /// <summary>Hands out at most a few thousand bytes per read, as a pipe may.</summary>
+    private sealed class Dribble : MemoryStream
+    {
+        public Dribble(byte[] b) : base(b) { }
+        public override int Read(Span<byte> buffer) => base.Read(buffer[..Math.Min(buffer.Length, 5003)]);
+        public override int Read(byte[] buffer, int offset, int count) => base.Read(buffer, offset, Math.Min(count, 5003));
+    }
+}

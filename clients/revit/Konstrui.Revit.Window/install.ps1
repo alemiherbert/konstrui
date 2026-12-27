@@ -17,9 +17,18 @@ if ($LASTEXITCODE -ne 0) { throw "Build failed." }
 $out = Join-Path $PSScriptRoot "bin\$Configuration\net8.0-windows"
 $addins = Join-Path $env:APPDATA "Autodesk\Revit\Addins\$RevitYear"
 $dest = Join-Path $addins "Konstrui.Window"
+# This folder is the add-in's own: start clean, so files of older versions do not stay behind.
+# Nothing is removed unless all of it can be: Revit, while running, keeps its files in use.
+if (Test-Path $dest) {
+    foreach ($file in Get-ChildItem $dest -Recurse -File -Force) {
+        try { [IO.File]::Open($file.FullName, "Open", "ReadWrite", "None").Close() }
+        catch { throw "$($file.Name) is in use. Close Revit $RevitYear and run this again. Nothing was changed." }
+    }
+    Remove-Item (Join-Path $dest "*") -Recurse -Force
+}
 New-Item -ItemType Directory -Force -Path $dest | Out-Null
 
-# Everything the add-in needs, including Vortice's DLLs (and the native ones under runtimes\).
+# The add-in, and in viewer\ the 3D window, which is a program of its own.
 Copy-Item (Join-Path $out "*") $dest -Recurse -Force -Exclude "*.addin"
 Copy-Item (Join-Path $out "Konstrui.Window.addin") $addins -Force
 

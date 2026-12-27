@@ -6,6 +6,7 @@ using Xunit.Abstractions;
 namespace Konstrui.Scene.Tests;
 
 /// <summary>Big inputs: build time, memory and correctness at the sizes Konstrui must handle.</summary>
+[Collection(MeasuredAlone.Name)]
 public class StressTests
 {
     private readonly ITestOutputHelper _out;
@@ -133,4 +134,11 @@ public class StressTests
                 foreach (var i in batch.Opaque.Concat(batch.Transparent)) Assert.True(i < batch.Vertices.Length);
         }
     }
+}
+
+/// <summary>For tests that measure the memory or time of the whole process: they run with no other test beside them.</summary>
+[CollectionDefinition(Name, DisableParallelization = true)]
+public class MeasuredAlone
+{
+    public const string Name = "Measured alone";
 }

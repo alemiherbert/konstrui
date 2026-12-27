@@ -1,7 +1,6 @@
 using System.Buffers.Binary;
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 
 namespace Konstrui.Engine;
 
@@ -11,6 +10,7 @@ internal sealed class EngineProcess : IDisposable
     private readonly Process _process;
     private readonly Stream _stdin;
     private readonly Stream _stdout;
+    private readonly StreamReader _stderrReader;
     private readonly Queue<string> _stderr = new();
     private readonly int _stderrKept;
     private readonly Task _stderrPump;
@@ -23,6 +23,7 @@ internal sealed class EngineProcess : IDisposable
         _stderrKept = Math.Max(1, stderrKept);
         _stdin = process.StandardInput.BaseStream;
         _stdout = process.StandardOutput.BaseStream;
+        _stderrReader = process.StandardError;
         // The engine must never block on a full stderr pipe, so it is always drained.
         _stderrPump = Task.Run(PumpStderr);
     }
@@ -112,8 +113,7 @@ internal sealed class EngineProcess : IDisposable
     {
         try
         {
-            var reader = _process.StandardError;
-            while (await reader.ReadLineAsync().ConfigureAwait(false) is { } line)
+            while (await _stderrReader.ReadLineAsync().ConfigureAwait(false) is { } line)
             {
                 lock (_stderr)
                 {
@@ -171,88 +171,17 @@ internal sealed class EngineProcess : IDisposable
     {
         Kill();
         try { _process.WaitForExit(2000); } catch (SystemException) { }
+        // Process.Dispose leaves the pipes to whoever asked for them. Close them here, so an engine that
+        // was stopped does not leave six handles behind until the garbage collector comes by.
+        CloseQuietly(_stdin);
+        CloseQuietly(_stdout);
+        if (_stderrPump.Wait(TimeSpan.FromSeconds(1))) CloseQuietly(_stderrReader);
         _process.Dispose();
     }
 
-    /// <summary>
-    /// On Windows, puts the engine in a job object that is closed when the client's process ends,
-    /// so a Revit crash never leaves an engine running.
-    /// </summary>
-    private static class JobObject
+    private static void CloseQuietly(IDisposable pipe)
     {
-        private static readonly Lazy<IntPtr> Job = new(Create);
-
-        public static void Adopt(Process process)
-        {
-            try
-            {
-                var job = Job.Value;
-                if (job != IntPtr.Zero) AssignProcessToJobObject(job, process.Handle);
-            }
-            catch (Exception)
-            {
-                // Best effort: without the job the engine still stops when its input pipe closes.
-            }
-        }
-
-        private static IntPtr Create()
-        {
-            var job = CreateJobObject(IntPtr.Zero, null);
-            if (job == IntPtr.Zero) return IntPtr.Zero;
-            var info = new JOBOBJECT_EXTENDED_LIMIT_INFORMATION();
-            info.BasicLimitInformation.LimitFlags = 0x2000; // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-            var size = Marshal.SizeOf<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>();
-            var ptr = Marshal.AllocHGlobal(size);
-            try
-            {
-                Marshal.StructureToPtr(info, ptr, false);
-                if (!SetInformationJobObject(job, 9 /* JobObjectExtendedLimitInformation */, ptr, (uint)size)) return IntPtr.Zero;
-            }
-            finally
-            {
-                Marshal.FreeHGlobal(ptr);
-            }
-            return job;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct JOBOBJECT_BASIC_LIMIT_INFORMATION
-        {
-            public long PerProcessUserTimeLimit;
-            public long PerJobUserTimeLimit;
-            public uint LimitFlags;
-            public UIntPtr MinimumWorkingSetSize;
-            public UIntPtr MaximumWorkingSetSize;
-            public uint ActiveProcessLimit;
-            public UIntPtr Affinity;
-            public uint PriorityClass;
-            public uint SchedulingClass;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct IO_COUNTERS
-        {
-            public ulong ReadOperationCount, WriteOperationCount, OtherOperationCount, ReadTransferCount, WriteTransferCount, OtherTransferCount;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct JOBOBJECT_EXTENDED_LIMIT_INFORMATION
-        {
-            public JOBOBJECT_BASIC_LIMIT_INFORMATION BasicLimitInformation;
-            public IO_COUNTERS IoInfo;
-            public UIntPtr ProcessMemoryLimit;
-            public UIntPtr JobMemoryLimit;
-            public UIntPtr PeakProcessMemoryUsed;
-            public UIntPtr PeakJobMemoryUsed;
-        }
-
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-        private static extern IntPtr CreateJobObject(IntPtr attributes, string? name);
-
-        [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern bool SetInformationJobObject(IntPtr job, int infoClass, IntPtr info, uint length);
-
-        [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+        try { pipe.Dispose(); }
+        catch (Exception e) when (e is IOException or InvalidOperationException) { /* its other end is gone */ }
     }
 }

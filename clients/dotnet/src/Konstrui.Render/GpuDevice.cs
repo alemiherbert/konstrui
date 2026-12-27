@@ -9,8 +9,8 @@ namespace Konstrui.Render;
 
 /// <summary>
 /// The Direct3D 11 device the window draws with, on the graphics card Windows lists first for high
-/// performance (the dedicated card on a laptop), or on WARP, Windows' software renderer, when asked
-/// or when no card can be used. One device belongs to one thread: the window's render thread.
+/// performance (the dedicated card on a laptop, else integrated graphics), on the next card if that
+/// one will not start, or on WARP, Windows' software renderer, when asked or when no card can be used. One device belongs to one thread: the window's render thread.
 /// </summary>
 public sealed class GpuDevice : IDisposable
 {
@@ -23,8 +23,12 @@ public sealed class GpuDevice : IDisposable
         Context = context;
         Adapter = adapter;
         FeatureLevel = level;
-        Budget = GpuBudget.ForDedicatedMemory(adapter.DedicatedVideoMemory);
+        SharesMemory = AdapterChoice.SharesMemory(adapter, HasUnifiedMemory(device));
+        Budget = SharesMemory
+            ? GpuBudget.ForSharedMemory(adapter.DedicatedVideoMemory, adapter.SharedSystemMemory)
+            : GpuBudget.ForDedicatedMemory(adapter.DedicatedVideoMemory);
         MaxBufferBytes = Math.Clamp(Math.Max(128L << 20, adapter.DedicatedVideoMemory / 4), 128L << 20, 2048L << 20);
+        MaxShapeBytes = SharesMemory ? Math.Max(MaxBufferBytes, GpuBudget.MaxSharedShapeBytes) : MaxBufferBytes;
     }
 
     public IDXGIFactory2 Factory { get; }
@@ -36,8 +40,20 @@ public sealed class GpuDevice : IDisposable
     /// <summary>Bytes Konstrui lets itself use on this card (see <see cref="GpuBudget"/>).</summary>
     public long Budget { get; }
 
-    /// <summary>The largest single buffer Direct3D 11 allows on this card.</summary>
+    /// <summary>The largest single buffer Direct3D 11 promises on this card.</summary>
     public long MaxBufferBytes { get; }
+
+    /// <summary>The largest buffer of result shapes on this card.</summary>
+    public long MaxShapeBytes { get; }
+
+    /// <summary>True on integrated graphics and the software renderer, which work in the computer's own memory.</summary>
+    public bool SharesMemory { get; }
+
+    private static bool HasUnifiedMemory(ID3D11Device device)
+    {
+        try { return device.CheckFeatureSupport<FeatureDataD3D11Options2>(Vortice.Direct3D11.Feature.D3D11Options2).UnifiedMemoryArchitecture; }
+        catch (SharpGenException) { return false; } // an old driver that cannot say
+    }
 
     /// <summary>Lists the adapters in Windows' high-performance order.</summary>
     public static IReadOnlyList<AdapterInfo> ListAdapters()
@@ -49,8 +65,9 @@ public sealed class GpuDevice : IDisposable
     /// <summary>
     /// Creates the device. <paramref name="preferred"/> picks an adapter by part of its name;
     /// <paramref name="useWarp"/> forces the software renderer (tests, remote desktop, broken drivers).
+    /// Adapters whose description is in <paramref name="avoid"/> (ones that already failed) are not used.
     /// </summary>
-    public static GpuDevice Create(string? preferred = null, bool useWarp = false, bool debug = false)
+    public static GpuDevice Create(string? preferred = null, bool useWarp = false, bool debug = false, IReadOnlySet<string>? avoid = null)
     {
         var factory = DXGI.CreateDXGIFactory2<IDXGIFactory6>(false);
         var flags = DeviceCreationFlags.BgraSupport | (debug ? DeviceCreationFlags.Debug : DeviceCreationFlags.None);
@@ -62,8 +79,7 @@ public sealed class GpuDevice : IDisposable
                 try
                 {
                     var infos = adapters.Select(Info).ToList();
-                    var pick = AdapterChoice.Pick(infos, preferred);
-                    if (pick != null && !pick.IsSoftware)
+                    foreach (var pick in AdapterChoice.InOrder(infos, preferred, avoid))
                     {
                         var adapter = adapters[infos.IndexOf(pick)];
                         if (D3D11.D3D11CreateDevice(adapter, DriverType.Unknown, flags, Levels, out var device, out var level, out var context).Success)

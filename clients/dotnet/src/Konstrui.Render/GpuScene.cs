@@ -119,8 +119,8 @@ public sealed class GpuAnalysis : IDisposable
         var d = gpu.Device;
         if (layer.GpuBytes > gpu.Budget)
             throw new InsufficientGraphicsMemoryException($"The analytical model and results need {layer.GpuBytes >> 20:N0} MB; {gpu.Budget >> 20:N0} MB of this card is allowed.");
-        if (4L * layer.Shapes.Length > gpu.MaxBufferBytes)
-            throw new InsufficientGraphicsMemoryException($"The results take {4L * layer.Shapes.Length >> 20:N0} MB, more than one buffer on this card can hold ({gpu.MaxBufferBytes >> 20:N0} MB). Fewer frames are needed.");
+        if (4L * layer.Shapes.Length > gpu.MaxShapeBytes)
+            throw new InsufficientGraphicsMemoryException($"The results take {4L * layer.Shapes.Length >> 20:N0} MB, more than one buffer on this card can hold ({gpu.MaxShapeBytes >> 20:N0} MB). Fewer frames are needed.");
         try
         {
             if (layer.Vertices.Length > 0) VertexBuffer = d.CreateBuffer(layer.Vertices, BindFlags.VertexBuffer, ResourceUsage.Immutable);

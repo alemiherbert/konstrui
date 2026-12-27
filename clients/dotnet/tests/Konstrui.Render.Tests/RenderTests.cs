@@ -73,6 +73,32 @@ public class RenderTests : IClassFixture<WarpFixture>
     }
 
     [WindowsFact]
+    public void The_software_renderer_takes_over_when_every_card_has_failed()
+    {
+        var all = GpuDevice.ListAdapters().Select(a => a.Description).ToHashSet();
+        using var gpu = GpuDevice.Create(avoid: all);
+        Assert.True(gpu.Adapter.IsSoftware);
+        Assert.True(gpu.SharesMemory);
+        using var r = new SceneRenderer(gpu);
+        using var t = new OffscreenTarget(gpu, W, H);
+        r.Draw(t, Front(), null, null, ShapeFrame.None, new DrawSettings { Background = new Color4(0, 1, 0, 1) });
+        Assert.Equal(255, Pixel(t.ReadPixels(), 5, 5).G);
+    }
+
+    [WindowsFact]
+    public void Every_card_in_this_computer_starts_and_gets_a_sensible_budget()
+    {
+        foreach (var a in GpuDevice.ListAdapters().Where(a => !a.IsSoftware))
+        {
+            using var gpu = GpuDevice.Create(a.Description);
+            Assert.Equal(a.Description, gpu.Adapter.Description);
+            Assert.InRange(gpu.Budget, 256L << 20, 12L << 30);
+            Assert.True(gpu.MaxShapeBytes >= gpu.MaxBufferBytes);
+            _out.WriteLine($"{AdapterChoice.Describe(a, gpu.SharesMemory)}: up to {gpu.Budget >> 20:N0} MB, results up to {gpu.MaxShapeBytes >> 20:N0} MB");
+        }
+    }
+
+    [WindowsFact]
     public void An_empty_scene_shows_the_background()
     {
         using var t = new OffscreenTarget(Gpu, W, H);

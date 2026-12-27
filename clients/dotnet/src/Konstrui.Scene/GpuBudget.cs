@@ -15,6 +15,30 @@ public static class GpuBudget
         return Math.Clamp(dedicatedBytes / 10 * 6, min, max);
     }
 
+    /// <summary>
+    /// Bytes allowed on integrated graphics and the software renderer, which work in the computer's
+    /// own memory: a quarter of what Windows lets graphics share (about an eighth of the memory
+    /// fitted), or 60% of what is set aside for graphics if that is more; between 256 MB and 4 GB,
+    /// because Revit needs the same memory.
+    /// </summary>
+    public static long ForSharedMemory(long dedicatedBytes, long sharedBytes) =>
+        Math.Clamp(Math.Max(dedicatedBytes / 10 * 6, sharedBytes / 4), 256L << 20, 4L << 30);
+
+    /// <summary>
+    /// The largest results buffer on an adapter that shares the computer's memory: what Direct3D 11
+    /// promises a buffer of numbers can hold (2^27 of them, 512 MB). The general limit for one buffer
+    /// goes by the adapter's own memory, which says nothing useful there.
+    /// </summary>
+    public const long MaxSharedShapeBytes = 512L << 20;
+
+    /// <summary>
+    /// How long to rest after a frame, in milliseconds. The software renderer uses every processor
+    /// core, so it rests as long as it drew (at most 100 ms) to leave Revit about half the processor.
+    /// A graphics card needs no rest.
+    /// </summary>
+    public static int RestAfterFrame(bool software, double frameMs) =>
+        software && frameMs > 0 ? (int)Math.Clamp(frameMs, 1, 100) : 0;
+
     /// <summary>The smallest step n so that keeping every n-th of <paramref name="frames"/> frames (plus the last) fits <paramref name="room"/>.</summary>
     public static int FrameStride(long frames, long room)
     {
