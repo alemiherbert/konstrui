@@ -37,6 +37,7 @@ internal sealed class SoakRunner : IRun, IFrameObserver
     private int _build = -1;
     private bool _settled;
     private int _buildsAtStart, _lostAtStart;
+    private long _framesAtLastRefresh;
 
     public SoakRunner(MeshServer server, SoakPlan plan, string revitVersion, GraphicsCard.Info? card)
     {
@@ -64,6 +65,7 @@ internal sealed class SoakRunner : IRun, IFrameObserver
             _scale = Deformation.SuggestScale(_building.Mesh, _shape);
             _buildsAtStart = _server.Builds;
             _lostAtStart = _server.Lost;
+            _framesAtLastRefresh = _server.FrameCount;
             _server.Observer = this;
             _clock.Start();
         }
@@ -100,7 +102,13 @@ internal sealed class SoakRunner : IRun, IFrameObserver
 
         _recorder.Tick((int)elapsed.TotalSeconds, build, mode, Memory(), _server.Builds - _buildsAtStart, _server.Lost - _lostAtStart);
         refresh();
-        _recorder.ScreenUpdate();
+        // A refresh that drew nothing (Revit was still busy with the last frame) is not a screen update.
+        var frames = _server.FrameCount;
+        if (frames != _framesAtLastRefresh)
+        {
+            _framesAtLastRefresh = frames;
+            _recorder.ScreenUpdate();
+        }
         return true;
     }
 

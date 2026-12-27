@@ -443,6 +443,20 @@ public class StressTests
     }
 
     [Fact]
+    public async Task Soak_recorder_takes_draws_from_another_thread()
+    {
+        var r = new SoakRecorder();
+        r.Tick(0, 0, FillMode.RefillLean, default, 0, 0);
+        const int draws = 200_000;
+        var drawing = Task.Run(() => { for (var i = 0; i < draws; i++) r.Draw(1, 1); });
+        var second = 0;
+        while (!drawing.IsCompleted) r.Tick(++second, 0, FillMode.RefillLean, default, 0, 0);
+        await drawing;
+        r.Tick(++second, 0, FillMode.RefillLean, default, 0, 0);
+        Assert.Equal(draws, r.Rows.Sum(x => x.Draws)); // none lost, none counted twice
+    }
+
+    [Fact]
     public void Soak_recorder_shows_a_falling_frame_rate()
     {
         var r = new SoakRecorder();

@@ -14,6 +14,10 @@ internal sealed class BenchRunner : IRun, IFrameObserver
 {
     private enum Phase { Start, Warmup, Measure }
 
+    // Revit can draw (OnFrame) on its own thread while Step runs on the main one. Never held during a
+    // refresh: the main thread waits there for the drawing thread, which needs this lock to finish.
+    private readonly object _gate = new();
+    private readonly string _stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
     private readonly MeshServer _server;
     private readonly BenchPlan _plan;
     private readonly IReadOnlyList<BenchCase> _cases;
@@ -25,7 +29,7 @@ internal sealed class BenchRunner : IRun, IFrameObserver
     private readonly GpuProcessMemory _gpuMemory = new();
     private int _caseIndex;
     private Phase _phase = Phase.Start;
-    private long _framesAtPhaseStart;
+    private long _framesAtPhaseStart, _framesAtLastRefresh;
     private CaseRecorder? _recorder;
 
     /// <summary>The graphics card found at start, for the results.</summary>
@@ -51,16 +55,40 @@ internal sealed class BenchRunner : IRun, IFrameObserver
 
     public void OnFrame(double startMs, double renderMs, double fillMs, string viewType)
     {
-        _recorder?.Frame(startMs, renderMs, fillMs, viewType);
-        if (_recorder != null)
+        lock (_gate)
+        {
+            if (_recorder == null) return;
+            _recorder.Frame(startMs, renderMs, fillMs, viewType);
             _frameRows.Add(string.Join(",", _recorder.Case.TargetTriangles, _recorder.Case.Mode, _recorder.Case.Shape, _recorder.Frames,
                 F(startMs), F(renderMs), F(fillMs), viewType));
+        }
     }
 
     /// <summary>Does one step. Returns true while the test should keep going.</summary>
     public bool Step(Action refresh)
     {
-        if (Finished) return false;
+        lock (_gate)
+        {
+            Advance();
+            if (Finished) return false;
+        }
+
+        var t = Stopwatch.GetTimestamp();
+        refresh();
+        var end = Stopwatch.GetTimestamp();
+        // A refresh that drew nothing (Revit was still busy with the last frame) is not a screen update.
+        var frames = _server.FrameCount;
+        if (frames != _framesAtLastRefresh)
+        {
+            _framesAtLastRefresh = frames;
+            lock (_gate) _recorder?.Refresh(Stopwatch.GetElapsedTime(t, end).TotalMilliseconds, end * 1000.0 / Stopwatch.Frequency);
+        }
+        return true;
+    }
+
+    private void Advance()
+    {
+        if (Finished) return;
         var @case = _cases[_caseIndex];
         switch (_phase)
         {
@@ -98,7 +126,7 @@ internal sealed class BenchRunner : IRun, IFrameObserver
                     _framesAtPhaseStart = _server.FrameCount;
                     _phaseClock.Restart();
                 }
-                else if (frames == 0 && _phaseClock.Elapsed > Stall)
+                else if (frames == 0 && _phaseClock.Elapsed > Stall && !_server.IsDrawing)
                 {
                     FinishCase("no frames drawn: is a 3D view open and active?");
                 }
@@ -110,17 +138,10 @@ internal sealed class BenchRunner : IRun, IFrameObserver
                 if (_server.LastError != null) { FinishCase($"failed: {_server.LastError}"); break; }
                 var enough = r.Frames >= _plan.MeasureFrames || (r.Frames >= 3 && _phaseClock.Elapsed > _plan.MeasureTimeLimit);
                 if (enough) { FinishCase(null); break; }
-                if (r.Frames == 0 && _phaseClock.Elapsed > Stall) { FinishCase("no frames drawn while measuring"); break; }
+                if (r.Frames == 0 && _phaseClock.Elapsed > Stall && !_server.IsDrawing) { FinishCase("no frames drawn while measuring"); break; }
                 break;
             }
         }
-        if (Finished) return false;
-
-        var t = Stopwatch.GetTimestamp();
-        refresh();
-        var end = Stopwatch.GetTimestamp();
-        _recorder?.Refresh(Stopwatch.GetElapsedTime(t, end).TotalMilliseconds, end * 1000.0 / Stopwatch.Frequency);
-        return true;
     }
 
     private CaseRecorder? _pending;
@@ -148,6 +169,7 @@ internal sealed class BenchRunner : IRun, IFrameObserver
         _done.Add(r);
         _recorder = null;
         _pending = null;
+        Save(); // after every case, so a run that is cut short keeps what it measured
 
         // Free the buffers before the next case so memory numbers stay comparable.
         _server.Scene = null;
@@ -160,9 +182,12 @@ internal sealed class BenchRunner : IRun, IFrameObserver
     /// <summary>Stops early, keeping what was measured.</summary>
     public void Stop()
     {
-        if (Finished) return;
-        if (_recorder != null || _pending != null) FinishCase("stopped before the end");
-        if (!Finished) Finish();
+        lock (_gate)
+        {
+            if (Finished) return;
+            if (_recorder != null || _pending != null) FinishCase("stopped before the end");
+            if (!Finished) Finish();
+        }
     }
 
     private void Finish()
@@ -173,8 +198,12 @@ internal sealed class BenchRunner : IRun, IFrameObserver
         _server.ReleaseBuffers();
         _buildings.Clear();
         _gpuMemory.Dispose();
-        try { ResultsPath = Write(); }
-        catch (Exception ex) { ResultsPath = null; WriteError = ex.Message; }
+    }
+
+    private void Save()
+    {
+        try { ResultsPath = Write(); WriteError = null; }
+        catch (Exception ex) { WriteError = ex.Message; }
     }
 
     public string? WriteError { get; private set; }
@@ -194,7 +223,7 @@ internal sealed class BenchRunner : IRun, IFrameObserver
     {
         var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Konstrui");
         Directory.CreateDirectory(dir);
-        var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+        var stamp = _stamp;
         var summary = Path.Combine(dir, $"display-speed-test-{stamp}.csv");
         var sb = new StringBuilder();
         sb.AppendLine(CaseRecorder.CsvHeader);
@@ -212,6 +241,8 @@ internal sealed class BenchRunner : IRun, IFrameObserver
         about.AppendLine($"Windows: {Environment.OSVersion.VersionString}, .NET {Environment.Version}, {Environment.ProcessorCount} logical processors");
         about.AppendLine($"Graphics card: {GraphicsCard.Describe(Card)}");
         about.AppendLine($"Vertex layout: {_server.LayoutReport}");
+        about.AppendLine($"Threads: add-in on {Environment.CurrentManagedThreadId}, Revit draws on {_server.DrawThreadId}");
+        about.AppendLine($"Cases finished: {_done.Count} of {_cases.Count}");
         about.AppendLine($"Total time: {_total.Elapsed.TotalSeconds:0} s");
         about.AppendLine($"Plan: sizes {string.Join(", ", _plan.Sizes)}; warm-up {_plan.WarmupFrames} frames; up to {_plan.MeasureFrames} frames or {_plan.MeasureTimeLimit.TotalSeconds:0} s per case; " +
                          $"pre-made frames up to {_plan.PreuploadFramesPerCycle}, budget {_plan.PreuploadBudgetBytes >> 20} MB");

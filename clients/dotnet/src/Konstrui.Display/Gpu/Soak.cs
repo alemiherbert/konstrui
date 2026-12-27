@@ -62,10 +62,12 @@ public readonly record struct MemorySample(double PrivateMb, double ManagedMb, d
 
 /// <summary>
 /// Turns a soak run's draws, screen updates and memory readings into one row per second, and a
-/// summary of how memory and frame rate moved over the run.
+/// summary of how memory and frame rate moved over the run. Safe to call from two threads: Revit
+/// can draw on its own thread while the add-in ticks on the main one.
 /// </summary>
 public sealed class SoakRecorder
 {
+    private readonly object _gate = new();
     private readonly List<SoakSecond> _rows = new();
     private readonly List<double> _draw = new(), _fill = new();
     private readonly List<(int Build, FillMode Mode, MemorySample Memory)> _settled = new();
@@ -78,15 +80,24 @@ public sealed class SoakRecorder
     /// <summary>One draw of the scene.</summary>
     public void Draw(double drawMs, double fillMs)
     {
-        _draw.Add(drawMs);
-        _fill.Add(fillMs);
+        lock (_gate)
+        {
+            _draw.Add(drawMs);
+            _fill.Add(fillMs);
+        }
     }
 
-    /// <summary>One redraw request.</summary>
-    public void ScreenUpdate() => _updates++;
+    /// <summary>One screen update: a finished redraw request that drew something.</summary>
+    public void ScreenUpdate()
+    {
+        lock (_gate) _updates++;
+    }
 
     /// <summary>Adds a note to the current second (for example a rebuild or an error).</summary>
-    public void Note(string text) => _note = _note.Length == 0 ? text : _note + "; " + text;
+    public void Note(string text)
+    {
+        lock (_gate) _note = _note.Length == 0 ? text : _note + "; " + text;
+    }
 
     /// <summary>
     /// Call about once a second with the run's elapsed second: when the second has moved on, the
@@ -96,13 +107,16 @@ public sealed class SoakRecorder
     public bool Tick(int second, int build, FillMode mode, MemorySample memory, int rebuilds, int lost)
     {
         if (second < 0) throw new ArgumentOutOfRangeException(nameof(second));
-        if (_second < 0) { _second = second; _build = build; _mode = mode; return false; }
-        if (second <= _second) return false;
-        _rows.Add(new SoakSecond(_second, _build, _mode, _draw.Count, _updates, TimingSummary.Of(_draw).Median, TimingSummary.Of(_fill).Median,
-            memory.PrivateMb, memory.ManagedMb, memory.GpuDedicatedMb, memory.GpuSharedMb, memory.BuffersMb, rebuilds, lost, _note));
-        _draw.Clear(); _fill.Clear(); _updates = 0; _note = "";
-        _second = second; _build = build; _mode = mode;
-        return true;
+        lock (_gate)
+        {
+            if (_second < 0) { _second = second; _build = build; _mode = mode; return false; }
+            if (second <= _second) return false;
+            _rows.Add(new SoakSecond(_second, _build, _mode, _draw.Count, _updates, TimingSummary.Of(_draw).Median, TimingSummary.Of(_fill).Median,
+                memory.PrivateMb, memory.ManagedMb, memory.GpuDedicatedMb, memory.GpuSharedMb, memory.BuffersMb, rebuilds, lost, _note));
+            _draw.Clear(); _fill.Clear(); _updates = 0; _note = "";
+            _second = second; _build = build; _mode = mode;
+            return true;
+        }
     }
 
     /// <summary>

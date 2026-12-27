@@ -13,12 +13,16 @@ internal sealed class LiveFpsLog : IDisposable
     private const long StartOverAboveBytes = 1 << 20;
 
     private readonly LiveFps _fps = new();
+    private readonly object _gate = new();
     private StreamWriter? _writer;
     private bool _failed;
 
     public static string LogPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Konstrui", "live-fps.log");
 
-    public void Draw(double drawMs, double fillMs, string view) => _fps.Draw(drawMs, fillMs, view);
+    public void Draw(Scene scene, double drawMs, double fillMs, string view) => _fps.Draw(scene.Version, drawMs, fillMs, view);
+
+    /// <summary>Adds a line of text, such as how long a mesh took to load.</summary>
+    public void Note(string text) => Write($"{DateTime.Now:HH:mm:ss}  {text}");
 
     /// <summary>Call after each redraw request for an animating scene.</summary>
     public void ScreenUpdate(Scene scene)
@@ -29,16 +33,19 @@ internal sealed class LiveFpsLog : IDisposable
 
     private void Write(string line)
     {
-        if (_failed) return;
-        try
+        lock (_gate)
         {
-            _writer ??= Open();
-            _writer.WriteLine(line);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            _failed = true;
-            Dispose();
+            if (_failed) return;
+            try
+            {
+                _writer ??= Open();
+                _writer.WriteLine(line);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _failed = true;
+                Dispose();
+            }
         }
     }
 
@@ -53,7 +60,10 @@ internal sealed class LiveFpsLog : IDisposable
 
     public void Dispose()
     {
-        try { _writer?.Dispose(); } catch (IOException) { }
-        _writer = null;
+        lock (_gate)
+        {
+            try { _writer?.Dispose(); } catch (IOException) { }
+            _writer = null;
+        }
     }
 }

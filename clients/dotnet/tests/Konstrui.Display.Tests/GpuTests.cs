@@ -173,6 +173,7 @@ public class GpuTests
         Assert.False(BenchPlan.RefillsEveryFrame(FillMode.Preuploaded));
         Assert.True(BenchPlan.Shaded(FillMode.StreamRefillShaded));
         Assert.True(BenchPlan.Raw(FillMode.Preuploaded));
+        Assert.True(BenchPlan.Raw(FillMode.Static));
         Assert.False(BenchPlan.Raw(FillMode.StreamRefill));
         Assert.True(BenchPlan.RefillsEveryFrame(FillMode.RefillLean));
         Assert.True(BenchPlan.Preuploads(FillMode.PreuploadedLean));
@@ -180,6 +181,7 @@ public class GpuTests
         Assert.True(BenchPlan.FillsInParallel(FillMode.RawRefillParallel));
         Assert.False(BenchPlan.FillsInParallel(FillMode.RawRefill));
         Assert.False(BenchPlan.Shaded(FillMode.PreuploadedLean));
+        Assert.False(BenchPlan.Raw(FillMode.StreamRefillShaded));
     }
 
     [Fact]
@@ -187,14 +189,14 @@ public class GpuTests
     {
         var f = new LiveFps(1000);
         // A new scene's first update (which builds the buffers) only starts the clock.
-        f.Draw(900, 800, "View3D");
+        f.Draw(1, 900, 800, "View3D");
         Assert.Null(f.ScreenUpdate(1, 5_000));
         LiveFpsSample? s = null;
         for (var i = 1; i <= 20; i++)
         {
             Assert.Null(s);
-            f.Draw(4, 3, "View3D");
-            f.Draw(2, 1, "View3D");
+            f.Draw(1, 4, 3, "View3D");
+            f.Draw(1, 2, 1, "View3D");
             s = f.ScreenUpdate(1, 5_000 + i * 50);
         }
         Assert.NotNull(s);
@@ -206,13 +208,28 @@ public class GpuTests
             s.Line(new DateTime(2026, 12, 27, 14, 5, 9), 5_068_800, FillMode.RawRefill));
 
         // Updates slower than the window each give their own line; a new scene starts again.
-        f.Draw(1, 0, "View3D");
+        f.Draw(1, 1, 0, "View3D");
         Assert.Equal(0.5, f.ScreenUpdate(1, 8_000)!.ScreenFps, 6);
-        f.Draw(1, 0, "View3D");
+        f.Draw(2, 1, 0, "View3D");
+        Assert.Null(f.ScreenUpdate(1, 20_000)); // a late refresh of the old scene
         Assert.Null(f.ScreenUpdate(2, 20_000));
-        // Refreshes that drew nothing are not frames.
-        Assert.Null(f.ScreenUpdate(2, 30_000));
         Assert.Throws<ArgumentOutOfRangeException>(() => new LiveFps(0));
+    }
+
+    [Fact]
+    public void Live_fps_ignores_refreshes_that_drew_nothing()
+    {
+        // Seen in Revit at 5 million triangles: thousands of refreshes a second returned without
+        // drawing while Revit's drawing thread was busy, and were logged as 2812.6 fps.
+        var f = new LiveFps(1000);
+        for (var t = 0; t < 58_000; t += 10) Assert.Null(f.ScreenUpdate(7, t)); // the mesh is still loading
+        f.Draw(7, 58_449, 392, "View3D");
+        Assert.Null(f.ScreenUpdate(7, 58_500)); // the first drawn update starts the clock
+        for (var i = 1; i <= 2_800; i++) Assert.Null(f.ScreenUpdate(7, 58_500 + i * 0.35));
+        f.Draw(7, 80, 79, "View3D");
+        var s = f.ScreenUpdate(7, 59_500)!;
+        Assert.Equal(1, s.ScreenFps, 6);
+        Assert.Equal(80, s.DrawMs, 6); // the load is not averaged in
     }
 
     [Fact]

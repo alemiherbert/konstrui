@@ -48,13 +48,16 @@ frame rate about once a second to `Documents\Konstrui\live-fps.log`. To see it i
 powershell -ExecutionPolicy Bypass -File clients\revit\Konstrui.Revit.DisplayBench\watch-fps.ps1
 ```
 
+It also says when a mesh is loading and how long that took.
+
 ## Running the speed test
 
 1. Open a project (an empty one first, then one of your real projects) and a 3D view.
 2. Press **Speed test** and choose 5,000,000 triangles only, or all sizes. Leave Revit alone until the results dialog appears: moving
    the view or switching windows changes the numbers. It takes a few minutes; a slow case stops
    after 8 seconds.
-3. The results are in `Documents\Konstrui`:
+3. The results are in `Documents\Konstrui`, saved after every case, so a run you stop early keeps
+   what it measured:
    - `display-speed-test-<time>.csv`: one row per mesh size and method.
    - `display-speed-test-<time>-frames.csv`: every measured frame.
    - `display-speed-test-<time>-about.txt`: Revit version, Windows, the graphics card and its
