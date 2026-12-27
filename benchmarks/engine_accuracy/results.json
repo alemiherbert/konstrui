@@ -21,6 +21,11 @@
     "rel": 6.505213034913027e-16,
     "error": null
    },
+   "OpenSees": {
+    "value": -0.010666666666666661,
+    "rel": 4.87890977618477e-16,
+    "error": null
+   },
    "Kratos (+end moments)": {
     "value": -0.010666666666666666,
     "rel": 0.0,
@@ -51,6 +56,11 @@
     "error": null
    },
    "Stabileo": {
+    "value": 0.0039999999999999975,
+    "rel": -6.505213034913027e-16,
+    "error": null
+   },
+   "OpenSees": {
     "value": 0.0039999999999999975,
     "rel": -6.505213034913027e-16,
     "error": null
@@ -87,6 +97,11 @@
    "Stabileo": {
     "value": -39.99999999999997,
     "rel": 7.105427357601002e-16,
+    "error": null
+   },
+   "OpenSees": {
+    "value": -39.999999999999986,
+    "rel": 3.552713678800501e-16,
     "error": null
    },
    "Kratos (+end moments)": {
@@ -135,6 +150,14 @@
  },
  {
   "group": "1 Beams and frames (closed form)",
+  "case": "Cantilever, tip load, 1 element",
+  "check": "field error vs numpy reference",
+  "engine": "OpenSees",
+  "disp": 6.505213034913026e-16,
+  "reac": 7.105427357600999e-16
+ },
+ {
+  "group": "1 Beams and frames (closed form)",
   "case": "Simply supported, UDL, 2 elements",
   "check": "mid-span deflection",
   "exact": -0.032,
@@ -153,6 +176,11 @@
    "Stabileo": {
     "value": -0.03199999999999998,
     "rel": 6.505213034913027e-16,
+    "error": null
+   },
+   "OpenSees": {
+    "value": -0.032000000000000015,
+    "rel": -4.3368086899420177e-16,
     "error": null
    },
    "Kratos (+end moments)": {
@@ -189,6 +217,11 @@
     "rel": -6.776263578034403e-16,
     "error": null
    },
+   "OpenSees": {
+    "value": 0.012800000000000006,
+    "rel": 4.0657581468206416e-16,
+    "error": null
+   },
    "Kratos (+end moments)": {
     "value": 0.012800000000000002,
     "rel": 1.3552527156068805e-16,
@@ -221,6 +254,11 @@
    "Stabileo": {
     "value": 47.999999999999986,
     "rel": -2.9605947323337506e-16,
+    "error": null
+   },
+   "OpenSees": {
+    "value": 48.000000000000014,
+    "rel": 2.9605947323337506e-16,
     "error": null
    },
    "Kratos (+end moments)": {
@@ -269,6 +307,14 @@
  },
  {
   "group": "1 Beams and frames (closed form)",
+  "case": "Simply supported, UDL, 2 elements",
+  "check": "field error vs numpy reference",
+  "engine": "OpenSees",
+  "disp": 4.3368086899420177e-16,
+  "reac": 2.9605947323337506e-16
+ },
+ {
+  "group": "1 Beams and frames (closed form)",
   "case": "Simply supported, UDL, 8 elements",
   "check": "mid-span deflection",
   "exact": -0.032,
@@ -287,6 +333,11 @@
    "Stabileo": {
     "value": -0.031999999999999515,
     "rel": 1.5178830414797062e-14,
+    "error": null
+   },
+   "OpenSees": {
+    "value": -0.03200000000000033,
+    "rel": -1.0191500421363742e-14,
     "error": null
    },
    "Kratos (+end moments)": {
@@ -323,6 +374,11 @@
     "rel": -1.4907779871675686e-14,
     "error": null
    },
+   "OpenSees": {
+    "value": 0.01280000000000014,
+    "rel": 1.0842021724855044e-14,
+    "error": null
+   },
    "Kratos (+end moments)": {
     "value": 0.012800000000000053,
     "rel": 4.065758146820642e-15,
@@ -355,6 +411,11 @@
    "Stabileo": {
     "value": 47.99999999999909,
     "rel": -1.8947806286936004e-14,
+    "error": null
+   },
+   "OpenSees": {
+    "value": 48.00000000000079,
+    "rel": 1.6431300764452317e-14,
     "error": null
    },
    "Kratos (+end moments)": {
@@ -403,6 +464,14 @@
  },
  {
   "group": "1 Beams and frames (closed form)",
+  "case": "Simply supported, UDL, 8 elements",
+  "check": "field error vs numpy reference",
+  "engine": "OpenSees",
+  "disp": 1.3877787807814507e-14,
+  "reac": 1.3322676295501689e-14
+ },
+ {
+  "group": "1 Beams and frames (closed form)",
   "case": "Fixed-fixed, UDL, 4 elements",
   "check": "mid-span deflection",
   "exact": -0.003375,
@@ -421,6 +490,11 @@
    "Stabileo": {
     "value": -0.0033750000000000004,
     "rel": -1.2849803525754127e-16,
+    "error": null
+   },
+   "OpenSees": {
+    "value": -0.003375000000000001,
+    "rel": -2.5699607051508254e-16,
     "error": null
    },
    "Kratos (+end moments)": {
@@ -455,6 +529,11 @@
    "Stabileo": {
     "value": 59.999999999999986,
     "rel": -2.3684757858670006e-16,
+    "error": null
+   },
+   "OpenSees": {
+    "value": 60.000000000000014,
+    "rel": 2.3684757858670006e-16,
     "error": null
    },
    "Kratos (+end moments)": {
@@ -503,6 +582,14 @@
  },
  {
   "group": "1 Beams and frames (closed form)",
+  "case": "Fixed-fixed, UDL, 4 elements",
+  "check": "field error vs numpy reference",
+  "engine": "OpenSees",
+  "disp": 7.709882115452468e-16,
+  "reac": 4.736951571733998e-16
+ },
+ {
+  "group": "1 Beams and frames (closed form)",
   "case": "Propped cantilever, UDL",
   "check": "prop reaction",
   "exact": 45.0,
@@ -519,6 +606,11 @@
     "error": null
    },
    "Stabileo": {
+    "value": 45.00000000000003,
+    "rel": 6.315935428978669e-16,
+    "error": null
+   },
+   "OpenSees": {
     "value": 45.00000000000003,
     "rel": 6.315935428978669e-16,
     "error": null
@@ -555,6 +647,11 @@
    "Stabileo": {
     "value": 90.00000000000001,
     "rel": 1.5789838572446671e-16,
+    "error": null
+   },
+   "OpenSees": {
+    "value": 90.0,
+    "rel": 0.0,
     "error": null
    },
    "Kratos (+end moments)": {
@@ -603,6 +700,14 @@
  },
  {
   "group": "1 Beams and frames (closed form)",
+  "case": "Propped cantilever, UDL",
+  "check": "field error vs numpy reference",
+  "engine": "OpenSees",
+  "disp": 1.1564823173178707e-15,
+  "reac": 6.315935428978665e-16
+ },
+ {
+  "group": "1 Beams and frames (closed form)",
   "case": "Cantilever in torsion",
   "check": "twist",
   "exact": 0.00121875,
@@ -619,6 +724,11 @@
     "error": null
    },
    "Stabileo": {
+    "value": 0.00121875,
+    "rel": 0.0,
+    "error": null
+   },
+   "OpenSees": {
     "value": 0.00121875,
     "rel": 0.0,
     "error": null
@@ -669,6 +779,14 @@
  },
  {
   "group": "1 Beams and frames (closed form)",
+  "case": "Cantilever in torsion",
+  "check": "field error vs numpy reference",
+  "engine": "OpenSees",
+  "disp": NaN,
+  "reac": 0.0
+ },
+ {
+  "group": "1 Beams and frames (closed form)",
   "case": "Deep cantilever, shear deformation",
   "check": "tip deflection incl. shear",
   "exact": -0.008022641509433963,
@@ -687,6 +805,11 @@
    "Stabileo": {
     "value": -0.008022641509433968,
     "rel": -6.486854014118351e-16,
+    "error": null
+   },
+   "OpenSees": {
+    "value": -0.008022641509433957,
+    "rel": 6.486854014118351e-16,
     "error": null
    },
    "Kratos (+end moments)": {
@@ -719,6 +842,11 @@
     "error": null
    },
    "Stabileo": {
+    "value": null,
+    "rel": null,
+    "error": null
+   },
+   "OpenSees": {
     "value": null,
     "rel": null,
     "error": null
@@ -769,6 +897,14 @@
  },
  {
   "group": "1 Beams and frames (closed form)",
+  "case": "Deep cantilever, shear deformation",
+  "check": "field error vs numpy reference",
+  "engine": "OpenSees",
+  "disp": 2.1622846713727857e-16,
+  "reac": 2.2737367544323226e-16
+ },
+ {
+  "group": "1 Beams and frames (closed form)",
   "case": "Beam on a spring support",
   "check": "mid-span deflection on spring",
   "exact": -0.0042352941176470585,
@@ -787,6 +923,11 @@
    "Stabileo": {
     "value": -0.00423529411764706,
     "rel": -4.0958748738341284e-16,
+    "error": null
+   },
+   "OpenSees": {
+    "value": -0.0042352941176470585,
+    "rel": 0.0,
     "error": null
    },
    "Kratos (+end moments)": {
@@ -835,6 +976,14 @@
  },
  {
   "group": "1 Beams and frames (closed form)",
+  "case": "Beam on a spring support",
+  "check": "field error vs numpy reference",
+  "engine": "OpenSees",
+  "disp": 4.0958748738341264e-16,
+  "reac": 1.5099033134902127e-15
+ },
+ {
+  "group": "1 Beams and frames (closed form)",
   "case": "Two spans with internal hinge (Gerber)",
   "check": "end reaction",
   "exact": 12.5,
@@ -853,6 +1002,11 @@
    "Stabileo": {
     "value": 12.500000000000014,
     "rel": 1.1368683772161603e-15,
+    "error": null
+   },
+   "OpenSees": {
+    "value": 12.500000000000018,
+    "rel": 1.4210854715202005e-15,
     "error": null
    },
    "Kratos (+end moments)": {
@@ -901,6 +1055,14 @@
  },
  {
   "group": "1 Beams and frames (closed form)",
+  "case": "Two spans with internal hinge (Gerber)",
+  "check": "field error vs numpy reference",
+  "engine": "OpenSees",
+  "disp": 4.263256414560601e-16,
+  "reac": 7.579122514774402e-16
+ },
+ {
+  "group": "1 Beams and frames (closed form)",
   "case": "Pin-jointed truss bridge",
   "check": "support reaction",
   "exact": 75.0,
@@ -919,6 +1081,11 @@
    "Stabileo": {
     "value": 75.00000000000102,
     "rel": 1.3642420526593923e-14,
+    "error": null
+   },
+   "OpenSees": {
+    "value": 75.00000000000048,
+    "rel": 6.442254137558241e-15,
     "error": null
    },
    "Kratos (+end moments)": {
@@ -967,6 +1134,14 @@
  },
  {
   "group": "1 Beams and frames (closed form)",
+  "case": "Pin-jointed truss bridge",
+  "check": "field error vs numpy reference",
+  "engine": "OpenSees",
+  "disp": 1.992869033470821e-15,
+  "reac": 5.589602854646079e-15
+ },
+ {
+  "group": "1 Beams and frames (closed form)",
   "case": "L-shaped cantilever (bending + torsion)",
   "check": "tip deflection (bending + torsion)",
   "exact": -0.015583333333333333,
@@ -985,6 +1160,11 @@
    "Stabileo": {
     "value": -0.015583333333333267,
     "rel": 4.230127834467508e-15,
+    "error": null
+   },
+   "OpenSees": {
+    "value": -0.01558333333333336,
+    "rel": -1.7811064566178982e-15,
     "error": null
    },
    "Kratos (+end moments)": {
@@ -1033,6 +1213,14 @@
  },
  {
   "group": "1 Beams and frames (closed form)",
+  "case": "L-shaped cantilever (bending + torsion)",
+  "check": "field error vs numpy reference",
+  "engine": "OpenSees",
+  "disp": 1.2245106889248044e-15,
+  "reac": 2.6053233644536863e-15
+ },
+ {
+  "group": "1 Beams and frames (closed form)",
   "case": "Sloping rafter, vertical UDL",
   "check": "vertical reaction",
   "exact": 15.811388300841898,
@@ -1051,6 +1239,11 @@
    "Stabileo": {
     "value": 15.811388300841902,
     "rel": 2.2469334198890885e-16,
+    "error": null
+   },
+   "OpenSees": {
+    "value": 15.811388300841966,
+    "rel": 4.269173497789268e-15,
     "error": null
    },
    "Kratos (+end moments)": {
@@ -1098,6 +1291,14 @@
   "reac": 3.7056074252985347e-14
  },
  {
+  "group": "1 Beams and frames (closed form)",
+  "case": "Sloping rafter, vertical UDL",
+  "check": "field error vs numpy reference",
+  "engine": "OpenSees",
+  "disp": 2.7748176102001897e-15,
+  "reac": 6.235240240192196e-15
+ },
+ {
   "group": "2 Second-order (P-delta) column",
   "case": "Cantilever column, P = 0.1 Pcr, 1 element(s)",
   "check": "tip drift",
@@ -1122,6 +1323,16 @@
    "Stabileo (corotational)": {
     "value": 0.002269567863514386,
     "rel": -0.01825389442676879,
+    "error": null
+   },
+   "OpenSees (P-delta transf)": {
+    "value": 0.002270036338655201,
+    "rel": -0.018051246313686615,
+    "error": null
+   },
+   "OpenSees (corotational)": {
+    "value": 0.002269567885796888,
+    "rel": -0.018253884788035295,
     "error": null
    },
    "first-order (no P-delta)": {
@@ -1158,6 +1369,16 @@
     "rel": -0.005609811835377294,
     "error": null
    },
+   "OpenSees (P-delta transf)": {
+    "value": 0.0022992758857802876,
+    "rel": -0.0054031065597476575,
+    "error": null
+   },
+   "OpenSees (corotational)": {
+    "value": 0.0022987980302836774,
+    "rel": -0.005609812329760366,
+    "error": null
+   },
    "first-order (no P-delta)": {
     "value": 0.0020833333333333333,
     "rel": -0.09881329415557533,
@@ -1190,6 +1411,16 @@
    "Stabileo (corotational)": {
     "value": 0.002308032498489951,
     "rel": -0.0016152619379027314,
+    "error": null
+   },
+   "OpenSees (P-delta transf)": {
+    "value": 0.002308513323740176,
+    "rel": -0.00140727154270088,
+    "error": null
+   },
+   "OpenSees (corotational)": {
+    "value": 0.002308032499913521,
+    "rel": -0.0016152613221095864,
     "error": null
    },
    "first-order (no P-delta)": {
@@ -1226,6 +1457,16 @@
     "rel": -0.0004360748826452183,
     "error": null
    },
+   "OpenSees (P-delta transf)": {
+    "value": 0.002311240206972197,
+    "rel": -0.00022770470249886403,
+    "error": null
+   },
+   "OpenSees (corotational)": {
+    "value": 0.002310758506825411,
+    "rel": -0.00043607355137260733,
+    "error": null
+   },
    "first-order (no P-delta)": {
     "value": 0.0020833333333329512,
     "rel": -0.0988132941557406,
@@ -1258,6 +1499,16 @@
    "Stabileo (corotational)": {
     "value": 0.0027638500858649605,
     "rel": -0.06758851255833236,
+    "error": null
+   },
+   "OpenSees (P-delta transf)": {
+    "value": 0.002765756362533329,
+    "rel": -0.06694541173570843,
+    "error": null
+   },
+   "OpenSees (corotational)": {
+    "value": 0.0027638501320508923,
+    "rel": -0.06758849697706273,
     "error": null
    },
    "first-order (no P-delta)": {
@@ -1294,6 +1545,16 @@
     "rel": -0.02127312792745574,
     "error": null
    },
+   "OpenSees (P-delta transf)": {
+    "value": 0.0029031970793897796,
+    "rel": -0.020578460107408932,
+    "error": null
+   },
+   "OpenSees (corotational)": {
+    "value": 0.0029011378566117635,
+    "rel": -0.021273158775489135,
+    "error": null
+   },
    "first-order (no P-delta)": {
     "value": 0.0020833333333333333,
     "rel": -0.2971674035054552,
@@ -1326,6 +1587,16 @@
    "Stabileo (corotational)": {
     "value": 0.002946068806055643,
     "rel": -0.006115269562397864,
+    "error": null
+   },
+   "OpenSees (P-delta transf)": {
+    "value": 0.0029481790304138346,
+    "rel": -0.005403365019267957,
+    "error": null
+   },
+   "OpenSees (corotational)": {
+    "value": 0.0029460688051156517,
+    "rel": -0.006115269879512943,
     "error": null
    },
    "first-order (no P-delta)": {
@@ -1362,6 +1633,16 @@
     "rel": -0.0015934427417305414,
     "error": null
    },
+   "OpenSees (P-delta transf)": {
+    "value": 0.002961597913084094,
+    "rel": -0.0008763755076548681,
+    "error": null
+   },
+   "OpenSees (corotational)": {
+    "value": 0.0029594723853977717,
+    "rel": -0.0015934427761502981,
+    "error": null
+   },
    "first-order (no P-delta)": {
     "value": 0.0020833333333329512,
     "rel": -0.29716740350558407,
@@ -1394,6 +1675,16 @@
    "Stabileo (corotational)": {
     "value": 0.0041057937911129555,
     "rel": -0.20507895973802528,
+    "error": null
+   },
+   "OpenSees (P-delta transf)": {
+    "value": 0.004113034506880188,
+    "rel": -0.2036770877486458,
+    "error": null
+   },
+   "OpenSees (corotational)": {
+    "value": 0.0041057936556964094,
+    "rel": -0.20507898595596685,
     "error": null
    },
    "first-order (no P-delta)": {
@@ -1430,6 +1721,16 @@
     "rel": -0.07065186702754445,
     "error": null
    },
+   "OpenSees (P-delta transf)": {
+    "value": 0.004809562469904024,
+    "rel": -0.06882259648390658,
+    "error": null
+   },
+   "OpenSees (corotational)": {
+    "value": 0.004800114822300703,
+    "rel": -0.07065175163463941,
+    "error": null
+   },
    "first-order (no P-delta)": {
     "value": 0.0020833333333333333,
     "rel": -0.5966466937208587,
@@ -1462,6 +1763,16 @@
    "Stabileo (corotational)": {
     "value": 0.0050582425884739225,
     "rel": -0.020675741428999094,
+    "error": null
+   },
+   "OpenSees (P-delta transf)": {
+    "value": 0.005068577695206345,
+    "rel": -0.018674765682789272,
+    "error": null
+   },
+   "OpenSees (corotational)": {
+    "value": 0.005058242597005024,
+    "rel": -0.02067573977729612,
     "error": null
    },
    "first-order (no P-delta)": {
@@ -1498,6 +1809,16 @@
     "rel": -0.005115273232915796,
     "error": null
    },
+   "OpenSees (P-delta transf)": {
+    "value": 0.005149231812289784,
+    "rel": -0.003059355383286877,
+    "error": null
+   },
+   "OpenSees (corotational)": {
+    "value": 0.005138612935121842,
+    "rel": -0.005115271806324395,
+    "error": null
+   },
    "first-order (no P-delta)": {
     "value": 0.0020833333333329512,
     "rel": -0.5966466937209327,
@@ -1530,6 +1851,16 @@
    "Stabileo (corotational)": {
     "value": 0.005599188436629528,
     "rel": -0.7277329634883823,
+    "error": null
+   },
+   "OpenSees (P-delta transf)": {
+    "value": 0.008019616523450618,
+    "rel": -0.6100368384612073,
+    "error": null
+   },
+   "OpenSees (corotational)": {
+    "value": 0.007985142470554254,
+    "rel": -0.6117131792961101,
     "error": null
    },
    "first-order (no P-delta)": {
@@ -1566,6 +1897,16 @@
     "rel": -0.31341489178881726,
     "error": null
    },
+   "OpenSees (P-delta transf)": {
+    "value": 0.014219133582353768,
+    "rel": -0.3085781259112796,
+    "error": null
+   },
+   "OpenSees (corotational)": {
+    "value": 0.014119666677115278,
+    "rel": -0.31341481962622936,
+    "error": null
+   },
    "first-order (no P-delta)": {
     "value": 0.0020833333333333333,
     "rel": -0.8986954986151564,
@@ -1598,6 +1939,16 @@
    "Stabileo (corotational)": {
     "value": 0.018288681766502567,
     "rel": -0.11069162207602036,
+    "error": null
+   },
+   "OpenSees (P-delta transf)": {
+    "value": 0.01845155011886609,
+    "rel": -0.10277195940679262,
+    "error": null
+   },
+   "OpenSees (corotational)": {
+    "value": 0.018288681912998175,
+    "rel": -0.11069161495250143,
     "error": null
    },
    "first-order (no P-delta)": {
@@ -1634,6 +1985,16 @@
     "rel": -0.027527882468199656,
     "error": null
    },
+   "OpenSees (P-delta transf)": {
+    "value": 0.020192413034963257,
+    "rel": -0.01812047955339022,
+    "error": null
+   },
+   "OpenSees (corotational)": {
+    "value": 0.019998949181920515,
+    "rel": -0.027527883954263328,
+    "error": null
+   },
    "first-order (no P-delta)": {
     "value": 0.0020833333333329512,
     "rel": -0.898695498615175,
@@ -1661,6 +2022,21 @@
    "Stabileo": {
     "value": 0.002676933435350121,
     "rel": 0.0024337047660236946,
+    "error": null
+   },
+   "OpenSees (P-delta transf)": {
+    "value": 0.002643914111537631,
+    "rel": -0.009931071534024286,
+    "error": null
+   },
+   "OpenSees (corotational)": {
+    "value": 0.002640400444962636,
+    "rel": -0.011246837460652226,
+    "error": null
+   },
+   "OpenSees ElasticTimoshenkoBeam + P-delta (ignored)": {
+    "value": 0.0024076040340845176,
+    "rel": -0.09842232174095661,
     "error": null
    },
    "first-order (no P-delta)": {
@@ -1692,6 +2068,21 @@
     "rel": 0.001502061882651655,
     "error": null
    },
+   "OpenSees (P-delta transf)": {
+    "value": 0.0026526609598248566,
+    "rel": -0.006655631279215282,
+    "error": null
+   },
+   "OpenSees (corotational)": {
+    "value": 0.0026491287445631834,
+    "rel": -0.007978343149459085,
+    "error": null
+   },
+   "OpenSees ElasticTimoshenkoBeam + P-delta (ignored)": {
+    "value": 0.0024076040340845176,
+    "rel": -0.09842232174095661,
+    "error": null
+   },
    "first-order (no P-delta)": {
     "value": 0.0024076040340845007,
     "rel": -0.09842232174096294,
@@ -1719,6 +2110,21 @@
    "Stabileo": {
     "value": 0.0026739109271185966,
     "rel": 0.001301863352187284,
+    "error": null
+   },
+   "OpenSees (P-delta transf)": {
+    "value": 0.002667459202525396,
+    "rel": -0.0011141198398812939,
+    "error": null
+   },
+   "OpenSees (corotational)": {
+    "value": 0.002663940432591384,
+    "rel": -0.0024317968260142,
+    "error": null
+   },
+   "OpenSees ElasticTimoshenkoBeam + P-delta (ignored)": {
+    "value": 0.002407604034084515,
+    "rel": -0.09842232174095758,
     "error": null
    },
    "first-order (no P-delta)": {
@@ -1749,6 +2155,16 @@
     "value": 0.0024707543518844087,
     "rel": -7.785706595527306e-05,
     "error": null
+   },
+   "OpenSees (P-delta transf)": {
+    "value": 0.00244263103559646,
+    "rel": -0.011459452596733134,
+    "error": null
+   },
+   "OpenSees (corotational)": {
+    "value": 0.002439397866261136,
+    "rel": -0.01276792650786078,
+    "error": null
    }
   }
  },
@@ -1772,6 +2188,16 @@
    "Stabileo": {
     "value": 0.002470942914557996,
     "rel": -1.5451523459666739e-06,
+    "error": null
+   },
+   "OpenSees (P-delta transf)": {
+    "value": 0.0024650172057910005,
+    "rel": -0.0023996983334496048,
+    "error": null
+   },
+   "OpenSees (corotational)": {
+    "value": 0.002461781813783128,
+    "rel": -0.00370907176722553,
     "error": null
    }
   }
@@ -1797,6 +2223,11 @@
     "value": 9600.000000000002,
     "rel": 0.2158542037080537,
     "error": null
+   },
+   "OpenSees": {
+    "value": null,
+    "rel": null,
+    "error": "no mode returned (list index out of range)"
    }
   }
  },
@@ -1820,6 +2251,11 @@
    "Stabileo": {
     "value": 7955.077437183814,
     "rel": 0.007522327377398867,
+    "error": null
+   },
+   "OpenSees": {
+    "value": 9599.99998058192,
+    "rel": 0.21585420124872498,
     "error": null
    }
   }
@@ -1845,6 +2281,11 @@
     "value": 7899.727220512943,
     "rel": 0.0005121405424581947,
     "error": null
+   },
+   "OpenSees": {
+    "value": 8309.313662942352,
+    "rel": 0.0523868694809606,
+    "error": null
    }
   }
  },
@@ -1868,6 +2309,11 @@
    "Stabileo": {
     "value": 7895.94223151369,
     "rel": 3.276608561125849e-05,
+    "error": null
+   },
+   "OpenSees": {
+    "value": 7997.664727035082,
+    "rel": 0.01291607064721111,
     "error": null
    }
   }
@@ -1893,6 +2339,11 @@
     "value": 1988.7693592959536,
     "rel": 0.007522327377398867,
     "error": null
+   },
+   "OpenSees": {
+    "value": 2400.0000006024497,
+    "rel": 0.21585420401325806,
+    "error": null
    }
   }
  },
@@ -1916,6 +2367,11 @@
    "Stabileo": {
     "value": 1974.931805128237,
     "rel": 0.0005121405424588859,
+    "error": null
+   },
+   "OpenSees": {
+    "value": 2077.3283968423875,
+    "rel": 0.052386859909553475,
     "error": null
    }
   }
@@ -1941,6 +2397,11 @@
     "value": 1973.9855578784159,
     "rel": 3.2766085607918016e-05,
     "error": null
+   },
+   "OpenSees": {
+    "value": 1999.4161453894656,
+    "rel": 0.01291605222230595,
+    "error": null
    }
   }
  },
@@ -1964,6 +2425,11 @@
    "Stabileo": {
     "value": 1973.9249469108763,
     "rel": 2.0602107438403087e-06,
+    "error": null
+   },
+   "OpenSees": {
+    "value": 1980.2707857053474,
+    "rel": 0.003216899700040225,
     "error": null
    }
   }
@@ -1989,6 +2455,11 @@
     "value": null,
     "rel": null,
     "error": "RuntimeError: buckling3d: analysis_failed: No positive buckling load factors found"
+   },
+   "OpenSees": {
+    "value": null,
+    "rel": null,
+    "error": "no mode returned (list index out of range)"
    }
   }
  },
@@ -2012,6 +2483,11 @@
    "Stabileo": {
     "value": 32000.000000000007,
     "rel": 0.013211836423378111,
+    "error": null
+   },
+   "OpenSees": {
+    "value": 38399.9999223277,
+    "rel": 0.21585420124872545,
     "error": null
    }
   }
@@ -2037,6 +2513,11 @@
     "value": 31820.309748735235,
     "rel": 0.007522327377398176,
     "error": null
+   },
+   "OpenSees": {
+    "value": 38400.00027157365,
+    "rel": 0.21585421230685453,
+    "error": null
    }
   }
  },
@@ -2060,6 +2541,11 @@
    "Stabileo": {
     "value": 31598.908882051866,
     "rel": 0.0005121405424611896,
+    "error": null
+   },
+   "OpenSees": {
+    "value": 33237.255256351316,
+    "rel": 0.052386888623758954,
     "error": null
    }
   }
@@ -2090,6 +2576,11 @@
     "value": 17.662044483529726,
     "rel": 0.0004835106805295691,
     "error": null
+   },
+   "OpenSees": {
+    "value": 17.662044483529172,
+    "rel": 0.0004835106804981746,
+    "error": null
    }
   }
  },
@@ -2118,6 +2609,11 @@
    "Stabileo": {
     "value": 111.57147921492296,
     "rel": 0.00848597608193666,
+    "error": null
+   },
+   "OpenSees": {
+    "value": 111.57147921492302,
+    "rel": 0.008485976081937175,
     "error": null
    }
   }
@@ -2148,6 +2644,11 @@
     "value": 323.62934605257476,
     "rel": 0.044725197058972155,
     "error": null
+   },
+   "OpenSees": {
+    "value": 323.62934605257476,
+    "rel": 0.044725197058972155,
+    "error": null
    }
   }
  },
@@ -2159,8 +2660,8 @@
   "note": "",
   "engines": {
    "PyNite": {
-    "value": 17.653525212916648,
-    "rel": 9.28396278256015e-07,
+    "value": 17.65352521291664,
+    "rel": 9.283962778535212e-07,
     "error": null
    },
    "Kratos (consistent mass)": {
@@ -2177,6 +2678,11 @@
     "value": 17.653525212960115,
     "rel": 9.28398740511666e-07,
     "error": null
+   },
+   "OpenSees": {
+    "value": 17.65352521291958,
+    "rel": 9.28396444284696e-07,
+    "error": null
    }
   }
  },
@@ -2188,8 +2694,8 @@
   "note": "",
   "engines": {
    "PyNite": {
-    "value": 110.63632119346954,
-    "rel": 3.3155014290889934e-05,
+    "value": 110.63632119347034,
+    "rel": 3.315501429808318e-05,
     "error": null
    },
    "Kratos (consistent mass)": {
@@ -2206,6 +2712,11 @@
     "value": 110.63632119346042,
     "rel": 3.315501420842451e-05,
     "error": null
+   },
+   "OpenSees": {
+    "value": 110.6363211934708,
+    "rel": 3.315501430232205e-05,
+    "error": null
    }
   }
  },
@@ -2217,8 +2728,8 @@
   "note": "",
   "engines": {
    "PyNite": {
-    "value": 309.8535207939012,
-    "rel": 0.00025471892229646936,
+    "value": 309.8535207939014,
+    "rel": 0.00025471892229701987,
     "error": null
    },
    "Kratos (consistent mass)": {
@@ -2235,6 +2746,11 @@
     "value": 309.85352079389645,
     "rel": 0.0002547189222810554,
     "error": null
+   },
+   "OpenSees": {
+    "value": 309.8535207939019,
+    "rel": 0.0002547189222986713,
+    "error": null
    }
   }
  },
@@ -2246,8 +2762,8 @@
   "note": "",
   "engines": {
    "PyNite": {
-    "value": 22.024216889793543,
-    "rel": 6.745500104133075e-06,
+    "value": 22.024216889793546,
+    "rel": 6.745500104294386e-06,
     "error": null
    },
    "Kratos (consistent mass)": {
@@ -2264,6 +2780,11 @@
     "value": 22.02421688982131,
     "rel": 6.745501364936016e-06,
     "error": null
+   },
+   "OpenSees": {
+    "value": 22.02421688979361,
+    "rel": 6.745500107197975e-06,
+    "error": null
    }
   }
  },
@@ -2275,8 +2796,8 @@
   "note": "",
   "engines": {
    "PyNite": {
-    "value": 88.1057018307063,
-    "rel": 0.00010702524180742131,
+    "value": 88.10570183070628,
+    "rel": 0.00010702524180726,
     "error": null
    },
    "Kratos (consistent mass)": {
@@ -2293,6 +2814,11 @@
     "value": 88.10570183070874,
     "rel": 0.00010702524183516672,
     "error": null
+   },
+   "OpenSees": {
+    "value": 88.10570183070668,
+    "rel": 0.0001070252418117767,
+    "error": null
    }
   }
  },
@@ -2304,8 +2830,8 @@
   "note": "",
   "engines": {
    "PyNite": {
-    "value": 198.3225333117178,
-    "rel": 0.0005343566875349162,
+    "value": 198.32253331171773,
+    "rel": 0.0005343566875346294,
     "error": null
    },
    "Kratos (consistent mass)": {
@@ -2322,6 +2848,11 @@
     "value": 198.3225333117177,
     "rel": 0.000534356687534486,
     "error": null
+   },
+   "OpenSees": {
+    "value": 198.32253331171822,
+    "rel": 0.0005343566875370669,
+    "error": null
    }
   }
  },
@@ -2333,8 +2864,8 @@
   "note": "",
   "engines": {
    "PyNite": {
-    "value": 1.4988129460453805,
-    "rel": -5.091700741414917e-05,
+    "value": 1.4988129460453803,
+    "rel": -5.091700741429731e-05,
     "error": null
    },
    "Kratos (consistent mass)": {
@@ -2350,6 +2881,11 @@
    "Stabileo": {
     "value": 1.498812946024725,
     "rel": -5.091702119467173e-05,
+    "error": null
+   },
+   "OpenSees": {
+    "value": 1.4988129460627269,
+    "rel": -5.091699584134857e-05,
     "error": null
    }
   }
@@ -2380,6 +2916,11 @@
     "value": 4.199645314585986,
     "rel": -3.549669333529068e-05,
     "error": null
+   },
+   "OpenSees": {
+    "value": 4.1996453145966,
+    "rel": -3.549669080808789e-05,
+    "error": null
    }
   }
  },
@@ -2391,8 +2932,8 @@
   "note": "",
   "engines": {
    "PyNite": {
-    "value": 6.068839656875104,
-    "rel": -6.439115659279011e-06,
+    "value": 6.068839656875101,
+    "rel": -6.439115659864409e-06,
     "error": null
    },
    "Kratos (consistent mass)": {
@@ -2408,6 +2949,11 @@
    "Stabileo": {
     "value": 6.06883965687216,
     "rel": -6.439116144428178e-06,
+    "error": null
+   },
+   "OpenSees": {
+    "value": 6.068839656881339,
+    "rel": -6.439114631904304e-06,
     "error": null
    }
   }
@@ -2433,6 +2979,16 @@
     "value": -0.05784361591191381,
     "rel": 0.02204984353245068,
     "error": null
+   },
+   "OpenSees ShellMITC4": {
+    "value": -0.05784361591188645,
+    "rel": 0.02204984353291325,
+    "error": null
+   },
+   "OpenSees ShellDKGQ": {
+    "value": -0.05890644945997944,
+    "rel": 0.004080734612763199,
+    "error": null
    }
   }
  },
@@ -2456,6 +3012,16 @@
    "Stabileo": {
     "value": -0.017667459379217598,
     "rel": 0.041013808433205255,
+    "error": null
+   },
+   "OpenSees ShellMITC4": {
+    "value": -0.017667459379219288,
+    "rel": 0.041013808433113544,
+    "error": null
+   },
+   "OpenSees ShellDKGQ": {
+    "value": -0.02126697653745561,
+    "rel": -0.15436726911541454,
     "error": null
    }
   }
@@ -2481,6 +3047,16 @@
     "value": -0.3161733706868769,
     "rel": -0.045546860737026774,
     "error": null
+   },
+   "OpenSees ShellMITC4": {
+    "value": -0.2773797796482464,
+    "rel": 0.08273882391452912,
+    "error": null
+   },
+   "OpenSees ShellDKGQ": {
+    "value": -0.31751661115156316,
+    "rel": -0.04998879349061889,
+    "error": null
    }
   }
  },
@@ -2504,6 +3080,16 @@
    "Stabileo": {
     "value": -0.05891789932518326,
     "rel": 0.0038871540889478307,
+    "error": null
+   },
+   "OpenSees ShellMITC4": {
+    "value": -0.058917899325089194,
+    "rel": 0.0038871540905381454,
+    "error": null
+   },
+   "OpenSees ShellDKGQ": {
+    "value": -0.05911377802314372,
+    "rel": 0.0005754730970332048,
     "error": null
    }
   }
@@ -2529,6 +3115,16 @@
     "value": -0.018245912831213594,
     "rel": 0.009615469768799515,
     "error": null
+   },
+   "OpenSees ShellMITC4": {
+    "value": -0.018245912831205295,
+    "rel": 0.009615469769249978,
+    "error": null
+   },
+   "OpenSees ShellDKGQ": {
+    "value": -0.019211663009525183,
+    "rel": -0.04280525839732336,
+    "error": null
    }
   }
  },
@@ -2552,6 +3148,16 @@
    "Stabileo": {
     "value": -0.3043803009599375,
     "rel": -0.006548614285507634,
+    "error": null
+   },
+   "OpenSees ShellMITC4": {
+    "value": -0.291500574946463,
+    "rel": 0.03604307226698752,
+    "error": null
+   },
+   "OpenSees ShellDKGQ": {
+    "value": -0.30407153081032595,
+    "rel": -0.0055275489759456006,
     "error": null
    }
   }
@@ -2577,6 +3183,16 @@
     "value": -0.05919079685289325,
     "rel": -0.0007266684689297908,
     "error": null
+   },
+   "OpenSees ShellMITC4": {
+    "value": -0.05919079685250418,
+    "rel": -0.0007266684623518519,
+    "error": null
+   },
+   "OpenSees ShellDKGQ": {
+    "value": -0.059140713638037884,
+    "rel": 0.00012007817773200632,
+    "error": null
    }
   }
  },
@@ -2600,6 +3216,16 @@
    "Stabileo": {
     "value": -0.018405934318478263,
     "rel": 0.0009295351730582502,
+    "error": null
+   },
+   "OpenSees ShellMITC4": {
+    "value": -0.018405934318437817,
+    "rel": 0.0009295351752536951,
+    "error": null
+   },
+   "OpenSees ShellDKGQ": {
+    "value": -0.018624523173755122,
+    "rel": -0.010935424544210558,
     "error": null
    }
   }
@@ -2625,6 +3251,16 @@
     "value": -0.3024015491363894,
     "rel": -5.122805520467462e-06,
     "error": null
+   },
+   "OpenSees ShellMITC4": {
+    "value": -0.29833760897299816,
+    "rel": 0.013433832761249483,
+    "error": null
+   },
+   "OpenSees ShellDKGQ": {
+    "value": -0.30137458708169423,
+    "rel": 0.003390915735138122,
+    "error": null
    }
   }
  },
@@ -2641,13 +3277,23 @@
     "error": null
    },
    "Kratos thin shell": {
-    "value": -0.05914615283658936,
-    "rel": 2.8118762840393278e-05,
+    "value": -0.05914615283657463,
+    "rel": 2.811876308945187e-05,
     "error": null
    },
    "Stabileo": {
     "value": -0.05932705543717361,
     "rel": -0.0030303644207864146,
+    "error": null
+   },
+   "OpenSees ShellMITC4": {
+    "value": -0.059327055435496136,
+    "rel": -0.0030303643924256447,
+    "error": null
+   },
+   "OpenSees ShellDKGQ": {
+    "value": -0.05914615283700266,
+    "rel": 2.811875585279229e-05,
     "error": null
    }
   }
@@ -2673,6 +3319,16 @@
     "value": -0.018446337666724773,
     "rel": -0.0012635505575955045,
     "error": null
+   },
+   "OpenSees ShellMITC4": {
+    "value": -0.018446337666580728,
+    "rel": -0.0012635505497767977,
+    "error": null
+   },
+   "OpenSees ShellDKGQ": {
+    "value": -0.018473682151682432,
+    "rel": -0.002747803778562163,
+    "error": null
    }
   }
  },
@@ -2697,6 +3353,16 @@
     "value": -0.30217965265347857,
     "rel": 0.0007286618601899216,
     "error": null
+   },
+   "OpenSees ShellMITC4": {
+    "value": -0.3005213027182339,
+    "rel": 0.006212623286263542,
+    "error": null
+   },
+   "OpenSees ShellDKGQ": {
+    "value": -0.3007416798715973,
+    "rel": 0.005483862858474616,
+    "error": null
    }
   }
  },
@@ -2709,29 +3375,35 @@
    "PyNite": {
     "disp": 1.6085251079862616e-14,
     "reac": 1.1241620188665537e-15,
-    "seconds": 0.04127084499987177,
+    "seconds": 0.04128432900000689,
     "roof_drift": 0.008465879219918296
    },
    "Kratos": {
     "disp": 0.019027621707846828,
     "reac": 0.04705828593472286,
-    "seconds": 0.032043324999904144,
+    "seconds": 0.03204903799996828,
     "roof_drift": 0.008304793672697826
    },
    "Kratos (+end moments)": {
     "disp": 2.7662533704222334e-14,
     "reac": 2.2620127795489177e-07,
-    "seconds": 0.03261891700003616,
+    "seconds": 0.032736564999993334,
     "roof_drift": 0.008465879219918598
    },
    "Stabileo": {
     "disp": 8.954464613885304e-14,
     "reac": 2.930260556530833e-15,
-    "seconds": 0.009037767000108943,
+    "seconds": 0.008795800999962466,
     "roof_drift": 0.008465879219918345
    },
+   "OpenSees": {
+    "disp": 6.147229712049407e-14,
+    "reac": 2.012745967602984e-15,
+    "seconds": 0.014242783000042891,
+    "roof_drift": 0.008465879219918336
+   },
    "numpy reference": {
-    "seconds": 0.008761413999991419,
+    "seconds": 0.008476864999977352,
     "roof_drift": 0.008465879219918426
    }
   }
@@ -2745,29 +3417,35 @@
    "PyNite": {
     "disp": 2.369253855721562e-13,
     "reac": 1.2375582199914544e-14,
-    "seconds": 0.5171790740000688,
+    "seconds": 0.5286580290000416,
     "roof_drift": 0.04404802974689126
    },
    "Kratos": {
-    "disp": 0.048209353279888185,
-    "reac": 0.01766325382333483,
-    "seconds": 0.13389959699998144,
-    "roof_drift": 0.041924502719545544
+    "disp": 0.04820935327983557,
+    "reac": 0.017663253823334914,
+    "seconds": 0.13358572599997842,
+    "roof_drift": 0.041924502719544704
    },
    "Kratos (+end moments)": {
-    "disp": 2.3487749327665223e-13,
-    "reac": 1.0738062196857171e-07,
-    "seconds": 0.15560704499989697,
-    "roof_drift": 0.04404802974689209
+    "disp": 2.6433563629659455e-13,
+    "reac": 1.0738062196148154e-07,
+    "seconds": 0.15397987799997281,
+    "roof_drift": 0.044048029746898205
    },
    "Stabileo": {
     "disp": 2.2463803179913217e-13,
     "reac": 6.600310506621091e-15,
-    "seconds": 0.12480452399995556,
+    "seconds": 0.12509862799998928,
     "roof_drift": 0.044048029746893994
    },
+   "OpenSees": {
+    "disp": 2.1061784608375856e-13,
+    "reac": 6.765318269286618e-15,
+    "seconds": 0.09012096099996825,
+    "roof_drift": 0.044048029746892946
+   },
    "numpy reference": {
-    "seconds": 0.11507444500011843,
+    "seconds": 0.1152629570000272,
     "roof_drift": 0.04404802974689317
    }
   }
@@ -2781,29 +3459,35 @@
    "PyNite": {
     "disp": 1.5343212989644426e-13,
     "reac": 6.7566560356034695e-15,
-    "seconds": 0.1920134990000406,
+    "seconds": 0.29776573799995276,
     "roof_drift": 0.036315286821590693
    },
    "Kratos": {
     "disp": 0.09044776260057419,
     "reac": 0.03427082613276763,
-    "seconds": 0.06536124400008703,
+    "seconds": 0.07026754600002505,
     "roof_drift": 0.03482013887082063
    },
    "Kratos (+end moments)": {
     "disp": 4.052671824537463e-13,
     "reac": 2.1198384218602118e-07,
-    "seconds": 0.07081541800016566,
+    "seconds": 0.07513355300000057,
     "roof_drift": 0.03631528682160913
    },
    "Stabileo": {
     "disp": 1.9317544623325672e-13,
     "reac": 5.434885198638541e-15,
-    "seconds": 0.044384438000179216,
+    "seconds": 0.04324104500000203,
     "roof_drift": 0.03631528682160142
    },
+   "OpenSees": {
+    "disp": 2.5852262982551567e-13,
+    "reac": 7.466104919341834e-15,
+    "seconds": 0.038828108000018347,
+    "roof_drift": 0.036315286821603794
+   },
    "numpy reference": {
-    "seconds": 0.040057705999970494,
+    "seconds": 0.061256524000043555,
     "roof_drift": 0.03631528682159441
    }
   }
@@ -2817,29 +3501,35 @@
    "PyNite": {
     "disp": 1.355550420236672e-11,
     "reac": 1.884669390247754e-12,
-    "seconds": 0.26583411000001433,
+    "seconds": 0.26834160499998916,
     "roof_drift": 1.8999136592272339
    },
    "Kratos": {
     "disp": 1.164840497940018e-11,
     "reac": 1.8096215868400705e-06,
-    "seconds": 0.06997115400008624,
+    "seconds": 0.0744835250000051,
     "roof_drift": 1.8999136592234664
    },
    "Kratos (+end moments)": {
     "disp": 1.164840497940018e-11,
     "reac": 1.8096215868400705e-06,
-    "seconds": 0.0898016869998628,
+    "seconds": 0.09150022000000035,
     "roof_drift": 1.8999136592234664
    },
    "Stabileo": {
     "disp": 7.1756390545225916e-12,
     "reac": 1.097853121543515e-12,
-    "seconds": 0.043967943000097875,
+    "seconds": 0.04429802699996799,
     "roof_drift": 1.899913659207897
    },
+   "OpenSees": {
+    "disp": 7.308053775666181e-12,
+    "reac": 1.1720337831568696e-12,
+    "seconds": 0.042492838000043776,
+    "roof_drift": 1.8999136592124293
+   },
    "numpy reference": {
-    "seconds": 0.0606615280000824,
+    "seconds": 0.060418251000044165,
     "roof_drift": 1.899913659201481
    }
   }
@@ -2853,29 +3543,35 @@
    "PyNite": {
     "disp": 0.03288024055456302,
     "reac": 0.001262722058849395,
-    "seconds": 0.5108681389999674,
+    "seconds": 0.5153451019999693,
     "roof_drift": 0.04404802974689126
    },
    "Kratos": {
     "disp": 0.044482953492472325,
     "reac": 0.017868194079912546,
-    "seconds": 0.12836477099995136,
+    "seconds": 0.1314310580000324,
     "roof_drift": 0.0435097800422267
    },
    "Kratos (+end moments)": {
     "disp": 3.627521411054542e-13,
     "reac": 2.9823858853404238e-06,
-    "seconds": 0.14999442300018018,
+    "seconds": 0.14900944100003244,
     "roof_drift": 0.04553532582306626
    },
    "Stabileo": {
     "disp": 4.940316914362035e-13,
     "reac": 1.6006391200537138e-14,
-    "seconds": 0.12663799400002063,
+    "seconds": 0.12801395600001797,
     "roof_drift": 0.04553532582305977
    },
+   "OpenSees": {
+    "disp": 4.780312819356479e-13,
+    "reac": 1.6171405542810716e-14,
+    "seconds": 0.10377151900001991,
+    "roof_drift": 0.04553532582306673
+   },
    "numpy reference": {
-    "seconds": 0.11454284999990705,
+    "seconds": 0.11433040600002187,
     "roof_drift": 0.04553532582306459
    }
   }
@@ -2889,29 +3585,35 @@
    "PyNite": {
     "disp": 2.747636250690144e-12,
     "reac": 7.969086800880133e-14,
-    "seconds": 6.832666896000092,
+    "seconds": 6.8895519900000295,
     "roof_drift": 0.09033516128041999
    },
    "Kratos": {
     "disp": 0.011152541742776542,
-    "reac": 0.01318696170228514,
-    "seconds": 2.0092386620001434,
-    "roof_drift": 0.08964019874309778
+    "reac": 0.013186961702285388,
+    "seconds": 1.8985774409999863,
+    "roof_drift": 0.08964019874309936
    },
    "Kratos (+end moments)": {
-    "disp": 8.057031377811115e-13,
-    "reac": 6.278286241272213e-08,
-    "seconds": 2.0462716920001185,
-    "roof_drift": 0.0903351612806129
+    "disp": 7.972605621145264e-13,
+    "reac": 6.27828621647215e-08,
+    "seconds": 2.137619306999966,
+    "roof_drift": 0.09033516128061445
    },
    "Stabileo": {
     "disp": 6.376958820160666e-13,
     "reac": 3.472008772167693e-14,
-    "seconds": 3.624609251000038,
+    "seconds": 3.666907679000019,
     "roof_drift": 0.09033516128069508
    },
+   "OpenSees": {
+    "disp": 6.094132535330063e-13,
+    "reac": 2.7280068924174733e-14,
+    "seconds": 1.848746876000007,
+    "roof_drift": 0.09033516128068926
+   },
    "numpy reference": {
-    "seconds": 1.9584070569999312,
+    "seconds": 1.9584959189999722,
     "roof_drift": 0.09033516128064097
    }
   }
@@ -2922,19 +3624,27 @@
   "engines": {
    "PyNite": {
     "roof_drift_x": 0.058018030645322835,
-    "seconds": 0.6790391609999915
+    "seconds": 0.6921632390000241
    },
    "Kratos (corotational)": {
-    "roof_drift_x": 0.057825551929504185,
-    "seconds": 0.798733670999809
+    "roof_drift_x": 0.05782555192950332,
+    "seconds": 0.7737888329999691
    },
    "Stabileo": {
     "roof_drift_x": 0.05802252757108728,
-    "seconds": 0.1833082860000559
+    "seconds": 0.18111235899999656
    },
    "Stabileo (corotational)": {
     "roof_drift_x": 0.05723249700585158,
-    "seconds": 0.6855140910001865
+    "seconds": 0.6582781190000446
+   },
+   "OpenSees (P-delta transf)": {
+    "roof_drift_x": 0.05742379111995049,
+    "seconds": 0.1558512139999948
+   },
+   "OpenSees (corotational)": {
+    "roof_drift_x": 0.05723209207424551,
+    "seconds": 0.7215850479999517
    },
    "first-order": {
     "roof_drift_x": 0.04404802974689317
@@ -2947,14 +3657,14 @@
   "engines": {
    "PyNite": {
     "freqs": [
-     0.2210787357669623,
-     0.2281675524777068,
-     0.22995927985814166,
+     0.22107873576696244,
+     0.22816755247770681,
+     0.22995927985814177,
      0.2851234237976876,
-     0.31452774674645784,
-     0.38990057183173527
+     0.3145277467464581,
+     0.3899005718317353
     ],
-    "seconds": 0.4909488099999635
+    "seconds": 0.48694648700001153
    },
    "Kratos (consistent mass)": {
     "freqs": [
@@ -2965,18 +3675,18 @@
      0.3145272317936276,
      0.38989913128078973
     ],
-    "seconds": 0.137717074999955
+    "seconds": 0.13635751600003232
    },
    "Kratos (lumped mass)": {
     "freqs": [
-     0.22107660861445533,
-     0.22809561019942357,
-     0.2299550942831441,
-     0.2850933354870824,
-     0.3143321498663614,
-     0.3896180675887231
+     0.22107660861442455,
+     0.22809561019943517,
+     0.22995509428316624,
+     0.28509333548707727,
+     0.3143321498663828,
+     0.3896180675887059
     ],
-    "seconds": 0.13524969600007353
+    "seconds": 0.134847351000019
    },
    "Stabileo": {
     "freqs": [
@@ -2987,7 +3697,18 @@
      0.3145273550986938,
      0.3898993442366186
     ],
-    "seconds": 0.2120573570000488
+    "seconds": 0.21518977900001346
+   },
+   "OpenSees": {
+    "freqs": [
+     0.22107873576700804,
+     0.22816755247768591,
+     0.22995927985804546,
+     0.28512342379769007,
+     0.31452774674637357,
+     0.38990057183177296
+    ],
+    "seconds": 0.41458825900002694
    }
   }
  },
@@ -2997,15 +3718,23 @@
   "engines": {
    "PyNite": {
     "slab_centre_deflection": -0.004141452052905489,
-    "seconds": 0.08811699000011686
+    "seconds": 0.08895958699997664
    },
    "Kratos thin shell": {
     "slab_centre_deflection": -0.0041148037281832,
-    "seconds": 0.04528465299995332
+    "seconds": 0.04601503499998216
    },
    "Stabileo": {
     "slab_centre_deflection": -0.003454869281370593,
-    "seconds": 0.01662955899996632
+    "seconds": 0.01632860099999789
+   },
+   "OpenSees ShellMITC4": {
+    "slab_centre_deflection": -0.003454825891249761,
+    "seconds": 0.024381721999986894
+   },
+   "OpenSees ShellDKGQ": {
+    "slab_centre_deflection": -0.004114752270702403,
+    "seconds": 0.02828020499998729
    }
   }
  },
@@ -3015,15 +3744,23 @@
   "engines": {
    "PyNite": {
     "slab_centre_deflection": -0.0042552165111196675,
-    "seconds": 0.29417969799987986
+    "seconds": 0.28992015100004664
    },
    "Kratos thin shell": {
     "slab_centre_deflection": -0.00422888584833603,
-    "seconds": 0.10784710699999778
+    "seconds": 0.11013100100001338
    },
    "Stabileo": {
     "slab_centre_deflection": -0.004099170904482765,
-    "seconds": 0.05916518999993059
+    "seconds": 0.0589277230000107
+   },
+   "OpenSees ShellMITC4": {
+    "slab_centre_deflection": -0.004099134704940855,
+    "seconds": 0.06474847700002329
+   },
+   "OpenSees ShellDKGQ": {
+    "slab_centre_deflection": -0.0042288526054739895,
+    "seconds": 0.08195323000001054
    }
   }
  },
@@ -3033,15 +3770,23 @@
   "engines": {
    "PyNite": {
     "slab_centre_deflection": -0.004276505139721268,
-    "seconds": 1.1395517490000202
+    "seconds": 1.1986703890000285
    },
    "Kratos thin shell": {
     "slab_centre_deflection": -0.004250262063968682,
-    "seconds": 0.33663597700001446
+    "seconds": 0.3314356970000176
    },
    "Stabileo": {
     "slab_centre_deflection": -0.00424539791926514,
-    "seconds": 0.41489467500014143
+    "seconds": 0.3125154200000111
+   },
+   "OpenSees ShellMITC4": {
+    "slab_centre_deflection": -0.004245374274952565,
+    "seconds": 0.24132814099999678
+   },
+   "OpenSees ShellDKGQ": {
+    "slab_centre_deflection": -0.0042502463918259945,
+    "seconds": 0.3117547929999773
    }
   }
  }

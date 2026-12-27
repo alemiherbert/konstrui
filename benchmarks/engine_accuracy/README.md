@@ -1,6 +1,6 @@
-# Engine accuracy benchmarks: PyNite vs Kratos vs Stabileo
+# Engine accuracy benchmarks: PyNite vs Kratos vs Stabileo vs OpenSees
 
-This harness runs the same structural models through three finite element engines and scores each
+This harness runs the same structural models through four finite element engines and scores each
 result against an exact answer where one exists, or against the other engines where it does not.
 It is a test bench only; it does not change any engine.
 
@@ -9,6 +9,7 @@ It is a test bench only; it does not change any engine.
 | Stabileo | the `konstrui-engine` program in this repo (`cargo build --release -p konstrui-engine-host`) | JSON frames over stdin/stdout (`host/PROTOCOL.md`) |
 | PyNite | PyNiteFEA 3.4.0 | Python API |
 | Kratos | KratosMultiphysics 10.4.4 + StructuralMechanics + LinearSolvers | Python API, model part built by hand |
+| OpenSees | OpenSeesPy 3.8.0 | Python API |
 | referee | `reference.py`, a small numpy direct-stiffness 3D frame solver (Timoshenko, releases, springs, UDL) | used to score buildings that have no closed form |
 
 ## Running
@@ -16,22 +17,22 @@ It is a test bench only; it does not change any engine.
 ```bash
 python -m venv venv && . venv/bin/activate
 pip install PyNiteFEA==3.4.0 KratosMultiphysics==10.4.4 KratosStructuralMechanicsApplication==10.4.4 \
-            KratosLinearSolversApplication==10.4.4 numpy scipy
+            KratosLinearSolversApplication==10.4.4 openseespy==3.8.0 numpy scipy
 cargo build --release -p konstrui-engine-host     # from the repo root
 cd benchmarks/engine_accuracy
-python run_all.py            # full run, writes results.json (about 3 minutes on 4 cores)
+python run_all.py            # full run, writes results.json (about 4 minutes on 4 cores)
 python run_all.py --quick    # one mesh per case
 ```
 
-Each Kratos call runs in its own forked process, because Kratos can corrupt its heap after many
-models in one process and take the whole run down.
+Each Kratos and OpenSees call runs in its own forked process, because Kratos can corrupt its heap after
+many models in one process and take the whole run down, and OpenSees keeps one global model per process.
 
 ## Files
 
 | File | What it holds |
 |---|---|
 | `model.py` | neutral model format (nodes, members, sections, supports, springs, loads, quads, masses) and local-axis rule |
-| `eng_stabileo.py`, `eng_pynite.py`, `eng_kratos.py` | one adapter per engine: neutral model in, displacements, reactions and frequencies out |
+| `eng_stabileo.py`, `eng_pynite.py`, `eng_kratos.py`, `eng_opensees.py` | one adapter per engine: neutral model in, displacements, reactions and frequencies out |
 | `reference.py` | numpy referee solver |
 | `cases.py` | closed-form and published benchmark cases |
 | `buildings.py` | parametric building generator (B1 to B6) and a slab-on-frame model |
@@ -63,3 +64,16 @@ models in one process and take the whole run down.
 - Kratos' prebuckling strategy crashes in this build, so Kratos buckling here is computed from its own
   corotational beam tangent: Kg = (K(eps·load) - K(0)) / eps, then K0 v = -lambda Kg v.
 - PyNite has no linear buckling analysis.
+- OpenSees: elasticBeamColumn (with `-releasey`/`-releasez`) for slender members, ElasticTimoshenkoBeam
+  where shear areas are given, `truss`, zeroLength springs to a fixed ghost node, `eleLoad -beamUniform`
+  for member loads (fixed-end moments included), ShellMITC4 and ShellDKGQ with an elastic
+  membrane-plate section, pressure as tributary nodal loads.
+- OpenSees' ElasticTimoshenkoBeam ignores the PDelta and Corotational transformations and returns the
+  first-order answer with no warning. Second-order runs therefore use forceBeamColumn with an Elastic
+  section plus Vy/Vz shear springs (section Aggregator); the "ElasticTimoshenkoBeam + P-delta (ignored)"
+  row keeps the trap visible.
+- OpenSees' PDelta transformation adds only the chord (P-Δ) term, so its P-delta and buckling results
+  converge with mesh only. OpenSees has no linear buckling command; buckling uses the same tangent
+  difference as Kratos, on the PDelta transformation.
+- OpenSees modal: Arpack refuses models with few mass-carrying dofs; the adapter then uses the full
+  LAPACK solver and drops the zero (massless) roots.

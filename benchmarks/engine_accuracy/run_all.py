@@ -1,4 +1,4 @@
-"""Runs every benchmark through PyNite, Kratos and Stabileo and writes results.json.
+"""Runs every benchmark through PyNite, Kratos, Stabileo and OpenSees and writes results.json.
 
     python run_all.py [--quick]
 
@@ -9,6 +9,7 @@ import numpy as np
 import cases, buildings, reference
 import eng_pynite as PN, eng_stabileo as ST
 import eng_kratos as _KR
+import eng_opensees as _OS
 import multiprocessing as _mp
 
 
@@ -50,6 +51,8 @@ class _Isolated:
 
 
 KR = _Isolated(_KR)
+# OpenSees also keeps one global model per process; isolate it the same way so a crash costs one row
+OS = _Isolated(_OS)
 
 QUICK = "--quick" in sys.argv
 OUT = []
@@ -108,7 +111,7 @@ def field_error(r, ref, part="disp"):
     return float(np.max(np.abs(a - b)) / np.max(np.abs(b)))
 
 
-LIN = {"PyNite": PN.linear, "Kratos": KR.linear, "Stabileo": ST.linear}
+LIN = {"PyNite": PN.linear, "Kratos": KR.linear, "Stabileo": ST.linear, "OpenSees": OS.linear}
 LIN_REF = dict(LIN, **{"Kratos (+end moments)": lambda m: KR.linear(m, udl_mode="consistent"), "numpy reference": reference.solve})
 
 # ---------------------------------------------------------------- 1. closed-form beams and frames
@@ -129,7 +132,7 @@ for name, (m, ch) in [
 ]:
     res = run_static(G1, name, m, ch, LIN_REF)
     ref = res["numpy reference"][0]
-    for en in ("PyNite", "Kratos", "Kratos (+end moments)", "Stabileo"):
+    for en in ("PyNite", "Kratos", "Kratos (+end moments)", "Stabileo", "OpenSees"):
         r, err, _ = res[en]
         record(G1, name, "all displacements vs numpy reference", 0.0 if False else None,
                {en: (None if err else field_error(r, ref), err)}, note="field") if False else None
@@ -144,7 +147,8 @@ for ratio in ([0.3] if QUICK else [0.1, 0.3, 0.6, 0.9]):
         m, ch = cases.pdelta_column(ratio, n)
         label, get, exact = ch[0]
         vals = {}
-        for en, fn in [("PyNite", PN.pdelta), ("Kratos (corotational)", KR.nonlinear), ("Stabileo", ST.pdelta), ("Stabileo (corotational)", ST.corotational)]:
+        for en, fn in [("PyNite", PN.pdelta), ("Kratos (corotational)", KR.nonlinear), ("Stabileo", ST.pdelta), ("Stabileo (corotational)", ST.corotational),
+                       ("OpenSees (P-delta transf)", OS.pdelta), ("OpenSees (corotational)", OS.corotational)]:
             r, err, _ = attempt(fn, m)
             vals[en] = (None if err else get(r), err)
         lin = reference.solve(m)
@@ -166,7 +170,9 @@ exact_portal = float(np.median(good)) if good else None
 for n in ([1] if QUICK else [1, 2, 4]):
     m, _ = cases.pdelta_portal(n_el=n)
     vals = {}
-    for en, fn in [("PyNite", PN.pdelta), ("Kratos (corotational)", KR.nonlinear), ("Stabileo", ST.pdelta)]:
+    for en, fn in [("PyNite", PN.pdelta), ("Kratos (corotational)", KR.nonlinear), ("Stabileo", ST.pdelta),
+                   ("OpenSees (P-delta transf)", OS.pdelta), ("OpenSees (corotational)", OS.corotational),
+                   ("OpenSees ElasticTimoshenkoBeam + P-delta (ignored)", lambda mm: OS.pdelta(mm, timo="elastic"))]:
         r, err, _ = attempt(fn, m)
         vals[en] = (None if err else r["disp"][sway_node(m)][0], err)
     vals["first-order (no P-delta)"] = (reference.solve(m)["disp"][sway_node(m)][0], None)
@@ -189,7 +195,8 @@ exact_ns = float(np.median(good)) if good else None
 for n in ([1] if QUICK else [1, 4]):
     m = no_shear(cases.pdelta_portal(n_el=n)[0])
     vals = {}
-    for en, fn in [("PyNite", PN.pdelta), ("Kratos (corotational)", KR.nonlinear), ("Stabileo", ST.pdelta)]:
+    for en, fn in [("PyNite", PN.pdelta), ("Kratos (corotational)", KR.nonlinear), ("Stabileo", ST.pdelta),
+                   ("OpenSees (P-delta transf)", OS.pdelta), ("OpenSees (corotational)", OS.corotational)]:
         r, err, _ = attempt(fn, m)
         vals[en] = (None if err else r["disp"][sway_node(m)][0], err)
     record(G2b, f"Same portal without shear deformation, {n} element(s) per member", "sway (vs 20-element converged)", exact_ns, vals,
@@ -202,7 +209,7 @@ for kind in ("pinned", "cantilever", "fixed"):
         m, ch = cases.euler(kind, n)
         label, get, exact = ch[0]
         vals = {"PyNite": (None, "no linear buckling analysis in PyNite")}
-        for en, fn in [("Kratos", KR.buckling), ("Stabileo", ST.buckling)]:
+        for en, fn in [("Kratos", KR.buckling), ("Stabileo", ST.buckling), ("OpenSees", OS.buckling)]:
             r, err, _ = attempt(fn, m)
             try:
                 vals[en] = (None if err else get(r), err)
@@ -224,6 +231,7 @@ for name, (m, ch) in [("Cantilever, 2 elements", cases.modal_cantilever(2)), ("C
     else:
         res["Kratos (lumped mass)"] = attempt(lambda mm: KR.modal(mm, 8, lumped=True), m)
     res["Stabileo"] = attempt(lambda mm: ST.modal(mm, 8)[0], m)
+    res["OpenSees"] = attempt(lambda mm: OS.modal(mm, 8), m)
     for label, get, exact in ch:
         vals = {}
         for en, (r, err, _) in res.items():
@@ -236,7 +244,9 @@ for name, (m, ch) in [("Cantilever, 2 elements", cases.modal_cantilever(2)), ("C
 # ---------------------------------------------------------------- 5. plates and shells
 G5 = "5 Plates and shells"
 SHELLS = {"PyNite": PN.linear, "Kratos thin shell": lambda m: KR.linear(m, shell="ShellThinElementCorotational3D4N"),
-          "Stabileo": ST.linear}
+          "Stabileo": ST.linear,
+          "OpenSees ShellMITC4": lambda m: OS.linear(m, shell="ShellMITC4"),
+          "OpenSees ShellDKGQ": lambda m: OS.linear(m, shell="ShellDKGQ")}
 # Kratos' thick quad shell (ShellThickElementCorotational3D4N) is left out: in this pip build it gives a
 # singular matrix, garbage deflections or a heap crash on every plate tried.
 for N in ([8] if QUICK else [4, 8, 16, 32]):
@@ -252,7 +262,7 @@ for name, kw in buildings.BUILDINGS.items():
     m = buildings.grid_building(**kw)
     t = time.perf_counter(); ref = reference.solve(m); tref = time.perf_counter() - t
     row = {"group": G6, "case": name, "nodes": len(m["nodes"]), "members": len(m["members"]), "engines": {}}
-    for en, fn in [("PyNite", PN.linear), ("Kratos", KR.linear), ("Kratos (+end moments)", lambda mm: KR.linear(mm, udl_mode="consistent")), ("Stabileo", ST.linear)]:
+    for en, fn in [("PyNite", PN.linear), ("Kratos", KR.linear), ("Kratos (+end moments)", lambda mm: KR.linear(mm, udl_mode="consistent")), ("Stabileo", ST.linear), ("OpenSees", OS.linear)]:
         r, err, dt = attempt(fn, m)
         if err:
             row["engines"][en] = {"error": err}
@@ -277,7 +287,8 @@ for mid, q in m["udl"]:
 mc["udl"] = []
 lin = reference.solve(mc)
 pd = {}
-for en, fn in [("PyNite", PN.pdelta), ("Kratos (corotational)", lambda mm: KR.nonlinear(mm, n_steps=5)), ("Stabileo", ST.pdelta), ("Stabileo (corotational)", lambda mm: ST.corotational(mm, n_inc=5))]:
+for en, fn in [("PyNite", PN.pdelta), ("Kratos (corotational)", lambda mm: KR.nonlinear(mm, n_steps=5)), ("Stabileo", ST.pdelta), ("Stabileo (corotational)", lambda mm: ST.corotational(mm, n_inc=5)),
+                   ("OpenSees (P-delta transf)", OS.pdelta), ("OpenSees (corotational)", lambda mm: OS.corotational(mm, n_steps=5))]:
     r, err, dt = attempt(fn, mc)
     pd[en] = {"error": err} if err else {"roof_drift_x": float(max(v[0] for v in r["disp"].values())), "seconds": dt}
 pd["first-order"] = {"roof_drift_x": float(max(v[0] for v in lin["disp"].values()))}
@@ -292,6 +303,7 @@ md["PyNite"] = attempt(lambda x: PN.modal(x, 6)[0], mm)
 md["Kratos (consistent mass)"] = attempt(lambda x: KR.modal(x, 6), mm)
 md["Kratos (lumped mass)"] = attempt(lambda x: KR.modal(x, 6, lumped=True), mm)
 md["Stabileo"] = attempt(lambda x: ST.modal(x, 6)[0], mm)
+md["OpenSees"] = attempt(lambda x: OS.modal(x, 6), mm)
 OUT.append({"group": G7, "case": "B2 10-storey, first 6 frequencies (Hz), 20 t per floor node + member mass",
             "engines": {k: ({"error": e} if e else {"freqs": [float(f) for f in r], "seconds": dt}) for k, (r, e, dt) in md.items()}})
 print(G7, {k: (e or [round(f, 4) for f in r]) for k, (r, e, dt) in md.items()}, flush=True)
