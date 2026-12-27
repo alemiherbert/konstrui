@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows.Threading;
 using Konstrui.Scene;
@@ -5,7 +6,7 @@ using Konstrui.Scene;
 namespace Konstrui.Revit.Window;
 
 /// <summary>
-/// Konstrui's 3D window, from Revit's side. The window is a program of its own
+/// Konstrui's 3D window of one Revit file, from Revit's side. The window is a program of its own
 /// (<see cref="ViewerProgram"/>) that sits in a tab beside Revit's views (<see cref="ViewTab"/>) or
 /// shows as a separate window. If it crashes or freezes, Revit goes on: the tab says what happened
 /// and offers to open it again. Everything here runs on Revit's thread and never waits for the window.
@@ -18,7 +19,7 @@ internal sealed class ViewerHost
     private readonly Dispatcher _revit = Dispatcher.CurrentDispatcher;
     private readonly IntPtr _revitWindow;
     private readonly ViewerLook _look;
-    private readonly Func<bool> _askForModel;
+    private readonly Func<object, bool> _askForModel;
     private ViewerProgram? _program;
     private ViewTab? _tab;
     private string? _card;
@@ -27,39 +28,58 @@ internal sealed class ViewerHost
     private bool _closed;
     private volatile CancellationTokenSource? _reading;
 
-    public static ViewerHost? Current { get; private set; }
+    private const string Guide = "https://github.com/alemiherbert/konstrui/blob/main/clients/revit/Konstrui.Revit.Window/README.md#the-view-cube";
+    private static readonly List<ViewerHost> Windows = new();
 
-    /// <summary>True while it is a tab beside Revit's views.</summary>
-    public bool InTab => _tab != null;
+    /// <summary>The windows that are open: at most one for each Revit file.</summary>
+    public static IReadOnlyList<ViewerHost> All => Windows.ToArray();
 
-    private ViewerHost(IntPtr revitWindow, ViewerLook look, Func<bool> askForModel)
+    /// <summary>Told of keys pressed in any of the windows, named as Revit names them, to run Revit's shortcuts.</summary>
+    public static Action<string>? KeyPressed { get; set; }
+
+    /// <summary>Tests only: the window opened last.</summary>
+    internal static ViewerHost? Current => Windows.LastOrDefault();
+
+    /// <summary>The Revit file it shows (a Document; this class knows nothing of Revit's own types).</summary>
+    public object RevitFile { get; }
+
+    /// <summary>The file's name, as Revit shows it.</summary>
+    public string FileName { get; }
+
+    /// <summary>For the reader: the view shown last, to show again when none is open.</summary>
+    public object? View { get; set; }
+
+    private ViewerHost(IntPtr revitWindow, ViewerLook look, object file, string fileName, Func<object, bool> askForModel)
     {
+        RevitFile = file;
+        FileName = fileName;
         _revitWindow = revitWindow;
         _look = look;
         _askForModel = askForModel;
     }
 
-    /// <summary>Opens the window and asks for the model, or brings the open one forward.</summary>
-    /// <param name="revitWindow">Revit's main window, whose view tabs to join.</param>
-    /// <param name="askForModel">Asks Revit to read the model when it is next free; false if it cannot.</param>
-    /// <returns>What went wrong, or null.</returns>
-    public static string? OpenOrShow(IntPtr revitWindow, ViewerLook look, Func<bool> askForModel)
+    /// <summary>Brings the window forward, or starts it again if it stopped. Returns what went wrong, or null.</summary>
+    public string? Show()
     {
-        if (Current is { } open)
+        _tab?.Select();
+        if (_program == null) return OpenAgain();
+        if (_tab == null)
         {
-            open._tab?.Select();
-            if (open._program == null) return open.OpenAgain();
-            if (open._tab == null)
-            {
-                AllowSetForegroundWindow(open._program.Id);
-                open._program.Send(ToViewer.Front);
-            }
-            return null;
+            AllowSetForegroundWindow(_program.Id);
+            _program.Send(ToViewer.Front);
         }
+        return null;
+    }
 
-        var host = new ViewerHost(revitWindow, look, askForModel);
+    /// <summary>Opens a window for a file and asks for its model.</summary>
+    /// <param name="revitWindow">Revit's main window, whose view tabs to join.</param>
+    /// <param name="askForModel">Asks Revit to read this file's model when it is next free; false if it cannot.</param>
+    /// <returns>What went wrong, or null.</returns>
+    public static string? Open(IntPtr revitWindow, ViewerLook look, object file, string fileName, Func<object, bool> askForModel)
+    {
+        var host = new ViewerHost(revitWindow, look, file, fileName, askForModel);
         if (host.StartProgram() is { } problem) return problem;
-        Current = host;
+        Windows.Add(host);
         string why;
         if (TabGuard.LastRunCrashed()) why = "Revit did not close normally while Konstrui was a tab, so it opened as a separate window this time.";
         else if (host.OpenTab(out why)) why = "";
@@ -108,6 +128,11 @@ internal sealed class ViewerHost
             case FromViewer.Card: _card = text; break;
             case FromViewer.SwitchPlace: SwitchPlace(); break;
             case FromViewer.Reload: AskForModel(); break;
+            // Going from tab to tab, and closing one, are the tabs' own affair and not among Revit's shortcuts.
+            case FromViewer.Key when _tab != null && text is ("Ctrl+Tab" or "Ctrl+Shift+Tab"): _tab.GoToNext(back: text != "Ctrl+Tab"); break;
+            case FromViewer.Key when _tab != null && text == "Ctrl+Fn4": Close(); break;
+            case FromViewer.Key: KeyPressed?.Invoke(text); break;
+            case FromViewer.Help: Process.Start(new ProcessStartInfo(Guide) { UseShellExecute = true }); break;
             case FromViewer.Left:
                 // It is out of the tab: now the empty tab, and the space it sat in, can go.
                 _program.InsideRevit = false;
@@ -149,7 +174,7 @@ internal sealed class ViewerHost
         var text = $"The reason: {ending.Describe()}.\nRevit is not affected, and nothing in your model was changed.";
         _moving = false;
         if (_tab != null) _tab.ShowStopped(text, () => OpenAgain(), Close);
-        else StoppedPage.ShowWindow(_revitWindow, _look, text, () => { if (Current == null || Current == this) { Current = this; OpenAgain(); } }, Close);
+        else StoppedPage.ShowWindow(_revitWindow, _look, text, () => OpenAgain(), Close);
     }
 
     /// <summary>After a crash: a new program in the same place, and the model read again.</summary>
@@ -169,7 +194,7 @@ internal sealed class ViewerHost
 
     private void AskForModel()
     {
-        if (!_askForModel()) Status("Revit is busy. Finish what it is doing, then press Reload.");
+        if (!_askForModel(RevitFile)) Status("Revit is busy. Finish what it is doing, then press Reload.");
     }
 
     // ---------- A tab, or a separate window ----------
@@ -180,7 +205,7 @@ internal sealed class ViewerHost
     private bool OpenTab(out string why)
     {
         TabGuard.Opened();
-        _tab = ViewTab.TryOpen(_revitWindow, this, _look, _title, out why);
+        _tab = ViewTab.TryOpen(_revitWindow, this, _look, _title, FileName, out why);
         if (_tab == null) { TabGuard.Closed(); return false; }
         var tab = _tab;
         tab.Closed += () =>
@@ -256,18 +281,24 @@ internal sealed class ViewerHost
     {
         if (_closed) return;
         _closed = true;
-        if (Current == this) Current = null;
+        Windows.Remove(this);
         _reading?.Cancel();
         _program?.Close();
         _tab?.Remove();
     }
 
-    /// <summary>For when Revit is closing: the tab must be gone, and nothing left in it, before Revit takes its windows down.</summary>
-    public void CloseAtOnce()
+    /// <summary>For when Revit is closing: the tabs must be gone, and nothing left in them, before Revit takes its windows down.</summary>
+    public static void CloseAllAtOnce()
+    {
+        foreach (var h in All) h._program?.Stop("Revit is closing"); // together, so the waits below overlap
+        foreach (var h in All) h.CloseAtOnce();
+    }
+
+    private void CloseAtOnce()
     {
         var program = _program;
         _closed = true;
-        if (Current == this) Current = null;
+        Windows.Remove(this);
         _reading?.Cancel();
         program?.Stop("Revit is closing");
         var gone = program?.WaitForEnd(1500) ?? true;
@@ -304,27 +335,38 @@ internal sealed class ViewerHost
 internal static class TabGuard
 {
     private static readonly TimeSpan TooSoon = TimeSpan.FromSeconds(20);
-    private static string Marker => Path.Combine(ViewerLog.Folder, "view-tab-open.txt");
+    private static string Marker => Path.Combine(ViewerLog.Folder, $"view-tab-open-{Environment.ProcessId}.txt"); // each Revit has its own
     private static DispatcherTimer? _alive;
+    private static int _tabs;
+    private static bool _asked;
 
+    /// <summary>Asked once in each Revit, before its first tab.</summary>
     public static bool LastRunCrashed()
     {
+        if (_asked) return false;
+        _asked = true;
+        var crashed = false;
         try
         {
-            if (!File.Exists(Marker)) return false;
-            var lines = File.ReadAllLines(Marker);
-            // Another Revit that is still running is not a crash.
-            if (lines.Length > 0 && int.TryParse(lines[0], out var id) && id != Environment.ProcessId && IsRevit(id)) return false;
-            var alive = File.GetLastWriteTimeUtc(Marker);
-            File.Delete(Marker);
-            return lines.Length > 1 && long.TryParse(lines[1], out var acted) && alive - new DateTime(acted, DateTimeKind.Utc) < TooSoon;
+            if (!Directory.Exists(ViewerLog.Folder)) return false;
+            foreach (var marker in Directory.GetFiles(ViewerLog.Folder, "view-tab-open*.txt"))
+            {
+                var lines = File.ReadAllLines(marker);
+                // Another Revit that is still running is not a crash.
+                if (lines.Length > 0 && int.TryParse(lines[0], out var id) && id != Environment.ProcessId && IsRevit(id)) continue;
+                var alive = File.GetLastWriteTimeUtc(marker);
+                File.Delete(marker);
+                crashed |= lines.Length > 1 && long.TryParse(lines[1], out var acted) && alive - new DateTime(acted, DateTimeKind.Utc) < TooSoon;
+            }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return false; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { /* as if there were none */ }
+        return crashed;
     }
 
     /// <summary>The tab is being opened. From now on, on Revit's thread, a sign of life every few seconds.</summary>
     public static void Opened()
     {
+        _tabs++;
         Acting();
         if (_alive != null) return;
         _alive = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
@@ -339,8 +381,10 @@ internal static class TabGuard
         File.WriteAllLines(Marker, new[] { Environment.ProcessId.ToString(), DateTime.UtcNow.Ticks.ToString() });
     });
 
+    /// <summary>A tab has gone. After the last one there is nothing to remember.</summary>
     public static void Closed()
     {
+        if (--_tabs > 0) return;
         _alive?.Stop();
         _alive = null;
         Quietly(() => File.Delete(Marker));

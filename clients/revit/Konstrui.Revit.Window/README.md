@@ -45,20 +45,48 @@ To remove it, delete `Konstrui.Window.addin` and the `Konstrui.Window` folder fr
 
 Open a model and a 3D view, then press **3D window** on the Konstrui tab.
 
+It opens looking the way Revit's 3D view does, in parallel projection or perspective as that view is.
+The mouse works as in Revit's 3D views:
+
 | Control | What it does |
 |---|---|
-| Left drag | Orbit |
-| Shift + middle drag | Orbit, as in Revit |
-| Right or middle drag, or Shift + left drag | Pan |
-| Separate window / Tab in Revit | Moves it out of Revit's view tabs, or back |
+| Middle drag | Pan |
+| Shift + middle drag | Orbit, about the centre of the model |
 | Wheel | Zoom towards the pointer |
-| F | Fit the whole model |
-| Space | Play or pause the movement |
+| Double click with the wheel, or F | Show the whole model |
+
+The left button does nothing outside the view cube: in Revit it selects, and there is nothing to select
+here yet. As a tab, the window has Revit's scroll bars too: they move the view, and their thumbs go back
+to the middle when it is moved some other way.
+
+### The view cube
+
+It looks and works like Revit's: sizes, colours and speeds were measured from Revit 2025's own cube.
+
+| Part | What it does |
+|---|---|
+| Face, edge or corner | Click to look from there, zooming out or in to all of the model. Drag to orbit |
+| Compass | Shows true north. Click a letter to look from that side, drag the ring to turn level |
+| House | Back to the first view (or the one set as home) |
+| Arrows around a face | Go to the face next to it |
+| Curved arrows | Turn the picture a quarter |
+| Small arrow below, or a right click | Revit's menu: home (also the Home key), perspective or orthographic, the front, the compass, and turning to one of the file's views or to a direction |
+
+As in Revit, "all of the model" includes the levels that show in Revit's 3D view, though they are not drawn here:
+hide them in that view and press **Reload** to have the building fill the window.
+
+The place nearest to the present view is tinted. The cube is half clear until the mouse comes near.
+**Save View**, **Lock to Selection**, **Orient to a Plane** and **Options** are greyed out for now.
+
+| Button | What it does |
+|---|---|
+| Separate window / Tab in Revit | Moves it out of Revit's view tabs, or back |
 | Reload from Revit | Reads the 3D view and analytical model again (after you change the model or the view) |
 | Building, Analytical | Show or hide each |
 | See through | Makes the building see-through so the analytical model shows inside it |
 | Results, shape, Scale | Pick what moves, which mode, and how much it is exaggerated |
 | Colour by movement | Colours the analytical model by how far each point moves |
+| Space (key) | Play or pause the movement |
 
 The status bar shows the graphics card in use, frames per second, triangles and lines, and how
 much graphics memory the window uses.
@@ -70,10 +98,30 @@ one, and takes Revit's background colour and light or dark theme. It is still Ko
 inside: Revit's commands, Project Browser and properties go on working with the last Revit view.
 With **Tile Views** it takes a tile of its own, and with **Tab Views** it goes back among the tabs.
 
+Revit's shortcuts for its windows work while the 3D window has the keyboard, also when you changed them
+in Revit:
+
+| Keys | What they do |
+|---|---|
+| WT, TW | **Tile Views**, **Tab Views** |
+| None, unless you gave it one | **Close Inactive Views** |
+| Ctrl + Tab, Ctrl + Shift + Tab | Go to the next view, or the one before |
+| Ctrl + F4 | Close the tab |
+
+Revit's other shortcuts do nothing there: they would act on a Revit view you are not looking at.
+
 Autodesk has no official way to add a tab there (its dockable panes can't join the view tabs), so
 Konstrui adds an ordinary document to the docking library Revit uses. When that isn't possible it
 opens as a separate window and says why. If Revit ends within seconds of Konstrui changing the
-tabs, the next one opens as a separate window, once. The tab closes with the last model.
+tabs, the next one opens as a separate window, once.
+
+### Several files, several Revits
+
+Each open Revit file has a 3D window of its own, as it has views of its own: press **3D window** with
+that file in front. As on Revit's own tabs, resting the mouse on the tab says which file it shows.
+**Reload** reads that file, even when another is in front, and the window closes with its file.
+Each window is a program of its own and takes 200 to 400 MB. Several Revits can be open at once, each
+with its own windows.
 
 While Revit is busy the tab keeps animating, but the mouse may wait for Revit. As a separate window
 it never waits.

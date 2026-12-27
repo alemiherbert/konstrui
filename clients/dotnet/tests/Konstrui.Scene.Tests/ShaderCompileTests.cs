@@ -17,6 +17,10 @@ public class ShaderCompileTests
         { ShaderSource.BuildingVertex, "vs_6_0" },
         { ShaderSource.AnalysisVertex, "vs_6_0" },
         { ShaderSource.Pixel, "ps_6_0" },
+        { ShaderSource.OverlayVertex, "vs_6_0" },
+        { ShaderSource.OverlayPixel, "ps_6_0" },
+        { ShaderSource.LayerVertex, "vs_6_0" },
+        { ShaderSource.LayerPixel, "ps_6_0" },
     };
 
     [Theory]

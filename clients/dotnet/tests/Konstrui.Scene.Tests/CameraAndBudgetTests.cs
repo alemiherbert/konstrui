@@ -234,4 +234,44 @@ public class LineModelBuilderTests
         Assert.Equal(4, l.NodeCount);
         Assert.Equal(4, l.SegmentCount);
     }
+
+    /// <summary>Read from a 3D view of Revit 2025 after a click on its cube: four walls and two much longer levels, in feet.</summary>
+    [Theory]
+    [InlineData(0, 90)]
+    [InlineData(45, 35.264)]
+    public void Fitted_all_round_the_view_is_as_big_as_Revits(float yaw, float pitch)
+    {
+        var levels = new SceneBounds(new Vector3(-48.855f, -41.145f, -1.968f), new Vector3(50.185f, 41.520f, 14.987f));
+        var walls = new SceneBounds(new Vector3(-0.328f, -0.328f, 0), new Vector3(40.328f, 25.328f, 13.123f));
+        var cam = new OrbitCamera { Yaw = yaw * MathF.PI / 180, Pitch = pitch * MathF.PI / 180, Parallel = true };
+        cam.FitAllRound(walls.With(levels), 1710f / 1180);
+        Assert.Equal(65.73f, cam.Distance * MathF.Tan(cam.FieldOfView / 2), 0.1f); // half the view's height
+        // Revit's eye looked straight through the middle of all of it.
+        var eye = new Vector3(-43.626f, -44.104f, 50.801f);
+        Assert.True(Vector3.Cross(cam.Target - eye, new Vector3(0.57735f, 0.57735f, -0.57735f)).Length() < 0.02f);
+    }
+
+    [Theory]
+    [InlineData(true, 1.5f)]
+    [InlineData(true, 0.6f)]
+    [InlineData(false, 1.5f)]
+    [InlineData(false, 0.6f)]
+    public void Fitted_all_round_everything_shows_from_every_side_at_one_size(bool parallel, float aspect)
+    {
+        var box = new SceneBounds(new Vector3(-30, 5, 0), new Vector3(10, 17, 8));
+        var distances = new List<float>();
+        for (var yaw = 0; yaw < 360; yaw += 30)
+            for (var pitch = -90; pitch <= 90; pitch += 30)
+            {
+                var cam = new OrbitCamera { Yaw = yaw * MathF.PI / 180, Pitch = pitch * MathF.PI / 180, Parallel = parallel };
+                cam.FitAllRound(box, aspect);
+                distances.Add(cam.Distance);
+                foreach (var c in box.Corners())
+                {
+                    var q = Vector4.Transform(new Vector4(c, 1), cam.ViewProjection(aspect));
+                    Assert.True(q.W > 0 && MathF.Abs(q.X) <= q.W * 1.0001f && MathF.Abs(q.Y) <= q.W * 1.0001f, $"{c} is outside from {yaw}, {pitch}");
+                }
+            }
+        Assert.Equal(distances.Min(), distances.Max(), 0.001f);
+    }
 }

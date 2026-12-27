@@ -56,6 +56,13 @@ public abstract class RenderTarget : IDisposable
         c.ClearDepthStencilView(DepthView!, DepthStencilClearFlags.Depth, 0f, 0);
     }
 
+    /// <summary>Binds the targets again as they are, after drawing somewhere else.</summary>
+    public void Resume()
+    {
+        Gpu.Context.OMSetRenderTargets(ColorView!, DepthView);
+        Gpu.Context.RSSetViewport(new Viewport(0, 0, Width, Height, 0, 1));
+    }
+
     /// <summary>Resolves multisampling into the single-sample texture.</summary>
     protected void Resolve()
     {

@@ -23,6 +23,7 @@ internal sealed class ViewTab
     private readonly dynamic _manager;
     private readonly Grid _inside = new();
     private readonly ViewerLook _look;
+    private readonly string _fileName;
     private ViewerFrame? _frame;
     private bool _removed;
     private readonly DispatcherTimer _watch; // looks, twice a second, whether the tab is still among the views
@@ -33,19 +34,26 @@ internal sealed class ViewTab
 
     private enum Asked { Nothing, Tile, Tab }
 
-    private ViewTab(object document, object manager, ViewerLook look)
+    private ViewTab(object document, object manager, ViewerLook look, string fileName)
     {
+        _fileName = fileName;
         _document = document;
         _manager = manager;
         _look = look;
         _watch = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(500) };
-        _watch.Tick += (_, _) => Guard.Run("view arrangement", () => { if (!_removed && !Placed()) Arrange(); });
+        _watch.Tick += (_, _) => Guard.Run("view arrangement", () =>
+        {
+            if (_removed) return;
+            if (!Placed()) Arrange();
+            // Revit names the window of a floating view for Windows too (Alt+Tab, screen readers).
+            if ((bool)_document.IsFloating && System.Windows.Window.GetWindow(_inside) is { } w && w.Title != (string)_document.ToolTip) w.Title = (string)_document.ToolTip;
+        });
     }
 
     /// <summary>Raised once when the tab has gone: closed by the user or removed by <see cref="Remove"/>.</summary>
     public event Action? Closed;
 
-    public static ViewTab? TryOpen(IntPtr revitWindow, ViewerHost host, ViewerLook look, string title, out string why)
+    public static ViewTab? TryOpen(IntPtr revitWindow, ViewerHost host, ViewerLook look, string title, string fileName, out string why)
     {
         why = "";
         try
@@ -59,15 +67,15 @@ internal sealed class ViewTab
             var type = manager.GetType().Assembly.GetType("Xceed.Wpf.AvalonDock.Layout.LayoutDocument");
             if (type == null) { why = "This Revit's tabs are of a kind Konstrui does not know."; return null; }
             dynamic doc = Activator.CreateInstance(type)!;
-            var tab = new ViewTab(doc, manager, look);
+            var tab = new ViewTab(doc, manager, look, fileName);
             tab.Fill(host, revitWindow); // makes the inside first: if Windows refuses, no tab has appeared yet
-            doc.Title = title;
-            doc.ToolTip = "Konstrui's 3D window";
+            tab.SetTitle(title);
             doc.IconSource = Icon();
             doc.Content = tab._inside;
             doc.Closed += new EventHandler((_, _) => Guard.Run("tab closed", tab.OnGone));
             ((dynamic)pane).Children.Add(doc);
             doc.IsSelected = true;
+            doc.IsActive = true; // as a click on it would: Revit's tab strip marks the active one, not the selected one
             tab._watch.Start();
             DockingNet.Hold();
             return tab;
@@ -106,8 +114,29 @@ internal sealed class ViewTab
             _putBack = 0;
             if (!Placed()) Arrange();
             _document.IsSelected = true;
+            _document.IsActive = true;
         }
         catch (Exception ex) { ViewerLog.Write("showing the tab: " + ex.Message); }
+    }
+
+    /// <summary>Goes to the view after this one, or before it, across all tiles; after the last comes the first.</summary>
+    public void GoToNext(bool back)
+    {
+        if (_removed) return;
+        try
+        {
+            var panes = new List<object>();
+            Collect(_manager.Layout.RootPanel, panes);
+            var views = new List<object>();
+            foreach (dynamic pane in panes)
+                foreach (var d in pane.Children) views.Add((object)d);
+            var mine = views.IndexOf((object)_document); // -1 when floating
+            if (views.Count == 0 || views.Count == 1 && mine == 0) return;
+            dynamic next = views[mine < 0 ? 0 : (mine + (back ? views.Count - 1 : 1)) % views.Count];
+            next.IsSelected = true;
+            next.IsActive = true;
+        }
+        catch (Exception ex) { ViewerLog.Write("going to the next tab: " + ex.Message); }
     }
 
     // ---------- Tile Views and Tab Views ----------
@@ -247,9 +276,15 @@ internal sealed class ViewTab
         catch (Exception ex) { return "unknown: " + ex.Message; }
     }
 
+    /// <summary>Named as Revit names its own: a space, which keeps the text off the icon, and with the file in the tip, which is also the title of the window when floating.</summary>
     public void SetTitle(string title)
     {
-        try { if (!_removed) _document.Title = title; }
+        try
+        {
+            if (_removed) return;
+            _document.Title = " " + title;
+            _document.ToolTip = $"{_fileName} - {title}";
+        }
         catch (Exception) { /* cosmetic */ }
     }
 

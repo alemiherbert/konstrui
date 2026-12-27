@@ -43,7 +43,7 @@ internal static class Program
         {
             Application.ThreadException += (_, e) =>
             {
-                if (form.Going) return; // a last paint message while closing: nobody is left to tell
+                if (form.Going || !form.Stands) return; // a last paint message while it is closed or taken down: nobody is left to tell
                 ViewerLog.Write("error in the 3D window: " + e.Exception);
                 form.SetMessage("Something went wrong in the 3D window: " + e.Exception.Message);
             };

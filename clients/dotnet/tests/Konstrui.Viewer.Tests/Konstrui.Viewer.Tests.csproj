@@ -22,6 +22,7 @@
     <ProjectReference Include="../../src/Konstrui.Viewer/Konstrui.Viewer.csproj" ReferenceOutputAssembly="false" Private="false" />
     <!-- Revit's side of the link, which needs nothing of Revit. -->
     <Compile Include="../../../revit/Konstrui.Revit.Window/ViewerProgram.cs" Link="ViewerProgram.cs" />
+    <Compile Include="../../../revit/Konstrui.Revit.Window/WindowShortcuts.cs" Link="WindowShortcuts.cs" />
     <Compile Include="../../src/Konstrui.Engine/JobObject.cs" Link="JobObject.cs" />
   </ItemGroup>
   <ItemGroup>

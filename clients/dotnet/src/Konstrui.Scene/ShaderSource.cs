@@ -6,6 +6,10 @@ public static class ShaderSource
     public const string BuildingVertex = "BuildingVS";
     public const string AnalysisVertex = "AnalysisVS";
     public const string Pixel = "ScenePS";
+    public const string OverlayVertex = "OverlayVS";
+    public const string OverlayPixel = "OverlayPS";
+    public const string LayerVertex = "LayerVS";
+    public const string LayerPixel = "LayerPS";
 
     /// <summary>Shader model 5.0 profiles (Direct3D 11 feature level 11_0).</summary>
     public const string VertexProfile = "vs_5_0";

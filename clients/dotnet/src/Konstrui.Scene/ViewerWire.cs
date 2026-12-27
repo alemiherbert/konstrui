@@ -48,15 +48,41 @@ public enum FromViewer : byte
     SwitchPlace,
     /// <summary>The user wants the model read again.</summary>
     Reload,
+    /// <summary>The user wants the guide.</summary>
+    Help,
     /// <summary>Doing something long (true): do not take silence for a freeze. False when done.</summary>
     Busy,
     /// <summary>The answer to <see cref="ToViewer.Ping"/>, from the thread that draws.</summary>
     Pong,
+    /// <summary>A key pressed in it, named as Revit names keys ("W", "Ctrl+Shift+Tab"): it may be part of a shortcut.</summary>
+    Key,
     TestReply = 200,
 }
 
+/// <summary>
+/// How Revit's own view looks at the model, so the window can open looking the same way. Angles in
+/// radians: yaw 0 looks to project north and grows clockwise, pitch is how far down it looks, and true
+/// north lies this far clockwise from project north.
+/// </summary>
+public sealed record ViewerView(double Yaw, double Pitch, bool Parallel, double TrueNorth);
+
+/// <summary>A view of the Revit file that the window can be turned to, listed under its kind ("Elevations").</summary>
+public readonly record struct NamedView(string Group, string Name, double Yaw, double Pitch);
+
 /// <summary>What one read of the Revit model gave.</summary>
-public sealed record ViewerModel(string Title, TimeSpan Took, string Notes, SceneModel Scene, DisplayMesh Analytical);
+public sealed record ViewerModel(string Title, TimeSpan Took, string Notes, SceneModel Scene, DisplayMesh Analytical, ViewerView? View = null)
+{
+    /// <summary>The Revit file's name.</summary>
+    public string File { get; init; } = "";
+
+    public IReadOnlyList<NamedView> Views { get; init; } = Array.Empty<NamedView>();
+
+    /// <summary>
+    /// How far the levels and grids that show in Revit's view reach, in metres from the scene's origin. They
+    /// are not drawn, but Revit counts them when it centres a view and shows all of it.
+    /// </summary>
+    public SceneBounds Around { get; init; } = SceneBounds.Empty;
+}
 
 /// <summary>How the window should look to match Revit: the views' background and the light or dark theme.</summary>
 public sealed record ViewerLook(byte R, byte G, byte B, bool Dark)
@@ -82,7 +108,7 @@ public sealed record ViewerLook(byte R, byte G, byte B, bool Dark)
 /// </summary>
 public static class ViewerWire
 {
-    public const int Version = 1;
+    public const int Version = 2;
 
     /// <summary>With this set to 1, tests can make the window crash, freeze and report on itself.</summary>
     public const string TestHooksVariable = "KONSTRUI_VIEWER_TEST_HOOKS";
@@ -95,6 +121,17 @@ public static class ViewerWire
         WriteText(s, m.Title);
         WriteLong(s, m.Took.Ticks);
         WriteText(s, m.Notes);
+        WriteArray(s, m.View is { } v ? new[] { v.Yaw, v.Pitch, v.Parallel ? 1 : 0, v.TrueNorth } : Array.Empty<double>());
+        WriteText(s, m.File);
+        WriteLong(s, m.Views.Count);
+        foreach (var n in m.Views)
+        {
+            WriteText(s, n.Group);
+            WriteText(s, n.Name);
+            WriteArray(s, new[] { n.Yaw, n.Pitch });
+        }
+        var (min, max) = m.Around;
+        WriteArray(s, m.Around.IsEmpty ? Array.Empty<float>() : new[] { min.X, min.Y, min.Z, max.X, max.Y, max.Z });
 
         var scene = m.Scene;
         WriteArray(s, new[] { scene.Origin.X, scene.Origin.Y, scene.Origin.Z });
@@ -125,6 +162,18 @@ public static class ViewerWire
         var title = ReadText(s);
         var took = TimeSpan.FromTicks(ReadLong(s));
         var notes = ReadText(s);
+        var look = ReadArray<double>(s, atMost: 4);
+        var view = look.Length == 4 && look.All(double.IsFinite) ? new ViewerView(look[0], look[1], look[2] != 0, look[3]) : null;
+        var file = ReadText(s);
+        var views = new List<NamedView>();
+        for (var left = ReadCount(s); left > 0; left--)
+        {
+            string group = ReadText(s), name = ReadText(s);
+            var along = ReadArray<double>(s, exactly: 2);
+            if (along.All(double.IsFinite)) views.Add(new NamedView(group, name, along[0], along[1]));
+        }
+        var reach = ReadArray<float>(s, atMost: 6);
+        var around = reach.Length == 6 && reach.All(float.IsFinite) ? new SceneBounds(new(reach[0], reach[1], reach[2]), new(reach[3], reach[4], reach[5])) : SceneBounds.Empty;
 
         var o = ReadArray<double>(s, exactly: 3);
         var st = ReadArray<long>(s, exactly: 8);
@@ -146,7 +195,7 @@ public static class ViewerWire
         var elements = ReadArray<int>(s);
         var notDrawn = new string[ReadCount(s)];
         for (var i = 0; i < notDrawn.Length; i++) notDrawn[i] = ReadText(s);
-        return new ViewerModel(title, took, notes, scene, new DisplayMesh(ids, positions, triangles, edges, members, elements, notDrawn));
+        return new ViewerModel(title, took, notes, scene, new DisplayMesh(ids, positions, triangles, edges, members, elements, notDrawn), view) { File = file, Views = views, Around = around };
     }
 
     public static void WriteText(Stream s, string text)
@@ -202,11 +251,11 @@ public static class ViewerWire
         for (var at = 0; at < a.Length; at += Chunk) s.Write(MemoryMarshal.AsBytes(a.AsSpan(at, Math.Min(Chunk, a.Length - at))));
     }
 
-    private static T[] ReadArray<T>(Stream s, int exactly = -1) where T : unmanaged
+    private static T[] ReadArray<T>(Stream s, int exactly = -1, long atMost = int.MaxValue) where T : unmanaged
     {
         var head = ReadLong(s);
         var n = head & 0xFFFFFFFF;
-        if (head >> 32 != Unsafe.SizeOf<T>() || n > Array.MaxLength || (exactly >= 0 && n != exactly))
+        if (head >> 32 != Unsafe.SizeOf<T>() || n > Math.Min(Array.MaxLength, atMost) || (exactly >= 0 && n != exactly))
             throw new InvalidDataException($"An array of {n} elements of {head >> 32} bytes where {(exactly >= 0 ? exactly + " " : "")}{typeof(T).Name} was expected.");
         if (n == 0) return Array.Empty<T>();
         // Grown as the data arrives, so a wrong length cannot claim gigabytes before any data comes.
