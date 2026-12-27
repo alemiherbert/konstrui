@@ -45,11 +45,25 @@ public static class MeshChunker
         if (maxVertices < verticesPerPrimitive || maxVertices > MaxVerticesPerChunk) throw new ArgumentOutOfRangeException(nameof(maxVertices));
         if (indices.Length % verticesPerPrimitive != 0) throw new ArgumentException("Index count is not a whole number of primitives.");
 
+        return Split(indices, verticesPerPrimitive, nodeCount, maxVertices, new Scratch(nodeCount));
+    }
+
+    /// <summary>Working arrays sized to the node count, reusable across many splits of one mesh.</summary>
+    internal sealed class Scratch
+    {
+        public Scratch(int nodeCount) { Local = new int[nodeCount]; Stamp = new int[nodeCount]; }
+        // Local[g] = local index of node g in the current chunk; Stamp[g] = which chunk set it.
+        public readonly int[] Local, Stamp;
+        public int ChunkNo;
+    }
+
+    internal static IReadOnlyList<MeshChunk> Split(ReadOnlySpan<int> indices, int verticesPerPrimitive, int nodeCount, int maxVertices, Scratch scratch)
+    {
+        if (scratch.Local.Length != nodeCount) throw new ArgumentException("Scratch arrays do not match the node count.");
         var chunks = new List<MeshChunk>();
-        // local[g] = local index of node g in the current chunk; stamp[g] = which chunk set it.
-        var local = new int[nodeCount];
-        var stamp = new int[nodeCount];
-        var chunkNo = 1;
+        var local = scratch.Local;
+        var stamp = scratch.Stamp;
+        var chunkNo = ++scratch.ChunkNo;
         var verts = new List<int>();
         var loc = new List<int>();
 
@@ -72,7 +86,7 @@ public static class MeshChunker
             {
                 chunks.Add(new MeshChunk(verts.ToArray(), loc.ToArray(), verticesPerPrimitive));
                 verts.Clear(); loc.Clear();
-                chunkNo++;
+                chunkNo = ++scratch.ChunkNo;
             }
             for (var k = 0; k < verticesPerPrimitive; k++)
             {

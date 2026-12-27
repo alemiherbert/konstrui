@@ -23,11 +23,11 @@ internal static class Ui
         return false;
     }
 
-    /// <summary>Asks for a mesh size with up to four choices; null when cancelled.</summary>
+    /// <summary>Asks for a mesh size; null when cancelled. Revit's dialogs hold four choices, so the four largest sizes are offered.</summary>
     public static int? PickSize(string title, string instruction)
     {
         var d = new TaskDialog(title) { MainInstruction = instruction, CommonButtons = TaskDialogCommonButtons.Cancel };
-        var sizes = BenchPlan.DefaultSizes;
+        var sizes = BenchPlan.DefaultSizes.TakeLast(4).ToArray();
         var ids = new[] { TaskDialogCommandLinkId.CommandLink1, TaskDialogCommandLinkId.CommandLink2, TaskDialogCommandLinkId.CommandLink3, TaskDialogCommandLinkId.CommandLink4 };
         for (var i = 0; i < sizes.Length && i < ids.Length; i++) d.AddCommandLink(ids[i], $"About {sizes[i]:N0} triangles");
         var r = d.Show();
@@ -158,22 +158,33 @@ public sealed class SpeedTestCommand : IExternalCommand
     {
         var app = Ui.AppOrFail(ref message);
         if (app == null || !Ui.HasView(commandData, ref message)) return Result.Failed;
-        var plan = new BenchPlan();
+        var card = GraphicsCard.Find();
+        var budget = BenchPlan.BudgetForGraphicsMemory(card?.DedicatedBytes ?? 0);
+        var plan = new BenchPlan { PreuploadBudgetBytes = budget };
         var view = commandData.Application.ActiveUIDocument.ActiveView;
         var d = new TaskDialog("Konstrui speed test")
         {
             MainInstruction = "Run the display speed test?",
             MainContent =
-                $"It draws {plan.Sizes.Count} mesh sizes from {plan.Sizes[0]:N0} to {plan.Sizes[^1]:N0} triangles in the active view ({view.Name}), " +
-                $"animating each in {Enum.GetValues<FillMode>().Length} ways, and takes a few minutes.\n\n" +
+                $"It animates generated buildings in the active view ({view.Name}) in up to {plan.Cases().Count(c => c.TargetTriangles == plan.Sizes[0])} ways each. " +
+                $"Pre-made frames may use up to {budget >> 20:N0} MB ({GraphicsCard.Describe(card)}). " +
+                $"Revit's own per-vertex methods are left out above {plan.StreamRefillTriangleLimit:N0} triangles, where each draw would take seconds. " +
+                "Revit may stop responding for several seconds while it loads the biggest mesh.\n\n" +
                 "Leave Revit alone while it runs: don't move the view or switch windows. A 3D view at a fixed angle gives the most useful numbers. " +
                 "Press Clear on the Konstrui tab to stop early.\n\nResults go to Documents\\Konstrui.",
-            CommonButtons = TaskDialogCommonButtons.Ok | TaskDialogCommonButtons.Cancel,
-            DefaultButton = TaskDialogResult.Ok,
+            CommonButtons = TaskDialogCommonButtons.Cancel,
         };
-        if (d.Show() != TaskDialogResult.Ok) return Result.Cancelled;
+        var largest = plan.Sizes[^1];
+        d.AddCommandLink(TaskDialogCommandLinkId.CommandLink1, $"About {largest:N0} triangles only", "About a minute or two.");
+        d.AddCommandLink(TaskDialogCommandLinkId.CommandLink2, $"All sizes, {plan.Sizes[0]:N0} to {largest:N0} triangles", "A few minutes.");
+        switch (d.Show())
+        {
+            case TaskDialogResult.CommandLink1: plan = new BenchPlan { Sizes = new[] { largest }, PreuploadBudgetBytes = budget }; break;
+            case TaskDialogResult.CommandLink2: break;
+            default: return Result.Cancelled;
+        }
         app.StopAll();
-        app.StartBench(plan);
+        app.StartBench(plan, card);
         return Result.Succeeded;
     }
 }

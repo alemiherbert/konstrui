@@ -37,7 +37,7 @@ public sealed class App : IExternalApplication
         Add("KonstruiShowMesh", "Show\nmesh", typeof(ShowMeshCommand), "Draws a generated slab building's mesh, coloured and bent by a sway shape.");
         Add("KonstruiAnimate", "Animate", typeof(AnimateCommand), "Starts or stops animating the shape on the mesh that is showing.");
         Add("KonstruiEngineModes", "Engine\nmodes", typeof(EngineModesCommand), "Runs Konstrui's engine for the mode shapes of a generated building and animates the one you pick.");
-        Add("KonstruiSpeedTest", "Speed\ntest", typeof(SpeedTestCommand), "Times drawing and animating meshes from 2,000 to 500,000 triangles in the active view and saves the results.");
+        Add("KonstruiSpeedTest", "Speed\ntest", typeof(SpeedTestCommand), "Times drawing and animating meshes from 2,000 to 5,000,000 triangles in the active view and saves the results.");
         Add("KonstruiClear", "Clear", typeof(ClearCommand), "Removes the drawing and stops any animation or speed test.");
         return Result.Succeeded;
     }
@@ -47,15 +47,16 @@ public sealed class App : IExternalApplication
         Unhook();
         Server.Scene = null;
         Server.ReleaseBuffers();
+        Server.Live.Dispose();
         MeshServer.Unregister();
         Instance = null;
         return Result.Succeeded;
     }
 
-    internal void StartBench(BenchPlan plan)
+    internal void StartBench(BenchPlan plan, GraphicsCard.Info? card = null)
     {
         Bench?.Stop();
-        Bench = new BenchRunner(Server, plan, RevitVersion);
+        Bench = new BenchRunner(Server, plan, RevitVersion) { Card = card };
         Hook();
     }
 
@@ -89,7 +90,11 @@ public sealed class App : IExternalApplication
     {
         if (sender is not UIApplication uiApp) return;
         var uidoc = uiApp.ActiveUIDocument;
-        void Refresh() => uidoc?.RefreshActiveView();
+        void Refresh()
+        {
+            uidoc?.RefreshActiveView();
+            if (Server.Scene is { Animate: true } shown) Server.Live.ScreenUpdate(shown);
+        }
 
         if (Bench != null)
         {

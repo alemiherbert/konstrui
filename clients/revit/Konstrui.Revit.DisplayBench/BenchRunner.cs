@@ -27,6 +27,9 @@ internal sealed class BenchRunner : IFrameObserver
     private long _framesAtPhaseStart;
     private CaseRecorder? _recorder;
 
+    /// <summary>The graphics card found at start, for the results.</summary>
+    public GraphicsCard.Info? Card { get; init; }
+
     public BenchRunner(MeshServer server, BenchPlan plan, string revitVersion)
     {
         _server = server;
@@ -49,7 +52,7 @@ internal sealed class BenchRunner : IFrameObserver
     {
         _recorder?.Frame(startMs, renderMs, fillMs, viewType);
         if (_recorder != null)
-            _frameRows.Add(string.Join(",", _recorder.Case.TargetTriangles, _recorder.Case.Mode, _recorder.Frames,
+            _frameRows.Add(string.Join(",", _recorder.Case.TargetTriangles, _recorder.Case.Mode, _recorder.Case.Shape, _recorder.Frames,
                 F(startMs), F(renderMs), F(fillMs), viewType));
     }
 
@@ -64,11 +67,11 @@ internal sealed class BenchRunner : IFrameObserver
             {
                 if (!_buildings.TryGetValue(@case.TargetTriangles, out var sb))
                     _buildings[@case.TargetTriangles] = sb = SyntheticBuilding.WithAboutTriangles(@case.TargetTriangles);
-                var shape = sb.SwayShape();
+                var shape = @case.Shape == BenchShape.SwayAndSag ? sb.SwayAndSagShape() : sb.SwayShape();
                 var scale = Deformation.SuggestScale(sb.Mesh, shape);
                 _server.Observer = null;
-                _server.Scene = new Scene(sb.Mesh, shape, scale, animate: true, @case.Mode, $"Speed test {@case.TargetTriangles:N0} triangles, {@case.Mode}",
-                    _plan.PreuploadFramesPerCycle);
+                _server.Scene = new Scene(sb.Mesh, shape, scale, animate: true, @case.Mode, $"Speed test {@case.TargetTriangles:N0} triangles, {@case.Label}",
+                    _plan.PreuploadFramesPerCycle, _plan.PreuploadBudgetBytes);
                 _recorder = null; // nothing is recorded during warm-up
                 _pending = new CaseRecorder(@case) { Triangles = sb.Mesh.TriangleCount, Nodes = sb.Mesh.NodeCount };
                 _phase = Phase.Warmup;
@@ -108,7 +111,8 @@ internal sealed class BenchRunner : IFrameObserver
 
         var t = Stopwatch.GetTimestamp();
         refresh();
-        _recorder?.Refresh(Stopwatch.GetElapsedTime(t).TotalMilliseconds);
+        var end = Stopwatch.GetTimestamp();
+        _recorder?.Refresh(Stopwatch.GetElapsedTime(t, end).TotalMilliseconds, end * 1000.0 / Stopwatch.Frequency);
         return true;
     }
 
@@ -123,7 +127,10 @@ internal sealed class BenchRunner : IFrameObserver
         {
             r.UploadMs = gpu.UploadMs;
             r.Chunks = gpu.TriangleChunks;
-            r.PreuploadFrames = gpu.Mode == FillMode.Preuploaded ? gpu.FramesPerCycle : 0;
+            r.PreuploadFrames = BenchPlan.Preuploads(gpu.Mode) ? gpu.StoredFrames : 0;
+            r.MovedWholePercent = gpu.MovedWholePercent;
+            if (BenchPlan.Preuploads(gpu.Mode) && gpu.StoredFrames != gpu.FramesPerCycle)
+                r.Notes.Add($"{gpu.FramesPerCycle}-frame loop from {gpu.StoredFrames} stored frames");
             r.Notes.AddRange(gpu.Notes);
         }
         if (failure != null) r.Notes.Add(failure);
@@ -174,7 +181,7 @@ internal sealed class BenchRunner : IFrameObserver
         File.WriteAllText(summary, sb.ToString());
 
         var frames = new StringBuilder();
-        frames.AppendLine("target_triangles,mode,frame,start_ms,render_ms,fill_ms,view");
+        frames.AppendLine("target_triangles,mode,shape,frame,start_ms,render_ms,fill_ms,view");
         foreach (var row in _frameRows) frames.AppendLine(row);
         File.WriteAllText(Path.Combine(dir, $"display-speed-test-{stamp}-frames.csv"), frames.ToString());
 
@@ -182,6 +189,7 @@ internal sealed class BenchRunner : IFrameObserver
         about.AppendLine($"Konstrui display speed test, {DateTime.Now:yyyy-MM-dd HH:mm}");
         about.AppendLine($"Revit: {RevitVersion}");
         about.AppendLine($"Windows: {Environment.OSVersion.VersionString}, .NET {Environment.Version}, {Environment.ProcessorCount} logical processors");
+        about.AppendLine($"Graphics card: {GraphicsCard.Describe(Card)}");
         about.AppendLine($"Vertex layout: {_server.LayoutReport}");
         about.AppendLine($"Total time: {_total.Elapsed.TotalSeconds:0} s");
         about.AppendLine($"Plan: sizes {string.Join(", ", _plan.Sizes)}; warm-up {_plan.WarmupFrames} frames; up to {_plan.MeasureFrames} frames or {_plan.MeasureTimeLimit.TotalSeconds:0} s per case; " +
@@ -190,7 +198,7 @@ internal sealed class BenchRunner : IFrameObserver
         return summary;
     }
 
-    /// <summary>A short summary for the end-of-test dialog: per size, frames per second in each mode.</summary>
+    /// <summary>A short summary for the end-of-test dialog: per size, screen updates per second in each mode.</summary>
     public string Summary()
     {
         var sb = new StringBuilder();
@@ -200,9 +208,9 @@ internal sealed class BenchRunner : IFrameObserver
             sb.AppendLine($"{first.Triangles:N0} triangles ({first.Nodes:N0} nodes):");
             foreach (var r in g)
             {
-                var fps = r.Interval.PerSecond;
+                var fps = r.ScreenFps;
                 var note = r.Notes.Count > 0 ? "  (" + string.Join("; ", r.Notes) + ")" : "";
-                sb.AppendLine($"   {r.Case.Mode}: {(double.IsFinite(fps) ? fps.ToString("0.0", CultureInfo.InvariantCulture) + " fps" : "no frames")}, " +
+                sb.AppendLine($"   {r.Case.Label}: {(double.IsFinite(fps) ? fps.ToString("0.0", CultureInfo.InvariantCulture) + " fps" : "no frames")}, " +
                               $"draw {Ms(r.Render.Median)}, fill {Ms(r.Fill.Median)}{note}");
             }
         }

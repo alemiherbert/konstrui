@@ -19,6 +19,7 @@ public class SyntheticBuildingTests
     [InlineData(20_000)]
     [InlineData(100_000)]
     [InlineData(500_000)]
+    [InlineData(5_000_000)]
     public void Bench_sizes_land_near_the_target(int target)
     {
         var sb = SyntheticBuilding.WithAboutTriangles(target);
