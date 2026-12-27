@@ -18,15 +18,17 @@ public sealed record LiveFpsSample(double ScreenFps, double DrawsPerSecond, doub
 }
 
 /// <summary>
-/// Works out the live frame rate about once a second while something animates. Not thread-safe:
-/// Revit draws and refreshes on one thread.
+/// Works out the live frame rate about once a second while something animates. Safe to call from
+/// two threads: Revit can draw on its own thread while the add-in asks for refreshes on the main one.
 /// </summary>
 public sealed class LiveFps
 {
+    private readonly object _gate = new();
     private readonly double _windowMs;
     private int _version = -1;
+    private bool _started;
     private double _start;
-    private int _updates, _draws;
+    private int _updates, _draws, _drawsSinceUpdate;
     private double _drawMs, _fillMs;
     private string _view = "";
 
@@ -36,37 +38,51 @@ public sealed class LiveFps
         _windowMs = windowMs;
     }
 
-    /// <summary>One draw of the scene.</summary>
-    public void Draw(double drawMs, double fillMs, string view)
+    /// <summary>One finished draw of scene <paramref name="version"/>.</summary>
+    public void Draw(int version, double drawMs, double fillMs, string view)
     {
-        _draws++;
-        _drawMs += drawMs;
-        _fillMs += fillMs;
-        _view = view;
+        lock (_gate)
+        {
+            if (version != _version)
+            {
+                _version = version;
+                _started = false;
+                _drawsSinceUpdate = 0;
+                Reset(0);
+            }
+            _draws++;
+            _drawsSinceUpdate++;
+            _drawMs += drawMs;
+            _fillMs += fillMs;
+            _view = view;
+        }
     }
 
     /// <summary>
-    /// One finished screen update of scene <paramref name="version"/> at <paramref name="nowMs"/>.
-    /// Returns a sample once a window has passed, otherwise null. A new scene starts a new window
-    /// after its first update, so building its buffers doesn't count as a slow frame.
+    /// One finished refresh of scene <paramref name="version"/> at <paramref name="nowMs"/>. Returns
+    /// a sample once a window has passed, otherwise null. A refresh with no draw since the last one
+    /// is not a screen update. The first update of a scene only starts the clock, so building its
+    /// buffers doesn't count as a slow frame.
     /// </summary>
     public LiveFpsSample? ScreenUpdate(int version, double nowMs)
     {
-        if (version != _version)
+        lock (_gate)
         {
-            _version = version;
+            if (version != _version || _drawsSinceUpdate == 0) return null;
+            _drawsSinceUpdate = 0;
+            if (!_started)
+            {
+                _started = true;
+                Reset(nowMs);
+                return null;
+            }
+            _updates++;
+            var span = nowMs - _start;
+            if (span < _windowMs) return null;
+            var sample = new LiveFpsSample(_updates * 1000.0 / span, _draws * 1000.0 / span, _drawMs / _draws, _fillMs / _draws, _view);
             Reset(nowMs);
-            return null;
+            return sample;
         }
-        // Nothing was drawn (for example another window covers the view): not a frame.
-        if (_draws == 0 && _updates == 0) { _start = nowMs; return null; }
-        _updates++;
-        var span = nowMs - _start;
-        if (span < _windowMs) return null;
-        var n = Math.Max(1, _draws);
-        var sample = new LiveFpsSample(_updates * 1000.0 / span, _draws * 1000.0 / span, _drawMs / n, _fillMs / n, _view);
-        Reset(nowMs);
-        return sample;
     }
 
     private void Reset(double nowMs)

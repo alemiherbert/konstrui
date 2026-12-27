@@ -169,7 +169,7 @@ public sealed class SpeedTestCommand : IExternalCommand
                 $"It animates generated buildings in the active view ({view.Name}) in up to {plan.Cases().Count(c => c.TargetTriangles == plan.Sizes[0])} ways each. " +
                 $"Pre-made frames may use up to {budget >> 20:N0} MB ({GraphicsCard.Describe(card)}). " +
                 $"Revit's own per-vertex methods are left out above {plan.StreamRefillTriangleLimit:N0} triangles, where each draw would take seconds. " +
-                "Revit may stop responding for several seconds while it loads the biggest mesh.\n\n" +
+                "Revit may stop responding for a few seconds while it loads the biggest mesh.\n\n" +
                 "Leave Revit alone while it runs: don't move the view or switch windows. A 3D view at a fixed angle gives the most useful numbers. " +
                 "Press Clear on the Konstrui tab to stop early.\n\nResults go to Documents\\Konstrui.",
             CommonButtons = TaskDialogCommonButtons.Cancel,

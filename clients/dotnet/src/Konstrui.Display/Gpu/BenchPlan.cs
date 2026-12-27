@@ -126,9 +126,8 @@ public sealed class BenchPlan
     /// <summary>True for modes that write normals.</summary>
     public static bool Shaded(FillMode m) => m is FillMode.StreamRefillShaded or FillMode.RawRefillShaded;
 
-    /// <summary>True for modes that write straight into mapped memory.</summary>
-    public static bool Raw(FillMode m) => m is FillMode.RawRefill or FillMode.RawRefillShaded or FillMode.Preuploaded
-        or FillMode.RawRefillParallel or FillMode.RefillLean or FillMode.PreuploadedLean;
+    /// <summary>True for modes that write straight into mapped memory (once, for modes that don't refill).</summary>
+    public static bool Raw(FillMode m) => !StreamRefills(m);
 }
 
 /// <summary>Collects one case's timings, frame by frame.</summary>
