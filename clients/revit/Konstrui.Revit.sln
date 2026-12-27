@@ -1,0 +1,34 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Konstrui.Revit.DisplayBench", "Konstrui.Revit.DisplayBench\Konstrui.Revit.DisplayBench.csproj", "{945570B4-BE8E-4E7F-B832-5536718CE855}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Konstrui.Display", "..\dotnet\src\Konstrui.Display\Konstrui.Display.csproj", "{8B66A44B-D233-4D39-B683-D38AF93C71E4}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Konstrui.Engine", "..\dotnet\src\Konstrui.Engine\Konstrui.Engine.csproj", "{C01D3922-DCDC-4208-A133-CCD6A9F6115A}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{945570B4-BE8E-4E7F-B832-5536718CE855}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{945570B4-BE8E-4E7F-B832-5536718CE855}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{945570B4-BE8E-4E7F-B832-5536718CE855}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{945570B4-BE8E-4E7F-B832-5536718CE855}.Release|Any CPU.Build.0 = Release|Any CPU
+		{8B66A44B-D233-4D39-B683-D38AF93C71E4}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{8B66A44B-D233-4D39-B683-D38AF93C71E4}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{8B66A44B-D233-4D39-B683-D38AF93C71E4}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{8B66A44B-D233-4D39-B683-D38AF93C71E4}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C01D3922-DCDC-4208-A133-CCD6A9F6115A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C01D3922-DCDC-4208-A133-CCD6A9F6115A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C01D3922-DCDC-4208-A133-CCD6A9F6115A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C01D3922-DCDC-4208-A133-CCD6A9F6115A}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal
