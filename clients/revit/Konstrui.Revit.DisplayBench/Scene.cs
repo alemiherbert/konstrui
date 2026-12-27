@@ -41,7 +41,10 @@ internal sealed class Scene
         {
             Array.Fill(Bands, (byte)(Map.Bands / 2));
         }
+        _bounds = FindBounds();
     }
+
+    private readonly (float, float, float, float, float, float) _bounds;
 
     public DisplayMesh Mesh { get; }
     public NodalField? Shape { get; }
@@ -69,8 +72,13 @@ internal sealed class Scene
     /// <summary>Line colour for edges and members.</summary>
     public static readonly Rgb LineColor = new(40, 40, 40);
 
-    /// <summary>Bounds in feet, including the largest movement in any direction.</summary>
-    public (float MinX, float MinY, float MinZ, float MaxX, float MaxY, float MaxZ) BoundsFeet()
+    /// <summary>
+    /// Bounds in feet, including the largest movement in any direction. Found once: Revit asks on
+    /// every draw, and looking at every node each time is slow on meshes with millions of them.
+    /// </summary>
+    public (float MinX, float MinY, float MinZ, float MaxX, float MaxY, float MaxZ) BoundsFeet() => _bounds;
+
+    private (float, float, float, float, float, float) FindBounds()
     {
         var b = Mesh.Bounds();
         var pad = Shape == null ? 0 : Scale * Shape.MaxMagnitude();

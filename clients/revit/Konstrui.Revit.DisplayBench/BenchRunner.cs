@@ -108,7 +108,8 @@ internal sealed class BenchRunner : IFrameObserver
 
         var t = Stopwatch.GetTimestamp();
         refresh();
-        _recorder?.Refresh(Stopwatch.GetElapsedTime(t).TotalMilliseconds);
+        var end = Stopwatch.GetTimestamp();
+        _recorder?.Refresh(Stopwatch.GetElapsedTime(t, end).TotalMilliseconds, end * 1000.0 / Stopwatch.Frequency);
         return true;
     }
 
@@ -190,7 +191,7 @@ internal sealed class BenchRunner : IFrameObserver
         return summary;
     }
 
-    /// <summary>A short summary for the end-of-test dialog: per size, frames per second in each mode.</summary>
+    /// <summary>A short summary for the end-of-test dialog: per size, screen updates per second in each mode.</summary>
     public string Summary()
     {
         var sb = new StringBuilder();
@@ -200,7 +201,7 @@ internal sealed class BenchRunner : IFrameObserver
             sb.AppendLine($"{first.Triangles:N0} triangles ({first.Nodes:N0} nodes):");
             foreach (var r in g)
             {
-                var fps = r.Interval.PerSecond;
+                var fps = r.ScreenFps;
                 var note = r.Notes.Count > 0 ? "  (" + string.Join("; ", r.Notes) + ")" : "";
                 sb.AppendLine($"   {r.Case.Mode}: {(double.IsFinite(fps) ? fps.ToString("0.0", CultureInfo.InvariantCulture) + " fps" : "no frames")}, " +
                               $"draw {Ms(r.Render.Median)}, fill {Ms(r.Fill.Median)}{note}");

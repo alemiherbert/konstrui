@@ -34,6 +34,9 @@ internal sealed class MeshServer : IDirectContext3DServer
 
     public IFrameObserver? Observer { get; set; }
 
+    /// <summary>The live frame-rate log.</summary>
+    public LiveFpsLog Live { get; } = new();
+
     /// <summary>The last failure inside a draw; drawing stops until a new scene is set.</summary>
     public string? LastError { get; private set; }
 
@@ -108,7 +111,9 @@ internal sealed class MeshServer : IDirectContext3DServer
         }
         FrameCount++;
         var renderMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
-        Observer?.OnFrame(start * 1000.0 / Stopwatch.Frequency, renderMs, fillMs, view.GetType().Name);
+        var viewType = view.GetType().Name;
+        Live.Draw(renderMs, fillMs, viewType);
+        Observer?.OnFrame(start * 1000.0 / Stopwatch.Frequency, renderMs, fillMs, viewType);
     }
 
     /// <summary>Drops the graphics buffers (they are rebuilt on the next draw).</summary>

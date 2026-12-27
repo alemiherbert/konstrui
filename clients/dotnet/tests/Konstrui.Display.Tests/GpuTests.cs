@@ -160,7 +160,11 @@ public class GpuTests
     {
         var p = new BenchPlan();
         var cases = p.Cases();
-        Assert.Equal(BenchPlan.DefaultSizes.Length * Enum.GetValues<FillMode>().Length, cases.Count);
+        // Every size in every mode, except the two per-vertex stream modes at 5 million triangles.
+        Assert.Equal(BenchPlan.DefaultSizes.Length * Enum.GetValues<FillMode>().Length - 2, cases.Count);
+        Assert.Equal(new[] { FillMode.Static, FillMode.RawRefill, FillMode.RawRefillShaded, FillMode.Preuploaded },
+            cases.Where(c => c.TargetTriangles == 5_000_000).Select(c => c.Mode));
+        Assert.Equal(6, cases.Count(c => c.TargetTriangles == 500_000));
         Assert.Equal(cases.Count, cases.Distinct().Count());
         Assert.Equal(new BenchCase(2_000, FillMode.Static), cases[0]);
         Assert.True(BenchPlan.RefillsEveryFrame(FillMode.RawRefillShaded));
@@ -168,6 +172,39 @@ public class GpuTests
         Assert.True(BenchPlan.Shaded(FillMode.StreamRefillShaded));
         Assert.True(BenchPlan.Raw(FillMode.Preuploaded));
         Assert.False(BenchPlan.Raw(FillMode.StreamRefill));
+    }
+
+    [Fact]
+    public void Live_fps_counts_screen_updates_not_draws()
+    {
+        var f = new LiveFps(1000);
+        // A new scene's first update (which builds the buffers) only starts the clock.
+        f.Draw(900, 800, "View3D");
+        Assert.Null(f.ScreenUpdate(1, 5_000));
+        LiveFpsSample? s = null;
+        for (var i = 1; i <= 20; i++)
+        {
+            Assert.Null(s);
+            f.Draw(4, 3, "View3D");
+            f.Draw(2, 1, "View3D");
+            s = f.ScreenUpdate(1, 5_000 + i * 50);
+        }
+        Assert.NotNull(s);
+        Assert.Equal(20, s!.ScreenFps, 6);
+        Assert.Equal(40, s.DrawsPerSecond, 6);
+        Assert.Equal(3, s.DrawMs, 6);
+        Assert.Equal(2, s.FillMs, 6);
+        Assert.Equal("14:05:09    20.0 fps    5,068,800 triangles  RawRefill           draw     3.0 ms  fill     2.0 ms  View3D",
+            s.Line(new DateTime(2026, 12, 27, 14, 5, 9), 5_068_800, FillMode.RawRefill));
+
+        // Updates slower than the window each give their own line; a new scene starts again.
+        f.Draw(1, 0, "View3D");
+        Assert.Equal(0.5, f.ScreenUpdate(1, 8_000)!.ScreenFps, 6);
+        f.Draw(1, 0, "View3D");
+        Assert.Null(f.ScreenUpdate(2, 20_000));
+        // Refreshes that drew nothing are not frames.
+        Assert.Null(f.ScreenUpdate(2, 30_000));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new LiveFps(0));
     }
 
     [Fact]
@@ -185,13 +222,15 @@ public class GpuTests
     {
         var r = new CaseRecorder(new BenchCase(20_000, FillMode.RawRefill)) { Triangles = 19_200, Nodes = 9_000, Chunks = 1, UploadMs = 3.5 };
         for (var i = 0; i < 11; i++) r.Frame(i * 20.0, 4.0, 1.0, i % 2 == 0 ? "View3D" : "ViewPlan");
-        r.Refresh(0.5);
+        Assert.True(double.IsNaN(r.ScreenFps));
+        for (var i = 0; i < 5; i++) r.Refresh(0.5, 100 + i * 40.0); // 5 updates, 40 ms apart, while draws were 20 ms apart
+        Assert.Equal(25, r.ScreenFps, 6);
         r.Notes.Add("has \"quotes\"");
         Assert.Equal(11, r.Frames);
         Assert.Equal(10, r.Intervals.Count);
         Assert.Equal(50, r.Interval.PerSecond, 6);
         var row = r.CsvRow();
-        Assert.StartsWith("20000,RawRefill,19200,9000,1,11,50,20,20,4,4,1,1,0.5,3.5,0,", row);
+        Assert.StartsWith("20000,RawRefill,19200,9000,1,11,25,50,20,20,4,4,1,1,0.5,3.5,0,", row);
         Assert.EndsWith(",\"View3D ViewPlan\",\"has \"\"quotes\"\"\"", row);
         Assert.Equal(CaseRecorder.CsvHeader.Split(',').Length, row.Split(',').Length);
     }

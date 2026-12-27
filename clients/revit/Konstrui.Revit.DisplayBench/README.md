@@ -32,16 +32,25 @@ To remove it, delete `Konstrui.DisplayBench.addin` and the `Konstrui.DisplayBenc
 
 | Button | What it does |
 |---|---|
-| Show mesh | Draws a generated slab-and-column building (2,000 to 500,000 triangles), bent by a sway shape and coloured in 12 bands by how far each point moves. |
+| Show mesh | Draws a generated slab-and-column building (20,000 to 5,000,000 triangles), bent by a sway shape and coloured in 12 bands by how far each point moves. |
 | Animate | Starts or stops the sway animation on the mesh that is showing (or on a 20,000-triangle building). |
 | Engine modes | Runs Konstrui's engine (modal analysis, 6 modes) on a 3 × 3-bay, 5-storey building and animates the mode you pick. |
 | Speed test | Times every mesh size in every buffer method in the active view and saves the results. |
 | Clear | Removes the drawing and stops any animation or speed test. |
 
+## Watching the live frame rate
+
+While something animates (**Animate**, **Engine modes** or **Speed test**), the add-in writes the
+frame rate about once a second to `Documents\Konstrui\live-fps.log`. To see it in a terminal:
+
+```
+powershell -ExecutionPolicy Bypass -File clients\revit\Konstrui.Revit.DisplayBench\watch-fps.ps1
+```
+
 ## Running the speed test
 
 1. Open a project (an empty one first, then one of your real projects) and a 3D view.
-2. Press **Speed test** and **OK**. Leave Revit alone until the results dialog appears: moving
+2. Press **Speed test** and choose 5,000,000 triangles only, or all sizes. Leave Revit alone until the results dialog appears: moving
    the view or switching windows changes the numbers. It takes a few minutes; a slow case stops
    after 8 seconds.
 3. The results are in `Documents\Konstrui`:
@@ -56,7 +65,11 @@ Send those three files back, with your graphics card's model (Task Manager → P
 
 Each case shows the animated building and, after 10 warm-up frames, times up to 180 frames:
 
-- **fps** and **interval**: time between Revit's redraws of the view, the real frame rate.
+- **screen_fps**: screen updates per second, the real frame rate. The results dialog and the live
+  log show this one.
+- **draw_fps** and **interval**: from the middle gap between draw calls. Revit usually draws twice,
+  close together, per screen update, so this reads higher than what you see. (Files saved before
+  this column was added call it `fps` and have no `screen_fps`.)
 - **render**: time inside Konstrui's drawing code per frame.
 - **fill**: part of render spent writing the moving mesh into graphics buffers.
 - **upload**: time to build all buffers the first time (the first-draw target).
@@ -72,6 +85,9 @@ The six buffer methods:
 | RawRefill | The same, written straight into the buffer memory. |
 | StreamRefillShaded / RawRefillShaded | As above, plus normals for lit faces. |
 | Preuploaded | Up to 24 frames built once (within 768 MB); each frame only picks one. |
+
+The two Stream methods are left out above 1,000,000 triangles: they take about 0.5 s per draw at
+500,000 and grow in step with the mesh.
 
 Raw writing first checks how Revit lays out one vertex in memory by writing a known vertex and
 reading it back. If the layout isn't recognised, raw cases fall back to Revit's objects and say
