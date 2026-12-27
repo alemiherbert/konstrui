@@ -104,14 +104,35 @@ what would have happened and why it didn't.
 in compression, which is safe").
 
 **`verdict`**: the end of a check: `test` (`η ≤ 1`), `outcome`, and the `pass` and `fail` texts.
-The text printed is the one the outcome picks.
+The text printed is the one the outcome picks. The test is always the check's utilisation symbol
+followed by `≤ 1`; a checker refuses any other threshold.
+
+A decision branch can carry `"stop": true` instead of `sets`. It marks a case the engine does not
+cover (a Class 4 section, a slender web, high shear, a section outside the buckling-curve table).
+If that branch is taken, the check ends there with result `stopped`, and nothing after it is
+worked out. A check that cannot be evaluated is never reported as a pass.
+
+Every number in a trace is finite. NaN and Infinity are not JSON, and a writer must refuse them
+(Python: `allow_nan=False`) rather than write them.
 
 ## Results and summary
 
 Each check's `result` has the verdict (`pass`, `fail`, `info` for a check that rates nothing,
 such as classification, or `stopped` when a branch ends the check, such as a Class 4 section),
-the line printed, and the utilisation symbol and value. The member's `summary` names the check
-with the highest utilisation.
+the line printed, and the utilisation symbol and value. A `pass` or `fail` result carries a
+utilisation; `info` and `stopped` results carry none.
+
+The member's `summary` follows one rule, in this order:
+
+1. `fail` if any check failed;
+2. otherwise `stopped` if any check stopped, or if no check is rated;
+3. otherwise `pass`.
+
+`governing` and `utilisation` name the rated check with the highest utilisation, or are `null`
+when no check is rated. A member with one stopped check never shows as passing, whatever the
+other utilisations are. The worksheet and the Word report follow the same rule: each check that
+can stop sets a hidden `Stop_n` flag, so a rerun in Calcpad or Calcpad for Word that takes a stop
+branch prints STOPPED for that check and the member, not PASS.
 
 ## What is drawn from it
 
@@ -124,9 +145,12 @@ with the highest utilisation.
 ## Checks on a trace
 
 `design/tools/phase0/validate.py` checks a trace against the schema, then redoes it: every calc is
-evaluated again from its `uses`, every `uses` entry must match the input or earlier step it names,
-every decision's tests must pick the branch recorded, every verdict must match its test, and the
-summary must name the right check. The C# design engine will run the same checks in its tests.
+evaluated again from its `uses`, every `uses` entry must match the input or earlier step it names
+(value and unit), every decision's tests must pick the branch recorded, every verdict must match its
+test and the check's result, step numbers must run 1 to n with nothing after the end of a check,
+symbols are defined once, ids and combinations must exist, and the summary must follow the rule
+above. `design/tools/phase0/test_phase0.py` tampers with traces and inputs to show each of these
+is caught. The C# design engine will run the same checks in its tests.
 
 ## Versioning
 

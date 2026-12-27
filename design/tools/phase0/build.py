@@ -75,7 +75,7 @@ def main():
         trace = make()
         trace["run"]["annex"]["sha256"] = digest
         with open(os.path.join(OUT, f"{name}.trace.json"), "w", encoding="utf8") as f:
-            json.dump(trace, f, ensure_ascii=False, indent=2)
+            json.dump(trace, f, ensure_ascii=False, indent=2, allow_nan=False)
             f.write("\n")
         member = trace["members"][0]
         with open(os.path.join(OUT, f"{name}.cpd"), "w", encoding="utf8") as f:

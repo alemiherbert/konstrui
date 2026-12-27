@@ -14,14 +14,14 @@
   },
   "$defs": {
     "symbol": {
-      "description": "A Calcpad variable name: letters (Greek allowed), digits, an underscore before the subscript, commas inside the subscript.",
+      "description": "A Calcpad variable name: letters (Greek allowed), digits and primes, an underscore before the subscript, commas and points inside the subscript.",
       "type": "string",
-      "pattern": "^[A-Za-zΑ-Ωα-ω][A-Za-zΑ-Ωα-ω0-9]*(_[A-Za-zΑ-Ωα-ω0-9,.′]+)?$"
+      "pattern": "^[A-Za-zΑ-Ωα-ωϑϕ][A-Za-zΑ-Ωα-ωϑϕ0-9′]*(_[A-Za-zΑ-Ωα-ωϑϕ0-9′]+([,.][A-Za-zΑ-Ωα-ωϑϕ0-9′]+)*)?$"
     },
     "unit": {
-      "description": "A Calcpad unit, or empty for a number with no unit.",
+      "description": "A Calcpad unit, or empty for a number with no unit: unit names with optional powers, joined by * or / (kN, kNm, cm^4, kN/m, N/mm^2, m^-1).",
       "type": "string",
-      "pattern": "^([A-Za-z]+(\\^[0-9]+)?)?$"
+      "pattern": "^([A-Za-zμΩ°]+(\\^-?[0-9]+)?([*/][A-Za-zμΩ°]+(\\^-?[0-9]+)?)*)?$"
     },
     "formula": {"description": "One Calcpad expression, using ; between function arguments.", "type": "string", "minLength": 1},
     "clause": {"type": "string"},
@@ -90,11 +90,14 @@
         "checks": {"type": "array", "items": {"$ref": "#/$defs/check"}},
         "summary": {
           "type": "object", "required": ["governing", "utilisation", "verdict"], "additionalProperties": false,
+          "description": "pass only if every rated check passes and none stopped; fail if any check fails; otherwise stopped.",
           "properties": {
             "governing": {"type": ["string", "null"], "description": "Id of the check with the highest utilisation."},
             "utilisation": {"type": ["number", "null"]},
             "verdict": {"enum": ["pass", "fail", "stopped"]}
-          }
+          },
+          "if": {"properties": {"verdict": {"enum": ["pass", "fail"]}}},
+          "then": {"properties": {"governing": {"type": "string"}, "utilisation": {"type": "number"}}}
         }
       }
     },
@@ -163,7 +166,10 @@
               "type": "object", "required": ["symbol", "value"], "additionalProperties": false,
               "properties": {"symbol": {"$ref": "#/$defs/symbol"}, "value": {"type": "number"}}
             }
-          }
+          },
+          "if": {"properties": {"verdict": {"enum": ["pass", "fail"]}}},
+          "then": {"required": ["utilisation"]},
+          "else": {"not": {"required": ["utilisation"]}}
         }
       }
     },
@@ -202,7 +208,9 @@
            "branches": {"type": "array", "minItems": 2, "items": {
              "type": "object", "required": ["text"], "additionalProperties": false,
              "properties": {"test": {"$ref": "#/$defs/formula"}, "text": {"type": "string"},
-                            "sets": {"type": "array", "items": {"$ref": "#/$defs/set"}}}}},
+                            "sets": {"type": "array", "items": {"$ref": "#/$defs/set"}},
+                            "stop": {"const": true, "description": "Taking this branch ends the check: its result is stopped and no step follows."}},
+             "not": {"required": ["stop", "sets"]}}},
            "chosen": {"type": "integer", "minimum": 0}, "clause": {"$ref": "#/$defs/clause"}}},
         {"type": "object", "required": ["n", "kind", "text"], "additionalProperties": false,
          "properties": {"n": {"type": "integer", "minimum": 1}, "kind": {"const": "note"}, "text": {"type": "string"}, "clause": {"$ref": "#/$defs/clause"}}},

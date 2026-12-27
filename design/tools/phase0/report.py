@@ -156,11 +156,18 @@ def long_formula(formula, uses):
     return len(cp.text(node)) + len(shown) > 125
 
 
-def decision_block(step):
-    src = "\n".join(sheet.decision_lines(step, indent=" "))
+def decision_block(step, flag=None, first=False):
+    lines = sheet.decision_lines(step, indent=" ", flag=flag)
+    if flag and first:
+        lines = sheet.flag_lines(flag) + lines
+    src = "\n".join(lines)
     clause = f" ({step['clause']})" if step.get("clause") else ""
     b = step["branches"][step["chosen"]]
-    body = para(rich(f"{step['label']}{clause}", italic=True)) + para(rich(b["text"]))
+    if b.get("stop"):
+        said = para(rich("STOPPED - " + b["text"], colour="C00000"), shade="FFEEEE")
+    else:
+        said = para(rich(b["text"]))
+    body = para(rich(f"{step['label']}{clause}", italic=True)) + said
     for item in b.get("sets", []):
         if "formula" in item:
             uses = [u for u in step["uses"] if u["symbol"] in cp.names(cp.parse(item["formula"]))]
@@ -171,8 +178,8 @@ def decision_block(step):
     return block_control(src, body)
 
 
-def verdict_block(step):
-    src = "\n".join(sheet.verdict_lines(step, indent=" "))
+def verdict_block(step, flags=()):
+    src = "\n".join(sheet.verdict_lines(step, indent=" ", flags=flags))
     if step["outcome"]:
         body = para(rich(step["pass"], colour="008000"), shade="F0FFF0")
     else:
@@ -180,7 +187,7 @@ def verdict_block(step):
     return block_control(src, body)
 
 
-def step_xml(step):
+def step_xml(step, flag=None, first=False, flags=()):
     k = step["kind"]
     if k == "calc":
         return calc_paragraph(step)
@@ -192,10 +199,24 @@ def step_xml(step):
         math = cp._var(step["symbol"]) + cp._r(" = " + cp.show_number(step["result"]))
         return para(run(f"{step['label']}, {step['table']}, {step['key']}: ") + inline_control(src, math) + unit_run(step["unit"]))
     if k == "decision":
-        return decision_block(step)
+        return decision_block(step, flag, first)
     if k == "verdict":
-        return verdict_block(step)
+        return verdict_block(step, flags)
     raise ValueError(k)
+
+
+def check_xml(member, check, number):
+    """A check's steps; the first decision that can stop also sets the check's stop flag to 0."""
+    flag = sheet.stop_flag(check, number)
+    flags = sheet.check_flags(member, number)
+    out, first = [], True
+    for s in check["steps"]:
+        can_stop = s["kind"] == "decision" and any(b.get("stop") for b in s["branches"])
+        out.append(step_xml(s, flag, first and can_stop, flags))
+        first = first and not can_stop
+    if check["result"]["verdict"] == "stopped" and not flag:
+        out.append(para(rich(check["result"]["text"], colour="C00000"), shade="FFEEEE"))
+    return out
 
 
 def summary_block(member):
@@ -209,17 +230,26 @@ def summary_block(member):
         trs += ("<w:tr>" + cell(c["title"]) + cell(c["clause"]) +
                 cell(cp.show_number(c["result"]["utilisation"]["value"])) +
                 cell("PASS" if ok else "FAIL", bold=True, colour="008000" if ok else "C00000") + "</w:tr>")
+    for c in member["checks"]:
+        if c["result"]["verdict"] == "stopped":
+            trs += ("<w:tr>" + cell(c["title"]) + cell(c["clause"]) + cell("-") +
+                    cell("STOPPED", bold=True, colour="C00000") + "</w:tr>")
     tbl = ('<w:tbl><w:tblPr><w:tblStyle w:val="GridTable1Light"/><w:tblW w:w="5000" w:type="pct"/></w:tblPr>'
            '<w:tblGrid><w:gridCol w:w="4200"/><w:gridCol w:w="2800"/><w:gridCol w:w="1900"/><w:gridCol w:w="1300"/></w:tblGrid>'
            f"{trs}</w:tbl>")
     s = member["summary"]
-    worst = next(c for c in member["checks"] if c["id"] == s["governing"])
-    line = para(run("Governing utilisation: ") +
-                f"<m:oMath>{cp._var('η_max')}{cp._r(' = ' + cp.show_number(s['utilisation']))}</m:oMath>" +
-                run(f" ({worst['title'].lower()})"))
+    if s["governing"]:
+        worst = next(c for c in member["checks"] if c["id"] == s["governing"])
+        line = para(run("Governing utilisation: ") +
+                    f"<m:oMath>{cp._var('η_max')}{cp._r(' = ' + cp.show_number(s['utilisation']))}</m:oMath>" +
+                    run(f" ({worst['title'].lower()})"))
+    else:
+        line = para(run("No check was rated."))
     ok = s["verdict"] == "pass"
-    verdict = para(run("PASS - The member passes every check" if ok else "FAIL - The member fails at least one check",
-                       colour="008000" if ok else "C00000"), shade="F0FFF0" if ok else "FFEEEE")
+    text = {"pass": "PASS - The member passes every check",
+            "fail": "FAIL - The member fails at least one check",
+            "stopped": "STOPPED - At least one check stopped, so the member does not pass"}[s["verdict"]]
+    verdict = para(run(text, colour="008000" if ok else "C00000"), shade="F0FFF0" if ok else "FFEEEE")
     return block_control(src, tbl + line + verdict)
 
 
@@ -333,7 +363,7 @@ def write(trace: dict, member: dict, template: str, out_path: str, extra: dict):
         note = sheet.combination_note(trace, check)
         if note:
             calc.append(para(rich(note, italic=True)))
-        calc += [step_xml(s) for s in check["steps"]]
+        calc += check_xml(member, check, member["checks"].index(check) + 1)
     _replace_after(body, "Calculations", calc)
     i = _heading_index(body, "Results and conclusions")
     target = body[i + 1]

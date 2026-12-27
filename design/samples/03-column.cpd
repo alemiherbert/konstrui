@@ -28,8 +28,8 @@
 'Moment shape factor C1 (SCI NCCI SN003b, Table 3.1, end moments, ψ = 0, k = 1): 'C_1 = ? {1.77}
 '<b>Loads</b>
 'Design axial force, compression (analysis, C2, x = 4.5 m): 'N_Ed = ? {1400}kN
-'Design moment at the top, major axis (analysis, C2, x = 4.5 m): 'M_y,Ed = ? {37.889}kNm
-'Design moment at the base, major axis (analysis, C2, x = 0 m): 'M_y,Ed,b = ? {0}kNm
+'Design moment, major axis, the larger end (top) (analysis, C2, x = 4.5 m): 'M_y,Ed = ? {37.889}kNm
+'Design moment at the other end (base), + for single curvature (analysis, C2, x = 0 m): 'M_y,Ed,b = ? {0}kNm
 '<h4>1. Cross-section classification (5.5, Table 5.2)</h4>
 'Material factor (Table 5.2): 'ε = sqrt(235MPa/f_y)
 'Flange outstand (Table 5.2 (sheet 2)): 'c_f = (b - t_w - 2*r)/2|mm
@@ -68,6 +68,9 @@
 'Section class, the higher of flange and web (5.5.2(6)): 'Cl = max(Cl_f; Cl_w)
 '<h4>2. Cross-section: axial force and bending (6.2.9)</h4>
 '<small>Combination C2: 1.25G + 1.5Q (ULS, EN 1990 eq. 6.10b), at x = 4.5 m (top)</small>
+#hide
+Stop_2 = 0
+#show
 '<i>Which section modulus? (6.2.5(2))</i>
 #if Cl ≤ 2
 	'Class 1 or 2: use the plastic modulus.
@@ -76,7 +79,11 @@
 	'Class 3: use the elastic modulus.
 	'Section modulus used: 'W_y = W_el,y|cm^3
 #else
-	'Class 4: effective section properties to EN 1993-1-5 are needed; these checks stop here.
+	'<p style="color:#C00000;background-color:#FFEEEE">STOPPED - Class 4: effective section properties to EN 1993-1-5 are needed; these checks stop here.</p>
+#hide
+Stop_2 = 1
+W_y = W_pl,y|cm^3
+#show
 #end if
 'Design plastic resistance to compression (6.2.4(2), eq. 6.10): 'N_pl,Rd = A_a*f_y/γ_M0|kN
 'Design plastic moment resistance (6.2.5(2), eq. 6.13): 'M_pl,y,Rd = W_y*f_y/γ_M0|kNm
@@ -91,23 +98,28 @@
 'Web share of the area, not more than 0.5 (6.2.9.1(5)): 'a_w = min((A_a - 2*b*t_f)/A_a; 0.5)
 'Moment resistance reduced for axial force (6.2.9.1(5), eq. 6.36): 'M_N,y,Rd = min(M_pl,y,Rd*(1 - n)/(1 - 0.5*a_w); M_pl,y,Rd)|kNm
 'Cross-section utilisation (6.2.9.1(2), eq. 6.31): 'η_NM = max(n; M_y,Ed/M_N,y,Rd)
-#if η_NM ≤ 1
+#if Stop_2 ≡ 1
+	'<p style="color:#C00000;background-color:#FFEEEE">STOPPED - This check, or one it builds on, stopped, so it does not pass</p>
+#else if η_NM ≤ 1
 	'<p class="ok">PASS - Axial force and moment within the section resistance</p>
 #else
 	'<p style="color:#C00000;background-color:#FFEEEE">FAIL - Axial force and moment exceed the section resistance</p>
 #end if
 '<h4>3. Flexural buckling (6.3.1)</h4>
 '<small>Combination C2: 1.25G + 1.5Q (ULS, EN 1990 eq. 6.10b), at x = 2.25 m (whole length)</small>
+#hide
+Stop_3 = 0
+#show
 'Characteristic resistance to compression (6.3.1.2(1)): 'N_Rk = A_a*f_y|kN
 'Elastic critical force about y-y (6.3.1.2(1)): 'N_cr,y = π^2*E*I_y/L_cr,y^2|kN
 'Elastic critical force about z-z (6.3.1.2(1)): 'N_cr,z = π^2*E*I_z/L_cr,z^2|kN
 'Non-dimensional slenderness about y-y (6.3.1.2(1), eq. 6.49): 'λ_y = sqrt(N_Rk/N_cr,y)
 'Non-dimensional slenderness about z-z (6.3.1.2(1), eq. 6.49): 'λ_z = sqrt(N_Rk/N_cr,z)
 '<i>Can flexural buckling be ignored? (6.3.1.2(4))</i>
-#if or(λ_z ≤ 0.2; N_Ed ≤ 0.04*N_cr,z)
-	'Yes: λ ≤ 0.2 or N_Ed ≤ 0.04·N_cr.
+#if or(max(λ_y; λ_z) ≤ 0.2; N_Ed ≤ 0.04*min(N_cr,y; N_cr,z))
+	'Yes: λ ≤ 0.2 or N_Ed ≤ 0.04·N_cr about both axes; χ is worked out anyway and is 1 or close to it.
 #else
-	'No: λ_z &gt; 0.2 and N_Ed &gt; 0.04·N_cr,z, so work out χ.
+	'No: λ &gt; 0.2 and N_Ed &gt; 0.04·N_cr about at least one axis, so work out χ.
 #end if
 '<i>Which buckling curves for a rolled I or H section? (Table 6.2 and Table 6.1)</i>
 #if and(h/b > 1.2; t_f ≤ 40mm)
@@ -119,7 +131,12 @@
 	'Imperfection factor, y-y: 'α_y = 0.34
 	'Imperfection factor, z-z: 'α_z = 0.49
 #else
-	'Outside these rows: choose the curves by hand from Table 6.2.
+	'<p style="color:#C00000;background-color:#FFEEEE">STOPPED - Outside these rows: the curves must be chosen by hand from Table 6.2; this check stops here.</p>
+#hide
+Stop_3 = 1
+α_y = 0.21
+α_z = 0.34
+#show
 #end if
 'Value to find χ_y (6.3.1.2(1)): 'Φ_y = 0.5*(1 + α_y*(λ_y - 0.2) + λ_y^2)
 'Reduction factor about y-y, not more than 1 (6.3.1.2(1), eq. 6.49): 'χ_y = min(1/(Φ_y + sqrt(Φ_y^2 - λ_y^2)); 1)
@@ -128,7 +145,9 @@
 'Buckling resistance about y-y (6.3.1.1(3), eq. 6.47): 'N_b,y,Rd = χ_y*N_Rk/γ_M1|kN
 'Buckling resistance about z-z (6.3.1.1(3), eq. 6.47): 'N_b,z,Rd = χ_z*N_Rk/γ_M1|kN
 'Buckling utilisation, the larger axis (6.3.1.1(1), eq. 6.46): 'η_b = max(N_Ed/N_b,y,Rd; N_Ed/N_b,z,Rd)
-#if η_b ≤ 1
+#if Stop_3 ≡ 1
+	'<p style="color:#C00000;background-color:#FFEEEE">STOPPED - This check, or one it builds on, stopped, so it does not pass</p>
+#else if η_b ≤ 1
 	'<p class="ok">PASS - Axial force below buckling resistance</p>
 #else
 	'<p style="color:#C00000;background-color:#FFEEEE">FAIL - Axial force exceeds buckling resistance</p>
@@ -164,7 +183,9 @@
 'Modified reduction factor (6.3.2.3(2), eq. 6.58): 'χ_LT,mod = min(χ_LT/f; 1; 1/λ_LT^2)
 'Buckling resistance moment (6.3.2.1(3), eq. 6.55): 'M_b,Rd = χ_LT,mod*W_y*f_y/γ_M1|kNm
 'Lateral-torsional buckling utilisation (6.3.2.1(1), eq. 6.54): 'η_LT = M_y,Ed/M_b,Rd
-#if η_LT ≤ 1
+#if Stop_2 ≡ 1
+	'<p style="color:#C00000;background-color:#FFEEEE">STOPPED - This check, or one it builds on, stopped, so it does not pass</p>
+#else if η_LT ≤ 1
 	'<p class="ok">PASS - Moment below buckling resistance moment</p>
 #else
 	'<p style="color:#C00000;background-color:#FFEEEE">FAIL - Moment exceeds buckling resistance moment</p>
@@ -173,7 +194,7 @@
 '<small>Combination C2: 1.25G + 1.5Q (ULS, EN 1990 eq. 6.10b), at x = 4.5 m (whole length)</small>
 'Open I section, not restrained against twisting along its length, so it is susceptible to torsional deformation: use Table B.2. (Annex B, Table B.2)
 'M_z,Ed = 0, so the minor-axis bending terms of eqs. 6.61 and 6.62 vanish; ΔM = 0 for Class 1 and 2. (6.3.3(4))
-'Ratio of end moments (Table B.3): 'ψ_y = M_y,Ed,b/M_y,Ed
+'Ratio of end moments, the smaller over the larger (-1 ≤ ψ ≤ 1) (Table B.3): 'ψ_y = M_y,Ed,b/M_y,Ed
 'Equivalent moment factor about y-y, linear moment (Table B.3): 'C_my = max(0.6 + 0.4*ψ_y; 0.4)
 'Equivalent moment factor for LTB, same moment shape (Table B.3): 'C_mLT = max(0.6 + 0.4*ψ_y; 0.4)
 'Axial ratio about y-y (Table B.2): 'n_y = N_Ed/N_b,y,Rd
@@ -190,7 +211,9 @@
 'Interaction about y-y (6.3.3(4), eq. 6.61): 'η_y = n_y + k_yy*M_y,Ed/M_b,Rd
 'Interaction about z-z (6.3.3(4), eq. 6.62): 'η_z = n_z + k_zy*M_y,Ed/M_b,Rd
 'Interaction utilisation, the larger (6.3.3(4)): 'η_NMb = max(η_y; η_z)
-#if η_NMb ≤ 1
+#if or(Stop_2 ≡ 1; Stop_3 ≡ 1)
+	'<p style="color:#C00000;background-color:#FFEEEE">STOPPED - This check, or one it builds on, stopped, so it does not pass</p>
+#else if η_NMb ≤ 1
 	'<p class="ok">PASS - Combined axial force and bending within buckling resistance</p>
 #else
 	'<p style="color:#C00000;background-color:#FFEEEE">FAIL - Combined axial force and bending exceed buckling resistance</p>
@@ -199,28 +222,36 @@
 '<table class="bordered">
 '<tr><th>Check</th><th>Clause</th><th>Utilisation</th><th>Result</th></tr>
 '<tr><td>Cross-section: axial force and bending</td><td>6.2.9</td><td>'η_NM'</td><td>
-#if η_NM ≤ 1
+#if Stop_2 ≡ 1
+ '<b style="color:#C00000">STOPPED</b>
+#else if η_NM ≤ 1
  '<b class="ok">PASS</b>
 #else
  '<b style="color:#C00000">FAIL</b>
 #end if
 '</td></tr>
 '<tr><td>Flexural buckling</td><td>6.3.1</td><td>'η_b'</td><td>
-#if η_b ≤ 1
+#if Stop_3 ≡ 1
+ '<b style="color:#C00000">STOPPED</b>
+#else if η_b ≤ 1
  '<b class="ok">PASS</b>
 #else
  '<b style="color:#C00000">FAIL</b>
 #end if
 '</td></tr>
 '<tr><td>Lateral-torsional buckling</td><td>6.3.2</td><td>'η_LT'</td><td>
-#if η_LT ≤ 1
+#if Stop_2 ≡ 1
+ '<b style="color:#C00000">STOPPED</b>
+#else if η_LT ≤ 1
  '<b class="ok">PASS</b>
 #else
  '<b style="color:#C00000">FAIL</b>
 #end if
 '</td></tr>
 '<tr><td>Axial force and bending: buckling interaction</td><td>6.3.3, Annex B</td><td>'η_NMb'</td><td>
-#if η_NMb ≤ 1
+#if or(Stop_2 ≡ 1; Stop_3 ≡ 1)
+ '<b style="color:#C00000">STOPPED</b>
+#else if η_NMb ≤ 1
  '<b class="ok">PASS</b>
 #else
  '<b style="color:#C00000">FAIL</b>
@@ -228,8 +259,10 @@
 '</td></tr>
 '</table>
 '<p>Governing utilisation: 'η_max = max(η_NM; η_b; η_LT; η_NMb)'</p>
-#if η_max ≤ 1
- '<p class="ok">PASS - The member passes every check</p>
-#else
+#if η_max > 1
  '<p style="color:#C00000;background-color:#FFEEEE">FAIL - The member fails at least one check</p>
+#else if or(Stop_2 ≡ 1; Stop_3 ≡ 1)
+ '<p style="color:#C00000;background-color:#FFEEEE">STOPPED - At least one check stopped, so the member does not pass</p>
+#else
+ '<p class="ok">PASS - The member passes every check</p>
 #end if

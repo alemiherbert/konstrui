@@ -20,7 +20,7 @@
     "annex": {
       "id": "uk",
       "file": "annex/eurocode-uk.json",
-      "sha256": "4545805d3087b39a093634452d820590da236a64aa0fabc3f66a81d70ada8a39"
+      "sha256": "ed4fd8cca88186b11179678ccc6a7c2dfd8604b56c2c2eb1d41636b7d2fd4323"
     },
     "load_cases": [
       {
@@ -403,7 +403,7 @@
         },
         {
           "symbol": "M_y,Ed",
-          "label": "Design moment at the top, major axis",
+          "label": "Design moment, major axis, the larger end (top)",
           "value": 37.889,
           "unit": "kNm",
           "group": "loads",
@@ -421,7 +421,7 @@
         },
         {
           "symbol": "M_y,Ed,b",
-          "label": "Design moment at the base, major axis",
+          "label": "Design moment at the other end (base), + for single curvature",
           "value": 0.0,
           "unit": "kNm",
           "group": "loads",
@@ -802,7 +802,8 @@
                   ]
                 },
                 {
-                  "text": "Class 4: effective section properties to EN 1993-1-5 are needed; these checks stop here."
+                  "text": "Class 4: effective section properties to EN 1993-1-5 are needed; these checks stop here.",
+                  "stop": true
                 }
               ],
               "chosen": 0,
@@ -1235,6 +1236,12 @@
               "label": "Can flexural buckling be ignored?",
               "uses": [
                 {
+                  "symbol": "λ_y",
+                  "value": 0.5322180324078757,
+                  "unit": "",
+                  "from": "buckling/4"
+                },
+                {
                   "symbol": "λ_z",
                   "value": 0.9134536767642485,
                   "unit": "",
@@ -1247,6 +1254,12 @@
                   "from": "input"
                 },
                 {
+                  "symbol": "N_cr,y",
+                  "value": 11668.065647510086,
+                  "unit": "kN",
+                  "from": "buckling/2"
+                },
+                {
                   "symbol": "N_cr,z",
                   "value": 3961.001232970529,
                   "unit": "kN",
@@ -1255,11 +1268,11 @@
               ],
               "branches": [
                 {
-                  "text": "Yes: λ ≤ 0.2 or N_Ed ≤ 0.04·N_cr.",
-                  "test": "or(λ_z ≤ 0.2; N_Ed ≤ 0.04*N_cr,z)"
+                  "text": "Yes: λ ≤ 0.2 or N_Ed ≤ 0.04·N_cr about both axes; χ is worked out anyway and is 1 or close to it.",
+                  "test": "or(max(λ_y; λ_z) ≤ 0.2; N_Ed ≤ 0.04*min(N_cr,y; N_cr,z))"
                 },
                 {
-                  "text": "No: λ_z > 0.2 and N_Ed > 0.04·N_cr,z, so work out χ."
+                  "text": "No: λ > 0.2 and N_Ed > 0.04·N_cr about at least one axis, so work out χ."
                 }
               ],
               "chosen": 1,
@@ -1327,7 +1340,8 @@
                   ]
                 },
                 {
-                  "text": "Outside these rows: choose the curves by hand from Table 6.2."
+                  "text": "Outside these rows: the curves must be chosen by hand from Table 6.2; this check stops here.",
+                  "stop": true
                 }
               ],
               "chosen": 1,
@@ -2026,7 +2040,7 @@
             {
               "n": 3,
               "kind": "calc",
-              "label": "Ratio of end moments",
+              "label": "Ratio of end moments, the smaller over the larger (-1 ≤ ψ ≤ 1)",
               "symbol": "ψ_y",
               "formula": "M_y,Ed,b/M_y,Ed",
               "unit": "",

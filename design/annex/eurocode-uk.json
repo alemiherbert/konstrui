@@ -47,8 +47,8 @@
       "label": "Nominal ultimate strength f_u: take R_m (lower value) from the product standard (BS EN 10025-2)",
       "table": { "S275, 3 ≤ t ≤ 100 mm": 410, "S355, 3 ≤ t ≤ 100 mm": 470 }
     },
-    "EN 1993-1-1/lambda_LT0": { "value": 0.4, "unit": "", "clause": "6.3.2.3(1)", "label": "Plateau length of the LTB curves, rolled and equivalent welded sections" },
-    "EN 1993-1-1/beta_LT": { "value": 0.75, "unit": "", "clause": "6.3.2.3(1)", "label": "Correction factor β of the LTB curves, rolled and equivalent welded sections" },
+    "EN 1993-1-1/lambda_LT0": { "value": 0.4, "unit": "", "clause": "6.3.2.3(1)", "label": "Plateau length of the LTB curves, rolled I and H sections (the UK NA gives 0.2 for welded sections)" },
+    "EN 1993-1-1/beta_LT": { "value": 0.75, "unit": "", "clause": "6.3.2.3(1)", "label": "Correction factor β of the LTB curves, rolled I and H sections (the UK NA gives 1.0 for welded sections)" },
     "EN 1993-1-1/ltb_curve_rolled_I": {
       "unit": "", "clause": "6.3.2.3(1)", "label": "LTB buckling curve for rolled doubly symmetric I and H sections",
       "table": { "h/b ≤ 2": "b", "2 < h/b ≤ 3.1": "c", "h/b > 3.1": "d" }

@@ -64,6 +64,65 @@ def local_axes(member, xyz_i, xyz_j):
     return x, y, z
 
 
+class Unsupported(ValueError):
+    """The request asks for something this adapter cannot do. It says so rather than leave it out,
+    because a result that quietly ignores a spring, an offset or P-delta looks right and is not."""
+
+
+def refuse(req):
+    """Every part of the request this adapter does not carry into the engine, as a list of reasons."""
+    out = []
+    a = req["analysis"]
+    if a.get("kind") != "linear":
+        out.append(f"analysis kind {a.get('kind')!r} (this adapter runs linear only)")
+    if "pdelta" in a or "modal" in a:
+        out.append("pdelta or modal settings")
+    m = req["model"]
+    if m.get("shells"):
+        out.append("shells")
+    for mem in m["members"]:
+        if mem.get("offsets"):
+            out.append(f"offsets on member {mem['id']}")
+        if "roll" in mem.get("orientation", {}):
+            out.append(f"a roll angle on member {mem['id']}")
+        for end in ("start", "end"):
+            if mem.get("releases", {}).get(end, {}).get("N"):
+                out.append(f"an axial release at the {end} of member {mem['id']}")
+    for s in m["supports"]:
+        if s.get("springs"):
+            out.append(f"springs at node {s['node']}")
+    for case in req["load_cases"]:
+        if case.get("self_weight"):
+            out.append(f"self weight in case {case['id']}")
+        for ld in case["loads"]:
+            if ld["type"] != "member_line" and ld["type"] != "node":
+                out.append(f"a {ld['type']} load in case {case['id']}")
+            elif ld["type"] == "member_line" and ({"from", "to"} & ld.keys() or ld.get("q_end", ld["q"]) != ld["q"]):
+                out.append(f"a partial or varying line load on member {ld['member']} in case {case['id']}")
+    known = {c["id"] for c in req["load_cases"]}
+    for comb in a.get("combinations", []):
+        for c in comb["factors"]:
+            if c not in known:
+                out.append(f"combination {comb['id']} names case {c!r}, which is not in the request")
+    return out
+
+
+def check_geometry(req):
+    """Zero-length members and a local_z along the member make the axes undefined (a division by
+    zero further on); say which member instead."""
+    nodes = {n["id"]: n for n in req["model"]["nodes"]}
+    for mem in req["model"]["members"]:
+        a, b = nodes[mem["start"]], nodes[mem["end"]]
+        pa, pb = [a["x"], a["y"], a["z"]], [b["x"], b["y"], b["z"]]
+        if math.dist(pa, pb) < 1e-9:
+            raise Unsupported(f"member {mem['id']} has zero length")
+        want = mem.get("orientation", {}).get("local_z")
+        if want is not None:
+            x = norm(sub(pb, pa))
+            if math.sqrt(dot(cross(want, x), cross(want, x))) < 1e-9 * max(1.0, math.sqrt(dot(want, want))):
+                raise Unsupported(f"member {mem['id']}: local_z runs along the member")
+
+
 def translate(req):
     """The request's model as Stabileo's SolverInput3D (without loads), plus what is needed to read results back."""
     m = req["model"]
@@ -204,6 +263,10 @@ def combine(cases, factors):
 
 
 def analyse(req, engine_path=DEFAULT_ENGINE):
+    reasons = refuse(req)
+    if reasons:
+        raise Unsupported("This adapter cannot run the request as given: " + "; ".join(reasons))
+    check_geometry(req)
     model, ids, layout = translate(req)
     eng = Engine(engine_path)
     try:
@@ -218,8 +281,17 @@ def analyse(req, engine_path=DEFAULT_ENGINE):
     for comb in req["analysis"].get("combinations", []):
         results.append({"combination": comb["id"], **combine(cases, comb["factors"])})
     return {"format": "konstrui.analysis-result", "version": 1,
-            "engine": {"name": "stabileo", "version": str(info.get("version", "")), "adapter": "phase0-python"},
+            "engine": {"name": "stabileo", "version": engine_version(info), "adapter": "phase0-python"},
             "units": req["units"], "results": results, "warnings": []}
+
+
+def engine_version(info):
+    """The engine program's engine.info answer gives hostVersion, engineVersion and engineCommit
+    (host/src/methods.rs); an empty version would hide which engine produced the numbers."""
+    parts = [str(info[k]) for k in ("engineVersion", "engineCommit", "hostVersion") if info.get(k)]
+    if not parts:
+        raise RuntimeError("engine.info gave no version")
+    return " ".join(parts)
 
 
 if __name__ == "__main__":
