@@ -1,0 +1,84 @@
+
+clamped square plate, thickness span/40
+  quads         engine  0.9681  1.0006  1.0094  1.0117 | ShellMITC4  0.9681  1.0006  1.0094  1.0117 (same mesh: displ. 1e-12, membrane 0e+00, bending 1e-12) | ShellDKGQ  1.1544  1.0428  1.0109  1.0027 (same mesh: displ. 9e-03, membrane 0e+00, bending 8e-03) ['SH-MITC4-CONVERGENCE'] 
+  plates        engine  1.0960  1.0297  1.0077  1.0020 | ShellDKGT  1.0960  1.0297  1.0077  1.0020 (same mesh: displ. 2e-12, membrane 0e+00, bending 2e-12) [] 
+  quad9s        engine  1.0207  1.0128  1.0124 | ShellMITC9  0.8277  0.9799  1.0087 (same mesh: displ. 4e-03, membrane 0e+00, bending 5e-03) [] 
+  curvedShells  engine  0.9681  1.0006  1.0094  1.0117 | ShellMITC4  0.9681  1.0006  1.0094  1.0117 (same mesh: displ. 5e-13, membrane 8e-13, bending 5e-13) [] 
+
+simply supported plate, span/40
+  quads         engine  0.9804  0.9981  1.0020  1.0029 | ShellMITC4  0.9804  0.9981  1.0020  1.0029 (same mesh: displ. 4e-12, membrane 0e+00, bending 4e-12) | ShellDKGQ  0.9959  0.9994  0.9999  1.0000 (same mesh: displ. 3e-03, membrane 0e+00, bending 1e-03) ['SH-MITC4-CONVERGENCE'] 
+  plates        engine  0.9539  0.9895  0.9975  0.9994 | ShellDKGT  0.9539  0.9895  0.9975  0.9994 (same mesh: displ. 4e-13, membrane 0e+00, bending 1e-12) [] 
+  quad9s        engine  1.0049  1.0033  1.0032 | ShellMITC9  0.9862  1.0005  1.0029 (same mesh: displ. 3e-04, membrane 0e+00, bending 3e-03) [] 
+  curvedShells  engine  0.9804  0.9981  1.0020  1.0029 | ShellMITC4  0.9804  0.9981  1.0020  1.0029 (same mesh: displ. 5e-13, membrane 1e-11, bending 2e-12) [] 
+
+simply supported plate, span/400
+  quads         engine  0.9771  0.9949  0.9988  0.9997 | ShellMITC4  0.9771  0.9949  0.9988  0.9997 (same mesh: displ. 4e-10, membrane 0e+00, bending 5e-10) | ShellDKGQ  0.9959  0.9994  0.9999  1.0000 (same mesh: displ. 3e-04, membrane 0e+00, bending 1e-03) ['SH-MITC4-CONVERGENCE'] 
+  plates        engine  0.9539  0.9895  0.9975  0.9994 | ShellDKGT  0.9539  0.9895  0.9975  0.9994 (same mesh: displ. 1e-11, membrane 0e+00, bending 1e-11) [] 
+  quad9s        engine  1.0017  1.0001  1.0000 | ShellMITC9  0.9798  0.9954  0.9989 (same mesh: displ. 1e-03, membrane 0e+00, bending 5e-03) [] 
+  curvedShells  engine  0.9771  0.9949  0.9988  0.9997 | ShellMITC4  0.9771  0.9949  0.9988  0.9997 (same mesh: displ. 1e-10, membrane 3e-11, bending 2e-10) [] 
+
+simply supported plate, span/5 (thick)
+  quads         engine  0.9908  0.9988  1.0004  1.0008 | ShellMITC4  0.9908  0.9988  1.0004  1.0008 (same mesh: displ. 7e-14, membrane 0e+00, bending 1e-13) | ShellDKGQ  0.8256  0.8286  0.8290  0.8290 (same mesh: displ. 2e-01, membrane 0e+00, bending 5e-04) ['SH-MITC4-CONVERGENCE'] 
+  plates        engine  0.7909  0.8203  0.8270  0.8285 | ShellDKGT  0.7909  0.8203  0.8270  0.8285 (same mesh: displ. 5e-12, membrane 0e+00, bending 8e-12) ['NUM-INVARIANCE'] 
+  quad9s        engine  1.0022  1.0010  1.0009 | ShellMITC9  1.0007  1.0009  1.0009 (same mesh: displ. 5e-06, membrane 0e+00, bending 2e-03) [] 
+  curvedShells  engine  0.9908  0.9988  1.0004  1.0008 | ShellMITC4  0.9908  0.9988  1.0004  1.0008 (same mesh: displ. 1e-14, membrane 1e-11, bending 4e-14) [] 
+
+simply supported plate 4 x 8
+  quads         engine  0.9876  0.9960  1.0003  1.0015 | ShellMITC4  0.9876  0.9960  1.0003  1.0015 (same mesh: displ. 4e-12, membrane 0e+00, bending 5e-12) | ShellDKGQ  1.0039  1.0005  1.0000  0.9999 (same mesh: displ. 2e-03, membrane 0e+00, bending 1e-03) ['SH-MITC4-CONVERGENCE'] 
+  plates        engine  0.9689  0.9919  0.9979  0.9994 | ShellDKGT  0.9689  0.9919  0.9979  0.9994 (same mesh: displ. 3e-12, membrane 0e+00, bending 3e-12) [] 
+  quad9s        engine  1.0024  1.0019  1.0019 | ShellMITC9  0.9817  0.9983  1.0015 (same mesh: displ. 8e-04, membrane 0e+00, bending 3e-03) [] 
+  curvedShells  engine  0.9876  0.9960  1.0003  1.0015 | ShellMITC4  0.9876  0.9960  1.0003  1.0015 (same mesh: displ. 4e-12, membrane 3e-11, bending 5e-12) [] 
+
+cantilever wall, in-plane shear
+  quads         engine  0.9868  0.9928  0.9946  0.9951 | ShellMITC4  0.9184  0.9742  0.9897  0.9938 (same mesh: displ. 1e-03, membrane 1e-02, bending 0e+00) | ShellDKGQ  0.9859  0.9925  0.9944  0.9951 (same mesh: displ. 3e-04, membrane 8e-03, bending 0e+00) ['SH-MITC4-CONVERGENCE'] 
+  plates        engine  0.7668  0.9246  0.9762  0.9903 | ShellDKGT  0.9571  0.9846  0.9923  0.9945 (same mesh: displ. 5e-03, membrane 8e-02, bending 0e+00) [] 
+  quad9s        engine  0.9944  0.9950  0.9952 | ShellMITC9  0.9941  0.9949  0.9952 (same mesh: displ. 1e-04, membrane 3e-02, bending 0e+00) [] 
+  curvedShells  engine  0.9328  0.9784  0.9909  0.9942 | ShellMITC4  0.9184  0.9742  0.9897  0.9938 (same mesh: displ. 4e-04, membrane 9e-03, bending 0e+00) [] 
+
+Cook's tapered panel
+  quads         engine    -       -       -       -    | ShellMITC4  0.7444  0.9128  0.9749  0.9930 (same mesh: displ. 9e+00, membrane 9e+00, bending 9e+00) | ShellDKGQ  0.9627  0.9877  0.9961  0.9988 (same mesh: displ. 9e+00, membrane 9e+00, bending 9e+00) None REFUSED: analysis_failed: Results withheld: distorted MITC4 quadrilaterals can be about ten times too stiff in membrane bending. Remesh with rectangular elements and check mesh convergence (known issue #798, S
+  plates        engine  0.4696  0.7233  0.9012  0.9714 | ShellDKGT  0.8937  0.9676  0.9903  0.9971 (same mesh: displ. 4e-02, membrane 3e-01, bending 0e+00) ['LIN-SMALL-DISPLACEMENT'] 
+  quad9s        engine  0.9949  0.9985  0.9995 | ShellMITC9  0.9940  0.9979  0.9992 (same mesh: displ. 4e-04, membrane 7e-02, bending 0e+00) ['LIN-SMALL-DISPLACEMENT'] 
+  curvedShells  engine  0.7637  0.9215  0.9779  0.9941 | ShellMITC4  0.7444  0.9128  0.9749  0.9930 (same mesh: displ. 2e-03, membrane 9e-03, bending 0e+00) ['LIN-SMALL-DISPLACEMENT'] 
+
+skew plate 45 deg, clamped
+  quads         engine  0.8084  0.9724  0.9946  1.0000 | ShellMITC4  0.8084  0.9724  0.9946  1.0000 (same mesh: displ. 1e-12, membrane 0e+00, bending 1e-12) | ShellDKGQ  1.9853  1.2417  1.0482  0.9974 (same mesh: displ. 3e-03, membrane 0e+00, bending 3e-02) ['SH-MITC4-CONVERGENCE', 'SH-MITC4-DISTORTION'] 
+  plates        engine  1.8083  1.2094  1.0446  1.0000 | ShellDKGT  1.8083  1.2094  1.0446  1.0000 (same mesh: displ. 8e-13, membrane 0e+00, bending 1e-12) [] 
+  quad9s        engine  1.0178  1.0008  1.0000 | ShellMITC9  0.7123  0.9480  0.9948 (same mesh: displ. 5e-03, membrane 0e+00, bending 5e-02) [] 
+  curvedShells  engine  0.8084  0.9724  0.9946  1.0000 | ShellMITC4  0.8084  0.9724  0.9946  1.0000 (same mesh: displ. 3e-13, membrane 1e-12, bending 3e-13) [] 
+
+Scordelis-Lo roof
+  quads         engine  1.0449  1.0049  0.9976  0.9966 | ShellMITC4  0.9173  0.9640  0.9866  0.9938 (same mesh: displ. 3e-03, membrane 3e-03, bending 3e-03) | ShellDKGQ  1.0500  1.0055  0.9966  0.9945 (same mesh: displ. 2e-03, membrane 1e-03, bending 6e-02) ['SH-MITC4-CONVERGENCE'] 
+  plates        engine  0.7345  0.8737  0.9575  0.9843 | ShellDKGT  1.0047  0.9875  0.9916  0.9932 (same mesh: displ. 9e-03, membrane 7e-02, bending 1e-02) [] 
+  quad9s        engine  1.0067  0.9962  0.9965 | ShellMITC9  1.0050  0.9960  0.9964 (same mesh: displ. 5e-04, membrane 3e-03, bending 3e-03) [] 
+  curvedShells  engine  0.9413  0.9723  0.9889  0.9944 | ShellMITC4  0.9173  0.9640  0.9866  0.9938 (same mesh: displ. 6e-04, membrane 1e-03, bending 7e-04) [] 
+
+pinched cylinder
+  quads         engine  0.4011  0.7551  0.9329  0.9904 | ShellMITC4  0.3612  0.7299  0.9262  0.9888 (same mesh: displ. 2e-03, membrane 1e-02, bending 4e-03) | ShellDKGQ  0.6419  0.9524  1.0171  1.0117 (same mesh: displ. 2e-02, membrane 3e-02, bending 6e-02) ['SH-MITC4-CONVERGENCE'] 
+  plates        engine  0.4627  0.8613  0.9953  1.0074 | ShellDKGT  0.6041  0.9304  1.0175  1.0134 (same mesh: displ. 6e-03, membrane 1e-01, bending 6e-03) [] 
+  quad9s        engine  0.6610  0.9507  1.0073 | ShellMITC9  0.3853  0.7370  0.9309 (same mesh: displ. 8e-02, membrane 1e-01, bending 2e-01) [] 
+  curvedShells  engine  0.3836  0.7446  0.9295  0.9895 | ShellMITC4  0.3612  0.7299  0.9262  0.9888 (same mesh: displ. 7e-04, membrane 2e-03, bending 1e-03) [] 
+
+pinched hemisphere with hole
+  quads         engine    -       -       -     0.9988 | ShellMITC4  0.1351  0.6723  0.9641  0.9955 (same mesh: displ. 3e-03, membrane 1e-01, bending 2e-02) | ShellDKGQ  0.5186  0.9722  1.0001  1.0002 (same mesh: displ. 1e-03, membrane 6e-02, bending 3e-02) ['SH-MITC4-CONVERGENCE'] REFUSED: analysis_failed: Results withheld: distorted MITC4 quadrilaterals can be about ten times too stiff in membrane bending. Remesh with rectangular elements and check mesh convergence (known issue #798, S
+  plates        engine  0.9857  0.9937  0.9887  0.9927 | ShellDKGT  0.2044  0.3788  0.8758  0.9889 (same mesh: displ. 4e-03, membrane 4e-01, bending 7e-02) [] 
+  quad9s        engine  0.2370  0.6751  0.9683 | ShellMITC9  0.0560  0.4474  0.9204 (same mesh: displ. 5e-02, membrane 2e+00, bending 7e-02) [] 
+  curvedShells  engine  0.9902  0.9910  0.9931  0.9976 | ShellMITC4  0.1351  0.6723  0.9641  0.9955 (same mesh: displ. 2e-03, membrane 1e-02, bending 3e-03) [] 
+
+plate hotter on top
+  quads         engine  1.0000  1.0000  1.0000  1.0000 ['SH-MITC4-CONVERGENCE'] 
+  plates        engine  1.0000  1.0000  1.0000  1.0000 [] 
+  quad9s        engine  1.0000  1.0000  1.0000 [] 
+  curvedShells  engine  1.0000  1.0000  1.0000  1.0000 [] 
+
+plate warmed evenly
+  quads         engine  1.0000  1.0000  1.0000  1.0000 ['SH-MITC4-CONVERGENCE'] 
+  plates        engine  1.0000  1.0000  1.0000  1.0000 [] 
+  quad9s        engine  1.0000  1.0000  1.0000 [] 
+  curvedShells  engine  1.0000  1.0000  1.0000  1.0000 [] 
+
+sloping-plan wall, pressure
+  quads         engine  1.0020  1.0020  1.0020  1.0020 | ShellMITC4  1.0020  1.0020  1.0020  1.0020 (same mesh: displ. 1e-10, membrane 1e-07, bending 1e-10) | ShellDKGQ  1.0208  1.0052  1.0013  1.0003 (same mesh: displ. 2e-03, membrane 1e-06, bending 3e-09) ['SH-MITC4-CONVERGENCE'] 
+  plates        engine  1.0154  1.0038  1.0010  1.0002 | ShellDKGT  1.0154  1.0038  1.0010  1.0002 (same mesh: displ. 2e-09, membrane 3e-07, bending 3e-09) [] 
+  quad9s        engine  1.0020  1.0020  1.0020 | ShellMITC9  0.9879  1.0002  1.0018 (same mesh: displ. 1e-04, membrane 8e-08, bending 1e-10) [] 
+  curvedShells  engine  1.0020  1.0020  1.0020  1.0020 | ShellMITC4  1.0020  1.0020  1.0020  1.0020 (same mesh: displ. 1e-10, membrane 7e-08, bending 1e-10) [] 

@@ -1,0 +1,14 @@
+one beam section 0.1 % too stiff                                   right model 6e-13   with the mistake 6e-04   caught
+strong and weak axes swapped in one column                         right model 6e-13   with the mistake 4e-01   caught
+one member turned half a degree too far                            right model 6e-13   with the mistake 2e-03   caught
+one line load with the wrong sign                                  right model 6e-13   with the mistake 1e+00   caught
+one line load 0.1 % too large                                      right model 6e-13   with the mistake 6e-04   caught
+shear flexibility left out                                         right model 6e-13   with the mistake 2e-02   caught
+one end release forgotten or added                                 right model 6e-13   with the mistake 1e+00   caught
+one support left free to turn                                      right model 6e-13   with the mistake 2e-01   caught
+Poisson's ratio 0.30 taken as 0.29                                 right model 6e-13   with the mistake 2e-04   caught
+steel 1 % too heavy                                                right model 6e-14   with the mistake 4e-03   caught
+20 kg too much at one joint                                        right model 6e-14   with the mistake 1e-03   caught
+one shell 1 % too thick                                            right model 5e-14   with the mistake 1e-04   caught
+pressure missing on one shell of 64                                right model 5e-14   with the mistake 1e-03   caught
+13 of 13 caught

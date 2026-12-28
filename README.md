@@ -28,6 +28,7 @@ What was changed from upstream is listed in [NOTICE.md](NOTICE.md).
 | `engine/tests` | The engine's test suites (unit, integration, validation, reference, property, metamorphic) |
 | `engine/tests/upstream` | Test data the engine's tests read that lived outside `engine/` upstream, kept under its upstream path |
 | `engine/benches`, `engine/examples` | Benchmarks and small example programs |
+| `benchmarks/opensees` | The engine compared with OpenSees on the same structures: scripts, results and what they show |
 | `host` | `konstrui-engine`, the engine as a separate program, and its protocol ([PROTOCOL.md](host/PROTOCOL.md)) |
 | `clients/dotnet` | The .NET client library, its tests and a benchmark |
 | `.config/nextest.toml` | Test runner settings (one test reads it) |

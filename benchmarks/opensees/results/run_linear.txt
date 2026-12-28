@@ -1,0 +1,39 @@
+{'engineVersion': '0.6.2', 'engineCommit': '95772660532ec85c709e5dc32202d9febe7a9cd8', 'hostVersion': '0.1.0'}
+2D cantilever with every load                                     native 1.6e-11 (reaction force)           split 1.6e-11 (reaction force)           
+2D portal frame, inclined rafters                                 native 4.7e-13 (reaction moment)          split 3.4e-11 (reaction moment)          
+2D continuous beam with settlement and hinges                     native 4.0e-16 (single member)            split 1.1e-13 (single member)            
+2D roller on a 25 degree slope                                    native 2.0e-15 (translation)              split 8.0e-15 (translation)              
+2D springs turned 35 degrees and a rotational spring              native 7.2e-14 (member moment)            split 1.9e-12 (reaction moment)          
+2D pinned support with a rotational spring                        native 7.1e-15 (reaction moment)          split 5.0e-13 (single member)            
+2D guided supports                                                native 4.5e-14 (single member)            split 1.7e-13 (single member)            
+2D temperature and gradient, restrained and hinged                native 4.3e-14 (member force)             split 4.3e-14 (member force)             
+2D Warren truss                                                   native 9.3e-15 (single member)            split 9.3e-15 (single member)            ['LIN-SECOND-ORDER-UNBOUNDED']
+2D shear-flexible beam, hinge at one end, moment in the span      native 4.7e-12 (translation)              split 4.7e-12 (translation)              
+3D cantilever, tip forces and moments in all six directions       native 5.7e-16 (translation)              split 5.7e-16 (translation)              
+3D skew cantilever in space                                       native 5.9e-14 (reaction force)           split 5.9e-14 (reaction force)           
+3D skew member rolled 30 degrees                                  native 2.9e-14 (reaction force)           split 3.7e-13 (rotation)                 
+3D skew member rolled -75 degrees                                 native 1.3e-14 (reaction force)           split 8.0e-13 (rotation)                 
+3D skew member rolled 90 degrees                                  native 2.8e-14 (translation)              split 8.5e-13 (rotation)                 
+3D member with a stated local y direction                         native 7.5e-14 (rotation)                 split 2.5e-12 (rotation)                 
+3D vertical and almost vertical columns                           native 1.4e-14 (single member)            split 3.3e-13 (single member)            ['LIN-SECOND-ORDER-UNBOUNDED']
+3D every member load at once, fixed-fixed skew beam               native 1.4e-14 (rotation)                 split 7.7e-14 (rotation)                 
+3D pinned-end beam in a frame                                     native 5.9e-15 (single member)            split 5.3e-14 (single member)            ['LIN-SECOND-ORDER-UNBOUNDED']
+3D one release about y, one about z, torsion released             native 6.2e-14 (single member)            split 3.2e-13 (single member)            ['LIN-SECOND-ORDER-UNBOUNDED']
+3D cantilever with shear flexibility, point loads                 native 1.2e-13 (reaction force)           split 1.2e-13 (reaction force)           
+3D deep beams with shear flexibility, one end pinned              native 1.1e-14 (single member)            split 1.1e-14 (single member)            
+3D only one shear area given                                      native 2.1e-15 (translation)              split 2.1e-15 (translation)              
+3D springs in every direction                                     native 7.2e-14 (single member)            split 2.5e-11 (member moment)            ['LIN-SECOND-ORDER-UNBOUNDED', 'LIN-SMALL-DISPLACEMENT']
+3D settlement and support rotation                                native 8.9e-16 (rotation)                 split 4.2e-14 (single member)            
+3D settlement at a pinned member end                              native 1.2e-16 (single member)            split 7.1e-16 (single member)            
+3D inclined roller in space                                       native 1.6e-14 (rotation)                 split 1.0e-13 (rotation)                 
+3D uniform temperature and gradients, restrained                  native 7.3e-14 (member force)             split 7.3e-14 (member force)             
+3D temperature with a pinned end                                  native 1.2e-15 (reaction moment)          split 1.2e-15 (reaction moment)          ['LIN-SECOND-ORDER']
+3D temperature with the default coefficient and depth             native 2.2e-15 (reaction moment)          split 2.2e-15 (reaction moment)          ['LIN-SECOND-ORDER']
+3D space truss, 6 bars, one heated                                native 2.0e-15 (single member)            split 2.0e-15 (single member)            ['LIN-SECOND-ORDER-UNBOUNDED']
+3D truss bars with loads along them                               native 8.0e-13 (translation)              split 2.4e-12 (single member)            ['LIN-SECOND-ORDER-UNBOUNDED']
+3D very short member between long ones                            native 6.5e-08 (rotation)                 split 5.2e-08 (single member)            ['LIN-SECOND-ORDER', 'LIN-SMALL-DISPLACEMENT']
+3D stiffness mixed over six orders of magnitude                   native 7.2e-16 (reaction force)           split 2.2e-13 (member force)             ['LIN-SECOND-ORDER', 'LIN-SMALL-DISPLACEMENT']
+3D building, 3 x 2 bays, 4 storeys, braced                        native 2.2e-13 (reaction moment)          split 9.5e-13 (single member)            ['LIN-SECOND-ORDER', 'LIN-SECOND-ORDER-UNBOUNDED']
+3D building, 5 x 4 bays, 10 storeys, pinned cross beams           native 1.6e-10 (rotation)                 split 9.5e-10 (single member)            ['LIN-SECOND-ORDER', 'LIN-SECOND-ORDER-UNBOUNDED', 'LIN-SMALL-DISPLACEMENT']
+
+36 chosen structures: 36 agree within 1e-6 on everything; not: []

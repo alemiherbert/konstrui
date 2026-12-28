@@ -66,3 +66,36 @@ Added outside `engine/` (Konstrui's own code, same licence):
   input and output (`host/PROTOCOL.md`), with its tests.
 - `clients/dotnet/`: the C# client library the Revit add-in uses to run that program, its tests and
   a benchmark.
+
+## Fixes found by comparing the engine with OpenSees (2026-12-28)
+
+Changed in `engine/` (the comparison is in `benchmarks/opensees/`):
+
+- **Loaded truss bars.** A truss or 2-node bar with a load across it reported zero shear and bending,
+  with no warning. It now reports the shears and carries the loads that its diagrams need, in the linear,
+  P-Delta, large-displacement and moving-load analyses. `engine/src/solver/`: `linear.rs`,
+  `corotational.rs`, `member_actions.rs`, `moving_loads.rs`, `conditioning_accuracy.rs`.
+- **Joints that turn freely.** A joint of members released there may turn about an axis that is not a
+  global one. Only the linear analysis coped; buckling, P-Delta, vibration, time history, harmonic
+  response, large displacement and yielding refused such frames or did not converge, and a connector at
+  the joint was blamed for it. All of them now hold that turn, as they already held one about a global
+  axis. New: `engine/src/solver/free_turns.rs`; changed in `engine/src/solver/`: `assembly.rs`,
+  `sparse_assembly.rs`, `stability.rs`, `buckling.rs`, `pdelta.rs`, `modal.rs`, `spectral.rs`,
+  `harmonic.rs`, `time_integration.rs`, `corotational.rs`, `material_nonlinear.rs`, `linear.rs`,
+  `reduction.rs`, `contact.rs`, `cable.rs`, `winkler.rs` and `experimental_nonlinear/`, and
+  `engine/src/element/connector.rs`. A member or column that is free to spin between its two ends is
+  still refused, and the certificates still say that a free turn is not determined.
+- **Members rolled by quarter turns.** The sine and cosine of a roll of 90°, 180° or 270° are now exact,
+  and round-off is taken out of the zeros of a given orientation vector. `engine/src/element/transform.rs`.
+- **Drilling stiffness of the quadrilateral shells.** 1/10 of G·t in place of 1/1000, so that strips and
+  walls with a tight curve are no longer too flexible: at every point in the nine-node shell, and on the
+  element's mean in the four-node ones, where at every point it would make a wall one element deep 20 %
+  too stiff. `engine/src/element/`: `mod.rs`, `quad.rs`, `quad9.rs`, `curved_shell.rs`. It also takes
+  away the error for which the engine withholds results on strongly twisted shells (#1057 in
+  `engine/tests/benchmarks/KNOWN_ISSUES.md`); that refusal is left in place.
+
+Tests: `engine/tests/core/free_joints.rs` is new, and `engine/tests/core/truss_loads.rs`,
+`engine/tests/derivation_shells.rs` and `engine/src/element/transform.rs` have new ones. Four files
+had tests that recorded the old behaviour and now expect the new one:
+`engine/tests/connector_k_findings.rs`, `engine/tests/metamorphic/released_load_work.rs` and
+`engine/tests/assembly_paths.rs` (free joints), and `engine/tests/known_issues.rs` (twisted shells).

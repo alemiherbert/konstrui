@@ -1,0 +1,15 @@
+steel cantilever, bending past yield                    worst over all steps 6.7e-14, last 3.6e-15; steps done (20, 20); displacement/elastic 1.24 complete []
+steel cantilever, axial load and bending                worst over all steps 6.7e-14, last 4.6e-15; steps done (20, 20); displacement/elastic 2.75 complete []
+concrete cantilever, axial load and bending             worst over all steps 2.6e-03, last 2.6e-03; steps done (20, 20); displacement/elastic 1.25 complete []
+steel column, bending both ways                         worst over all steps 1.6e-13, last 7.0e-15; steps done (20, 20); displacement/elastic 1.98 complete []
+concrete column, bending both ways                      worst over all steps 3.4e-08, last 3.4e-08; steps done (20, 20); displacement/elastic 1.18 complete []
+steel portal pushed sideways                            worst over all steps 6.4e-14, last 8.7e-15; steps done (20, 20); displacement/elastic 1.35 complete []
+collapse: 200 random frames, engine answered 200; against the exact limit load: worst 3.6e-12; OpenSees against it: worst 5.8e-02, median 9.9e-06
+    {'seed': 145, 'members': 21, 'engine': 2.6806839849820636, 'warnings': ['LIN-SECOND-ORDER-UNBOUNDED', 'LIN-SMALL-DISPLACEMENT'], 'hinges': 16, 'lp': 2.6806839849916964, 'ops': 2.680706980144391}
+    {'seed': 111, 'members': 8, 'engine': 2.1601372164732644, 'warnings': ['LIN-SECOND-ORDER-UNBOUNDED', 'LIN-SMALL-DISPLACEMENT'], 'hinges': 5, 'lp': 2.1601372164700345, 'ops': 2.1601440688338016}
+    {'seed': 90, 'members': 12, 'engine': 1.741745873705437, 'warnings': ['LIN-SECOND-ORDER-UNBOUNDED'], 'hinges': 8, 'lp': 1.741745873707479, 'ops': 1.7417605674795622}
+    {'seed': 114, 'members': 12, 'engine': 1.3706547990572373, 'warnings': ['LIN-SECOND-ORDER-UNBOUNDED'], 'hinges': 4, 'lp': 1.3706547990556563, 'ops': 1.3706641471962675}
+    {'seed': 113, 'members': 12, 'engine': 2.242315629410834, 'warnings': ['LIN-SECOND-ORDER-UNBOUNDED', 'LIN-SMALL-DISPLACEMENT'], 'hinges': 6, 'lp': 2.242315629412404, 'ops': 2.1131914591194874}
+    {'seed': 92, 'members': 21, 'engine': 0.95289653358621, 'warnings': ['LIN-SECOND-ORDER-UNBOUNDED', 'LIN-SMALL-DISPLACEMENT'], 'hinges': 16, 'lp': 0.9528965335865375, 'ops': 0.9408529490265155}
+    {'seed': 168, 'members': 10, 'engine': 1.0284865264014407, 'warnings': ['LIN-SECOND-ORDER-UNBOUNDED'], 'hinges': 3, 'lp': 1.0284865264014404, 'ops': 1.028743555545392}
+   errors [('', 144), ('RuntimeError: push-over did not get far enough', 56)]

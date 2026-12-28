@@ -1,0 +1,55 @@
+
+1. (mended) A frame member turned by exactly 90, 180 or 270 degrees, with an end release, over a support that is free the same way
+    roll 0.0        solved, error against OpenSees 1e-13   (OpenSees: top moves 2.935 mm)
+    roll 45.0       solved, error against OpenSees 1e-13   (OpenSees: top moves 2.503 mm)
+    roll 90.0       solved, error against OpenSees 5e-14   (OpenSees: top moves 3.518 mm)
+    roll 180.0      solved, error against OpenSees 1e-13   (OpenSees: top moves 1.798 mm)
+    roll 89.999999  solved, error against OpenSees 2e-13   (OpenSees: top moves 3.518 mm)
+    13-member frame, one member at 180: movements up to 0 % off the largest one, given with the warnings ['LIN-SECOND-ORDER-UNBOUNDED', 'factorization', 'self_check:static_balance', 'self_check:static_residual', 'solve']
+
+2. (mended) A connector with length, in a frame that also has a sloping member with both bending releases at one end
+    as found                 solved, error against OpenSees 1e-14
+    without the connector    solved, error against OpenSees 2e-13
+    arm level                solved, error against OpenSees 7e-14
+    only one release         solved, error against OpenSees 1e-14
+
+3. (mended) A brace with pinned ends standing on a pinned support, in 3D
+    frame member released at both ends, support 111000: linear ok, P-Delta ok, buckling 106.01, frequencies ok, time history ok, large displacement ok
+    truss bar, support 111000: linear ok, P-Delta ok, buckling 106.01, frequencies ok, time history ok, large displacement ok
+    frame member, support also holds rotation 111111: linear ok, P-Delta ok, buckling 106.03, frequencies ok, time history ok, large displacement ok
+    OpenSees' buckling factor for the same frame, members in 4 pieces: 106.61
+
+4. (mended) Shells on a curved strip that twists: do finer meshes close in on the solid model?
+    quarter of a ring, strip 1.0 x 0.1 m, pushed sideways at its tip; solid: 20-node bricks in OpenSees, see bricks.py
+    radius   10 m, quad9s        8: -0.718, 16: -0.7382, 32: -0.7481 mm; OpenSees' own shells -0.7422, solid -0.746, engine off by +0.3 %
+    radius   10 m, quads         16: -0.7107, 32: -0.7317, 64: -0.7439 mm; OpenSees' own shells -0.7427, solid -0.746, engine off by -0.3 %
+    radius   10 m, curvedShells  16: -0.7005, 32: -0.7284, 64: -0.743 mm; OpenSees' own shells -0.7427, solid -0.746, engine off by -0.4 %
+    radius   10 m, plates        16: -0.685, 32: -0.6964, 64: -0.7021 mm; OpenSees' own shells -0.7045, solid -0.746, engine off by -5.9 %
+    radius    3 m, quad9s        8: -0.01739, 16: -0.01775, 32: -0.01795 mm; OpenSees' own shells -0.01786, solid -0.0179, engine off by +0.3 %
+    radius    3 m, quads         16: -0.01715, 32: -0.01756, 64: -0.0178 mm; OpenSees' own shells -0.01779, solid -0.0179, engine off by -0.6 %
+    radius    3 m, curvedShells  16: -0.01711, 32: -0.01755, 64: -0.0178 mm; OpenSees' own shells -0.01779, solid -0.0179, engine off by -0.6 %
+    radius    3 m, plates        16: -0.01651, 32: -0.01672, 64: -0.01678 mm; OpenSees' own shells -0.01679, solid -0.0179, engine off by -6.3 %
+    radius    1 m, quad9s        8: -0.0004824, 16: -0.0004915, 32: -0.0004961 mm; OpenSees' own shells -0.0004828, solid -0.000482, engine off by +2.9 %
+    radius    1 m, quads         16: -0.0004674, 32: -0.0004771, 64: -0.0004825 mm; OpenSees' own shells -0.0004802, solid -0.000482, engine off by +0.1 %
+    radius    1 m, curvedShells  16: -0.0004671, 32: -0.000477, 64: -0.0004824 mm; OpenSees' own shells -0.0004802, solid -0.000482, engine off by +0.1 %
+    radius    1 m, plates        16: -0.0004323, 32: -0.0004441, 64: -0.0004475 mm; OpenSees' own shells -0.0004481, solid -0.000482, engine off by -7.2 %
+
+5. Buckling and second-order answers with each member left whole (a modelling limit, not a fault)
+    1 piece(s) per member: pin-ended column at half its Euler load 2.432 (exact 2.000), portal with a leaning column 36.96 (OpenSees with 16 and 32 pieces, extrapolated: 7.02)
+    2 piece(s) per member: pin-ended column at half its Euler load 2.015 (exact 2.000), portal with a leaning column 7.11 (OpenSees with 16 and 32 pieces, extrapolated: 7.02)
+    4 piece(s) per member: pin-ended column at half its Euler load 2.001 (exact 2.000), portal with a leaning column 7.02 (OpenSees with 16 and 32 pieces, extrapolated: 7.02)
+    8 piece(s) per member: pin-ended column at half its Euler load 2.000 (exact 2.000), portal with a leaning column 7.02 (OpenSees with 16 and 32 pieces, extrapolated: 7.02)
+
+6. OpenSees 3.8.0: a released 3D beam end is ignored under a point load on the beam
+    moments at the released ends: point load 7.50 and -7.50 (should be 0), even load 0.00 and 0.00
+
+7. OpenSees 3.8.0: a 2D beam's own mass is counted twice in ground shaking
+    tip movement by hand 0.3164 mm; OpenSees 2D 0.6322, OpenSees 3D 0.3161
+
+8. (mended) A truss bar with a load across it: are its shear and bending there?
+    2D truss bar        end shear 20.00 kN, largest bending 20.00 kNm, reaction 20.00 kN   (by hand: 20 kN, 20 kNm, 20 kN)
+    2D hinged member    end shear 20.00 kN, largest bending 20.00 kNm, reaction 20.00 kN   (by hand: 20 kN, 20 kNm, 20 kN)
+    3D truss bar        end shear 20.00 kN, largest bending 20.00 kNm, reaction 20.00 kN   (by hand: 20 kN, 20 kNm, 20 kN)
+    3D released member  end shear 20.00 kN, largest bending 20.00 kNm, reaction 20.00 kN   (by hand: 20 kN, 20 kNm, 20 kN)
+    chosen case, bar 1, shear at its start (local y, z): engine 1.9000, 3.8000; OpenSees 1.9000, 3.8000; by hand 1.9000, 3.8000
+    chosen case, bar 2, shear at its start (local y, z): engine 1.4737, 2.2105; OpenSees 1.4737, 2.2105; by hand 1.4737, 2.2105

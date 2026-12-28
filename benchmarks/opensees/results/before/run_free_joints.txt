@@ -1,0 +1,22 @@
+240 frames: 186 sound, 146 of them with free joints; in 20 some joints turn together, as the two ends of a column that spins
+linear              solved 165 of 166 sound frames whose joints turn by themselves 
+                      1 x the structure cannot be solved reliably: stiffness factorization accuracy is unresolved after the stability check; no resul
+P-Delta             solved 111 of 166 sound frames whose joints turn by themselves 
+                      54 x not converged 
+                      1 x the structure cannot be solved reliably: stiffness factorization accuracy is unresolved after the stability check; no resul
+buckling            solved 94 of 166 sound frames whose joints turn by themselves 
+                      71 x Eigenvalue decomposition failed: could not establish convergence and Sturm completeness for # free DOFs (factorization fail 
+                      1 x the structure cannot be solved reliably: stiffness factorization accuracy is unresolved after the stability check; no resul
+vibration           solved 129 of 166 sound frames whose joints turn by themselves 
+                      21 x Eigenvalue decomposition failed: could not establish convergence and Sturm completeness for # free DOFs (factorization fail 
+                      16 x Modal analysis: stiffness conditioning prevents reliable resolution of a positive mode. No modes are returned.
+large displacement  solved 42 of 166 sound frames whose joints turn by themselves 
+                      111 x Singular tangent stiffness — structure may be a mechanism or load increment too large 
+                      10 x the structure is a mechanism or so close to one that its stability cannot be decided in double precision: the reduced stiff 
+                      3 x not converged
+joints that turn together: {'linear': '0 of 20 solved', 'P-Delta': '0 of 20 solved', 'buckling': '0 of 20 solved', 'vibration': '3 of 20 solved', 'large displacement': '0 of 20 solved'}
+frames that can move: {'linear': '0 of 54 solved', 'P-Delta': '0 of 54 solved', 'buckling': '0 of 54 solved', 'vibration': '0 of 54 solved', 'large displacement': '0 of 54 solved'}
+linear               165 answers compared, off by 2e-12 in the middle, 1e-10 at worst (seed 185)
+P-Delta               25 answers compared, off by 3e-07 in the middle, 4e-06 at worst (seed 204)
+buckling              19 answers compared, off by 7e-06 in the middle, 1e-03 at worst (seed 216)
+vibration            132 answers compared, off by 6e-13 in the middle, 1e-10 at worst (seed 206)

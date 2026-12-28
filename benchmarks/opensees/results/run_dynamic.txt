@@ -1,0 +1,74 @@
+2D cantilever, 1 member                  frequencies 8.9e-16 shapes 0e+00 effective mass 1.2e-15 | 4 pieces: 5.1e-13 3e-16 1.3e-15 | Hz [15.86, 156.31, 347.86] ['NL-DYNAMIC-MODES']
+2D portal with floor masses              frequencies 7.5e-14 shapes 7e-16 effective mass 1.3e-14 | 4 pieces: 1.3e-13 7e-16 3.2e-14 | Hz [2.63, 5.92, 22.32, 34.91] ['NL-DYNAMIC-MODES']
+2D truss                                 frequencies 8.9e-15 shapes 8e-16 effective mass 3.9e-15 | 4 pieces: 8.9e-15 8e-16 3.9e-15 | Hz [33.76, 69.49, 116.6, 206.11] []
+3D braced building with floor masses     frequencies 1.5e-13 shapes 3e-16 effective mass 5.1e-14 | 4 pieces: 2.7e-12 4e-16 1.0e-12 | Hz [1.63, 1.7, 2.82, 3.92] ['MD-ORTHOGONALITY', 'NL-DYNAMIC-MODES']
+3D unbraced building                     frequencies 6.4e-14 shapes 1e-15 effective mass 2.9e-15 | 4 pieces: 1.2e-12 -2e-16 2.3e-13 | Hz [5.28, 5.31, 6.13, 10.31] ['MD-ORTHOGONALITY', 'NL-DYNAMIC-MODES']
+3D skew cantilever, 1 member             frequencies 8.9e-15 shapes 2e-16 effective mass 8.6e-16 | 4 pieces: 4.8e-13 2e-16 4.2e-13 | Hz [16.12, 29.42, 158.79, 220.97] ['MD-ORTHOGONALITY', 'NL-DYNAMIC-MODES']
+3D building with pinned beams            frequencies 3.3e-02 shapes 1e+00 effective mass 2.0e-01 | 4 pieces: 2.0e-03 3e-06 1.1e-04 | Hz [1.83, 5.52, 5.57, 11.23] ['MD-ORTHOGONALITY', 'NL-DYNAMIC-MODES']
+2D portal with floor masses              quake X, 5 % damping     whole history 7.2e-13  peak 1.5e-13  (largest 25.5 mm) ['NL-DYNAMIC-MODES', 'TH-RECIPROCITY']
+2D portal with floor masses              quake X, undamped        whole history 4.7e-13  peak 1.5e-14  (largest 36.4 mm) ['NL-DYNAMIC-MODES', 'TH-RECIPROCITY']
+2D portal with floor masses              HHT alpha -0.1           whole history 6.6e-13  peak 3.8e-15  (largest 25.5 mm) ['NL-DYNAMIC-MODES', 'TH-RECIPROCITY']
+2D portal with floor masses              HHT alpha -0.3           whole history 4.3e-13  peak 1.3e-13  (largest 25.5 mm) ['NL-DYNAMIC-MODES', 'TH-RECIPROCITY']
+2D portal with floor masses              vertical quake           whole history 7.6e-13  peak 1.2e-13  (largest 0.3 mm) ['NL-DYNAMIC-MODES', 'TH-RECIPROCITY']
+2D portal with floor masses              harmonic force           whole history 6.9e-13  peak 2.8e-13  (largest 3.1 mm) ['NL-DYNAMIC-MODES', 'TH-RECIPROCITY']
+2D truss                                 quake X, undamped        whole history 7.2e-13  peak 1.8e-15  (largest 0.0 mm) ['TH-RECIPROCITY']
+3D braced building with floor masses     quake X, 5 % damping     whole history 6.4e-13  peak 3.5e-14  (largest 20.3 mm) ['NL-DYNAMIC-MODES', 'TH-RECIPROCITY']
+3D braced building with floor masses     quake X, undamped        whole history 3.0e-12  peak 2.3e-13  (largest 47.5 mm) ['NL-DYNAMIC-MODES', 'TH-RECIPROCITY']
+3D braced building with floor masses     HHT alpha -0.1           whole history 6.9e-13  peak 8.6e-14  (largest 20.3 mm) ['NL-DYNAMIC-MODES', 'TH-RECIPROCITY']
+3D braced building with floor masses     HHT alpha -0.3           whole history 2.8e-13  peak 1.8e-14  (largest 20.3 mm) ['NL-DYNAMIC-MODES', 'TH-RECIPROCITY']
+3D braced building with floor masses     vertical quake           whole history 7.1e-13  peak 6.7e-16  (largest 0.1 mm) ['NL-DYNAMIC-MODES', 'TH-RECIPROCITY']
+3D braced building with floor masses     harmonic force           whole history 1.1e-12  peak 2.3e-13  (largest 2.0 mm) ['NL-DYNAMIC-MODES', 'TH-RECIPROCITY']
+3D braced building with floor masses     quake X and Y            whole history 1.7e-12  peak 2.3e-13  (largest 49.9 mm) ['NL-DYNAMIC-MODES', 'TH-RECIPROCITY']
+3D unbraced building                     quake X, 5 % damping     whole history 9.3e-13  peak 1.2e-13  (largest 7.2 mm) ['NL-DYNAMIC-MODES', 'TH-RECIPROCITY']
+3D unbraced building                     quake X, undamped        whole history 1.8e-12  peak 3.6e-13  (largest 10.8 mm) ['NL-DYNAMIC-MODES', 'TH-RECIPROCITY']
+3D unbraced building                     HHT alpha -0.1           whole history 8.5e-13  peak 5.7e-13  (largest 7.3 mm) ['NL-DYNAMIC-MODES', 'TH-RECIPROCITY']
+3D unbraced building                     HHT alpha -0.3           whole history 5.7e-13  peak 2.2e-13  (largest 7.4 mm) ['NL-DYNAMIC-MODES', 'TH-RECIPROCITY']
+3D unbraced building                     vertical quake           whole history 7.1e-13  peak 3.8e-15  (largest 0.0 mm) ['NL-DYNAMIC-MODES', 'TH-RECIPROCITY']
+3D unbraced building                     harmonic force           whole history 7.5e-13  peak 8.2e-14  (largest 0.7 mm) ['NL-DYNAMIC-MODES', 'TH-RECIPROCITY']
+3D unbraced building                     quake X and Y            whole history 9.3e-13  peak 1.4e-13  (largest 7.2 mm) ['NL-DYNAMIC-MODES', 'TH-RECIPROCITY']
+2D portal with floor masses              spectrum SRSS X  displacement 4.8e-13  force 6.9e-13  moment 6.5e-13  base 0.0e+00  umax 3.5e-02 ['NL-DYNAMIC-MODES']
+2D portal with floor masses              spectrum SRSS Y  displacement 9.4e-13  force 1.5e-12  moment 1.8e-12  base 0.0e+00  umax 9.5e-05 ['NL-DYNAMIC-MODES']
+2D portal with floor masses              spectrum CQC X  displacement 4.8e-13  force 7.0e-13  moment 6.5e-13  base 4.4e-16  umax 3.5e-02 ['NL-DYNAMIC-MODES']
+2D portal with floor masses              spectrum CQC Y  displacement 9.4e-13  force 1.5e-12  moment 1.8e-12  base 0.0e+00  umax 9.5e-05 ['NL-DYNAMIC-MODES']
+3D braced building with floor masses     spectrum SRSS X  displacement 2.5e-12  force 1.4e-12  moment 2.5e-12  base 3.8e-15  umax 4.0e-02 ['MD-ORTHOGONALITY', 'NL-DYNAMIC-MODES']
+3D braced building with floor masses     spectrum SRSS Y  displacement 4.7e-12  force 4.6e-12  moment 4.8e-12  base 6.7e-14  umax 8.9e-02 ['MD-ORTHOGONALITY', 'NL-DYNAMIC-MODES']
+3D braced building with floor masses     spectrum SRSS Z  displacement 6.5e-12  force 3.6e-12  moment 6.2e-12  base 1.4e-15  umax 6.2e-06 ['MD-ORTHOGONALITY', 'NL-DYNAMIC-MODES']
+3D braced building with floor masses     spectrum CQC X  displacement 2.7e-12  force 1.2e-12  moment 2.9e-12  base 7.4e-15  umax 4.0e-02 ['MD-ORTHOGONALITY', 'NL-DYNAMIC-MODES']
+3D braced building with floor masses     spectrum CQC Y  displacement 3.4e-12  force 3.2e-12  moment 3.4e-12  base 6.7e-14  umax 8.9e-02 ['MD-ORTHOGONALITY', 'NL-DYNAMIC-MODES']
+3D braced building with floor masses     spectrum CQC Z  displacement 3.5e-12  force 2.1e-12  moment 3.4e-12  base 2.2e-15  umax 8.1e-06 ['MD-ORTHOGONALITY', 'NL-DYNAMIC-MODES']
+3D unbraced building                     spectrum SRSS X  displacement 3.5e-12  force 4.0e-12  moment 3.5e-12  base 0.0e+00  umax 2.9e-02 ['MD-ORTHOGONALITY', 'NL-DYNAMIC-MODES']
+3D unbraced building                     spectrum SRSS Y  displacement 3.6e-12  force 3.8e-12  moment 3.5e-12  base 0.0e+00  umax 3.6e-02 ['MD-ORTHOGONALITY', 'NL-DYNAMIC-MODES']
+3D unbraced building                     spectrum SRSS Z  displacement 1.4e-12  force 1.3e-12  moment 1.6e-12  base 0.0e+00  umax 1.2e-05 ['MD-ORTHOGONALITY', 'NL-DYNAMIC-MODES']
+3D unbraced building                     spectrum CQC X  displacement 3.5e-12  force 3.5e-12  moment 3.5e-12  base 0.0e+00  umax 2.9e-02 ['MD-ORTHOGONALITY', 'NL-DYNAMIC-MODES']
+3D unbraced building                     spectrum CQC Y  displacement 4.5e-12  force 4.3e-12  moment 4.5e-12  base 4.5e-14  umax 3.4e-02 ['MD-ORTHOGONALITY', 'NL-DYNAMIC-MODES']
+3D unbraced building                     spectrum CQC Z  displacement 7.3e-13  force 9.3e-13  moment 8.1e-13  base 0.0e+00  umax 1.2e-05 ['MD-ORTHOGONALITY', 'NL-DYNAMIC-MODES']
+2D random: 400 frames, frequencies compared 396: worst 9.0e-10, above 1e-6: 0; shapes worst 9e-16; effective mass worst 1.8e-10 (OpenSees' own figure: 5.5e-01); histories 131: worst 2.2e-10
+     145 7 ['9e-10', '2e-10', '7e-12', '2e-11', '3e-14', '-9e-15'] [0.05, 0.14, 0.62, 1.49, 7.98, 12.52] ['NL-DYNAMIC-GAPS', 'NL-DYNAMIC-MODES']
+     103 6 ['-5e-10', '-6e-13', '-2e-14', '-7e-15', '2e-15', '-1e-15'] [0.06, 2.63, 4.62, 6.65, 16.75, 22.66] ['NL-DYNAMIC-MODES']
+     228 11 ['-3e-10', '-3e-12', '-2e-13', '4e-15', '1e-14', '4e-15'] [0.12, 0.67, 3.28, 6.11, 11.7, 14.52] ['NL-DYNAMIC-GAPS', 'NL-DYNAMIC-MODES']
+     182 6 ['2e-10', '5e-13', '4e-14', '3e-14', '-4e-16', '-2e-16'] [0.07, 1.06, 8.31, 10.86, 28.16, 52.41] ['NL-DYNAMIC-MODES']
+     44 6 ['-8e-11', '3e-12', '-4e-15', '-2e-14', '-1e-14', '3e-15'] [0.11, 0.46, 6.04, 6.86, 9.66, 10.96] ['NL-DYNAMIC-MODES']
+     shape 4 0.9999999999999991 [3.049, 12.965, 27.382, 34.043, 35.649, 45.23] 1.5e-15
+     shape 14 0.9999999999999991 [7.24, 15.766, 20.51, 31.754, 35.937, 40.499] 2.8e-16
+     shape 49 0.9999999999999991 [9.215, 17.634, 36.906, 58.633, 63.673, 72.451] 3.8e-14
+     shape 76 0.9999999999999991 [8.065, 14.193, 17.147, 22.413, 28.687, 47.114] 1.9e-15
+     history 12 {'history': 2.1719334193670003e-10, 'peak': 7.394085344003543e-14, 'umax': 0.04709046434909027, 'warnings': ['NL-DYNAMIC-MODES', 'TH-RECIPROCITY']}
+     history 228 {'history': 6.340455389451145e-11, 'peak': 1.5022094679295606e-11, 'umax': 0.06095194430353805, 'warnings': ['NL-DYNAMIC-GAPS', 'NL-DYNAMIC-MODES', 'TH-RECIPROCITY']}
+     history 234 {'history': 1.3102641156986765e-11, 'peak': 5.162315019902053e-12, 'umax': 0.18463004879735487, 'warnings': ['NL-DYNAMIC-GAPS', 'NL-DYNAMIC-MODES', 'TH-RECIPROCITY']}
+     history 216 {'history': 9.596143055682846e-12, 'peak': 8.192557743313955e-12, 'umax': 0.12028056304143989, 'warnings': ['NL-DYNAMIC-MODES', 'TH-RECIPROCITY']}
+     errors: [('', 396), ('analysis_failed: No free DOFs', 4)]
+3D random: 400 frames, frequencies compared 396: worst 1.5e-09, above 1e-6: 0; shapes worst 1e-15; effective mass worst 2.1e-09 (OpenSees' own figure: 6.9e-01); histories 131: worst 2.2e-10
+     339 9 ['2e-10', '-2e-09', '2e-11', '4e-12', '-3e-12', '-3e-14'] [0.03, 0.07, 0.17, 0.3, 0.35, 0.48] ['MD-ORTHOGONALITY', 'NL-DYNAMIC-MODES']
+     166 6 ['1e-09', '3e-10', '5e-11', '2e-10', '3e-10', '3e-11'] [0.01, 0.03, 0.03, 0.04, 0.06, 0.12] ['MD-ORTHOGONALITY', 'NL-DYNAMIC-MODES']
+     85 11 ['-9e-10', '-8e-11', '-7e-13', '-3e-12', '6e-13', '7e-13'] [0.02, 0.05, 0.21, 0.22, 0.86, 1.16] ['MD-ORTHOGONALITY', 'NL-DYNAMIC-MODES']
+     145 14 ['8e-10', '-3e-13', '1e-13', '5e-14', '-4e-14', '2e-11'] [0.37, 1.33, 1.52, 2.63, 3.32, 3.61] ['MD-ORTHOGONALITY', 'NL-DYNAMIC-GAPS', 'NL-DYNAMIC-MODES']
+     191 7 ['2e-10', '-5e-10', '-1e-10', '-2e-11', '-3e-11', '-3e-12'] [0.03, 0.05, 0.06, 0.09, 0.12, 0.15] ['MD-ORTHOGONALITY', 'NL-DYNAMIC-MODES']
+     shape 53 0.9999999999999988 [0.973, 1.159, 1.324, 1.546, 2.104, 2.272] 5.3e-13
+     shape 12 0.9999999999999989 [0.58, 1.464, 1.712, 4.692, 4.87, 12.406] 6.1e-13
+     shape 15 0.9999999999999989 [0.915, 1.323, 3.53, 5.026, 5.79, 6.983] 2.1e-13
+     shape 82 0.9999999999999989 [0.837, 2.083, 3.783, 4.331, 4.86, 6.204] 7.0e-14
+     history 354 {'history': 2.151169251112602e-10, 'peak': 9.971801162578231e-12, 'umax': 0.05223308338813671, 'warnings': ['NL-DYNAMIC-MODES', 'TH-RECIPROCITY']}
+     history 108 {'history': 1.5548725376530728e-10, 'peak': 5.938249891812575e-12, 'umax': 0.058982314885569744, 'warnings': ['NL-DYNAMIC-MODES', 'TH-RECIPROCITY']}
+     history 54 {'history': 8.084544642458526e-11, 'peak': 1.7226109427781466e-11, 'umax': 0.20617606269023, 'warnings': ['NL-DYNAMIC-GAPS', 'NL-DYNAMIC-MODES', 'TH-RECIPROCITY']}
+     history 396 {'history': 7.432271098971705e-11, 'peak': 1.1675105326958146e-12, 'umax': 0.09515759547604889, 'warnings': ['NL-DYNAMIC-GAPS', 'NL-DYNAMIC-MODES', 'TH-RECIPROCITY']}
+     errors: [('', 396), ('analysis_failed: No free DOFs', 4)]

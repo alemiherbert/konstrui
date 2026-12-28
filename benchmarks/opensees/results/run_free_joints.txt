@@ -1,0 +1,15 @@
+240 frames: 186 sound, 146 of them with free joints; in 20 some joints turn together, as the two ends of a column that spins
+linear              solved 166 of 166 sound frames whose joints turn by themselves
+P-Delta             solved 166 of 166 sound frames whose joints turn by themselves
+buckling            solved 166 of 166 sound frames whose joints turn by themselves
+vibration           solved 163 of 166 sound frames whose joints turn by themselves 
+                      3 x Modal analysis: stiffness conditioning prevents reliable resolution of a positive mode. No modes are returned.
+large displacement  solved 149 of 166 sound frames whose joints turn by themselves 
+                      16 x not converged 
+                      1 x Co-rotational #D: an end of member # turned more than # rad within one load increment; use more load increments
+joints that turn together: {'linear': '0 of 20 solved', 'P-Delta': '0 of 20 solved', 'buckling': '0 of 20 solved', 'vibration': '3 of 20 solved', 'large displacement': '1 of 20 solved'}
+frames that can move: {'linear': '0 of 54 solved', 'P-Delta': '0 of 54 solved', 'buckling': '0 of 54 solved', 'vibration': '0 of 54 solved', 'large displacement': '0 of 54 solved'}
+linear               166 answers compared, off by 2e-12 in the middle, 1e-10 at worst (seed 185)
+P-Delta               43 answers compared, off by 5e-07 in the middle, 1e-05 at worst (seed 186)
+buckling              43 answers compared, off by 3e-05 in the middle, 1e-03 at worst (seed 216)
+vibration            166 answers compared, off by 7e-13 in the middle, 1e-10 at worst (seed 206)

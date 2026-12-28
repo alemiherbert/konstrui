@@ -1,0 +1,28 @@
+2D force diagram inside members, moment                            7.2e-11  36 points  
+2D force diagram inside members, shear                             1.7e-10  36 points  
+2D force diagram inside members, axial                             2.7e-10  36 points  
+3D force diagram inside members, momentY                           1.3e-10  234 points  
+3D force diagram inside members, momentZ                           1.5e-10  234 points  
+3D force diagram inside members, shearY                            2.4e-10  234 points  
+3D force diagram inside members, shearZ                            1.2e-10  234 points  
+3D force diagram inside members, axial                             7.3e-11  234 points  
+3D force diagram inside members, torsion                           2.8e-10  234 points  
+load cases and combinations, 3D building                           5.2e-13  2 cases, 2 combinations  
+influence line, Rz on a three-span beam                            2.1e-15  27 load positions  
+influence line, M on a three-span beam                             7.0e-13  26 load positions  
+influence line, V on a three-span beam                             6.3e-13  27 load positions  
+lorry crossing a three-span beam, largest moments                  9.9e-15  93 positions  
+bracing that works in tension only                                 1.1e-12  slack: [8, 10]  
+beam landing on a stop after a 4 mm gap                            2.7e-17  gap [('closed', -32.222)]  
+beam lifting off a prop that can only push                         3.6e-09  prop forces [0.0, -25.0, -45.0]  ['NUM-INVARIANCE', 'NUM-INVARIANCE']
+guyed mast, guys at 40 kN, wind 15 kN                              2.8e-03  top 10.36 mm, OpenSees 10.33; tensions [26.82, 39.56, 53.86, 39.56] / [26.84, 39.55, 53.81, 39.55]  
+guyed mast, guys at 12 kN, wind 15 kN                              2.1e-03  top 29.41 mm, OpenSees 29.35; tensions [7.38, 11.97, 34.42, 11.97] / [7.41, 11.99, 34.35, 11.99]  
+guyed mast, guys at 12 kN, wind 40 kN                              3.2e-03  top 60.36 mm, OpenSees 60.20; tensions [5.66, 11.96, 77.77, 11.96] / [5.7, 11.98, 77.52, 11.98]  
+beam on an elastic bed, 10 members                                 8.0e-03  middle -3.6868 mm, OpenSees -3.7164, infinite beam -3.7163  
+beam on an elastic bed, 40 members                                 3.2e-05  middle -3.7163 mm, OpenSees -3.7164, infinite beam -3.7163  
+pile in soil with curved springs                                   4.8e-11  top moves 4.370 mm  
+construction stage 1, forces and movements                         9.7e-15    
+construction stage 2, movements                                    9.7e-14  the engine withholds forces and reactions once the structure has changed  
+steady vibration under a harmonic force, 3D frame                  1.9e-13  7 frequencies, resonance 5.2 Hz  ['NL-DYNAMIC-MODES']
+rigid links, diaphragms and ties through their own method          5.3e-08  40 random structures, 9 refused as unstable  
+approximate nonlinear material analysis, propped beam              see note  load/collapse load, movement/exact, converged, load factor: [(0.6, 1.0, True, 1.0), (0.85, 1.0, True, 1.0), (0.95, 9236.111, True, 1.0), (1.0, 8750.0, True, 1.0)]  ['NL-5', 'NL-UNCONVERGED-INCREMENT', 'NL-5', 'NL-UNCONVERGED-INCREMENT']
