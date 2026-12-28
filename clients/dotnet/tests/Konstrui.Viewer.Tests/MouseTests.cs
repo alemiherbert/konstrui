@@ -159,17 +159,20 @@ public sealed class MouseTests : ViewerSession
     public void The_cube_wakes_when_the_mouse_comes_near_and_goes_back_to_sleep()
     {
         Showing();
-        string Until(string wanted)
+        // Told again and again, as a mouse does: Windows also tells a new window where the real mouse is, at any moment.
+        string Until(string wanted, string? point = null)
         {
             var c = Stopwatch.StartNew();
-            while (Field("awake") != wanted && c.Elapsed.TotalSeconds < 5) Thread.Sleep(20);
+            while (Field("awake") != wanted && c.Elapsed.TotalSeconds < 5)
+            {
+                if (point != null) Tell("point " + point);
+                Thread.Sleep(20);
+            }
             return Field("awake");
         }
         Assert.Equal("0.00", Until("0.00"));
-        Tell("point " + Cube("home 0 0 0"));
-        Assert.Equal("1.00", Until("1.00"));
-        Tell("point 10 300");
-        Assert.Equal("0.00", Until("0.00"));
+        Assert.Equal("1.00", Until("1.00", Cube("home 0 0 0")));
+        Assert.Equal("0.00", Until("0.00", "10 300"));
         var drawn = Field("drawn");
         Thread.Sleep(300);
         Assert.Equal(drawn, Field("drawn")); // and then nothing is drawn any more
