@@ -701,9 +701,9 @@ fn ans_shear_to_local(inv_j: &[[f64; 3]; 3], e1: &[f64; 3], e2: &[f64; 3], e3: &
 /// the directors, which on a curved patch are not exactly normal to it.
 ///
 /// Returns the row and the mid-surface area Jacobian |g1 × g2|: the penalty is an AREA
-/// integral, γ·∫(θn − ωn)² dA with γ = G·h/1000 as in the flat MITC4/MITC9/DKT. It was
-/// integrated over the volume (det J·2 = dA·h) with γ already carrying h, giving
-/// G·h²/1000 — not a stiffness of the same dimension, unit-dependent, and h times the flat
+/// integral, γ·∫(θn − ωn)² dA with γ a share of G·h as in the flat MITC4 (`add_drilling_4`). It
+/// was integrated over the volume (det J·2 = dA·h) with γ already carrying h, giving a share of
+/// G·h² — not a stiffness of the same dimension, unit-dependent, and h times the flat
 /// elements' value (SH-2, docs/solver/shells.md).
 fn drilling_row(coords: &[[f64; 3]; 4], dirs: &[[f64; 3]; 4], h: f64, xi: f64, eta: f64) -> ([f64; 24], f64) {
     let (g1, g2, _g3, _det_j) = covariant_basis(coords, dirs, h, xi, eta, 0.0);
@@ -790,9 +790,7 @@ pub fn curved_shell_stiffness_covariant(
         [0.0, 0.0, 0.0, 0.0, e / (2.0 * (1.0 + nu)) * 5.0 / 6.0],
     ];
 
-    // Drilling stiffness parameter (Hughes-Brezzi) — same as standard
     let factor_m = e * h / (1.0 - nu * nu);
-    let alpha_drill = factor_m * (1.0 - nu) / 2.0 * 1e-3;
 
     let gauss_ip = gauss_2x2();
     let gauss_th = gauss_thickness();
@@ -878,19 +876,11 @@ pub fn curved_shell_stiffness_covariant(
     }
 
     // Drilling DOF stabilization — identical to standard
-    for &((xi, eta), w_g) in &gauss_ip {
+    let drilling = gauss_ip.map(|((xi, eta), w_g)| {
         let (row, da) = drilling_row(coords, dirs, h, xi, eta);
-        let dv = da * w_g;
-        // Upper triangle, mirrored: exactly symmetric, not symmetric to round-off.
-        for r in 0..24 {
-            if row[r] == 0.0 { continue; }
-            for c in r..24 {
-                let v = dv * alpha_drill * row[r] * row[c];
-                k[r * ndof + c] += v;
-                if c != r { k[c * ndof + r] += v; }
-            }
-        }
-    }
+        (row, da * w_g)
+    });
+    super::add_drilling_4(&mut k, factor_m * (1.0 - nu) / 2.0, &drilling);
 
     k
 }
@@ -918,9 +908,7 @@ fn curved_shell_stiffness_impl(
         [0.0, 0.0, 0.0, 0.0, e / (2.0 * (1.0 + nu)) * 5.0 / 6.0],
     ];
 
-    // Drilling stiffness parameter (Hughes-Brezzi)
     let factor_m = e * h / (1.0 - nu * nu);
-    let alpha_drill = factor_m * (1.0 - nu) / 2.0 * 1e-3;
 
     let gauss_ip = gauss_2x2();
     let gauss_th = gauss_thickness();
@@ -1014,20 +1002,12 @@ fn curved_shell_stiffness_impl(
     // Drilling DOF stabilization: penalize the rotation about the local normal (e3 at
     // the GP) against the membrane's own rotation (`drilling_row`). PSD by construction
     // (a rank-one BᵀB per point), so Cholesky compatibility is kept.
-    // An area integral (γ = G·h/1000 already carries the thickness), see `drilling_row`.
-    for &((xi, eta), w_g) in &gauss_ip {
+    // An area integral (γ already carries the thickness), see `drilling_row`.
+    let drilling = gauss_ip.map(|((xi, eta), w_g)| {
         let (row, da) = drilling_row(coords, dirs, h, xi, eta);
-        let dv = da * w_g;
-        // Upper triangle, mirrored: exactly symmetric, not symmetric to round-off.
-        for r in 0..24 {
-            if row[r] == 0.0 { continue; }
-            for c in r..24 {
-                let v = dv * alpha_drill * row[r] * row[c];
-                k[r * ndof + c] += v;
-                if c != r { k[c * ndof + r] += v; }
-            }
-        }
-    }
+        (row, da * w_g)
+    });
+    super::add_drilling_4(&mut k, factor_m * (1.0 - nu) / 2.0, &drilling);
 
     k
 }

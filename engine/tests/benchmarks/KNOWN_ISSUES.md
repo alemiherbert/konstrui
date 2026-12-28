@@ -53,6 +53,12 @@ while halving t gives 1.08 and doubling it 2.21. The engine now withholds both e
 the measured 5 % level and warns above 1.5 % (testing/docs/CONTAINMENT.md, #1057). The
 formulation fix is open in #1057 and must be checked against both references.
 
+Konstrui, 2026-12-28: the table is of the drilling stiffness used until then, G·t/1000. With 1/10 (on
+the element's mean in MITC4, at every point in MITC9; see `DRILLING_SHARE`) and the refusal taken out
+for the measurement, the ratios at 90° are 1.001 / 1.007 for MITC4 24×8, 1.001 / 1.006 for 48×16,
+1.014 / 1.019 for MITC9 12×4 and 1.017 / 1.020 for 24×8. The refusal and its bands are left as they
+were: they are now stricter than these two elements need.
+
 SHB8-ANS on the same model, load B: 4×1 0.8995, 8×1 0.9715.
 
 References: MacNeal & Harder (1985) 0.005424 / 0.001754; Euler–Bernoulli bending of the

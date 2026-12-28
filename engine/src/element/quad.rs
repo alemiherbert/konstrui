@@ -405,8 +405,8 @@ pub fn mitc4_local_stiffness(
     let kappa = 5.0 / 6.0;
     let d_s = kappa * g * t;
 
-    // Drilling stiffness parameter (Hughes-Brezzi)
-    let alpha_drill = factor * (1.0 - nu) / 2.0 * 1e-3;
+    // Drilling rows (Hughes-Brezzi) and areas at the integration points
+    let mut drilling = [([0.0; 24], 0.0); 4];
 
     // 2×2 Gauss integration
     let gauss = gauss_2x2();
@@ -433,7 +433,7 @@ pub fn mitc4_local_stiffness(
     let mut c_eas = [[0.0f64; 7]; 8]; // 8 membrane DOFs × 7 EAS params
     let mut q_eas = [0.0f64; 49];     // 7×7 row-major
 
-    for &((xi, eta), w_g) in &gauss {
+    for (gp, &((xi, eta), w_g)) in gauss.iter().enumerate() {
         let (_j, inv_j, det_j) = jacobian_2d(&pts, xi, eta);
         let (dn_dxi, dn_deta) = shape_derivatives(xi, eta);
         let n = shape_functions(xi, eta);
@@ -617,16 +617,9 @@ pub fn mitc4_local_stiffness(
             b_d[i * 6 + 1] = -0.5 * dn_dx[i];
             b_d[i * 6 + 5] = n[i];
         }
-        // Upper triangle, mirrored: exactly symmetric, not symmetric to round-off.
-        for r in 0..24 {
-            if b_d[r] == 0.0 { continue; }
-            for c in r..24 {
-                let v = dv * alpha_drill * b_d[r] * b_d[c];
-                k[r * ndof + c] += v;
-                if c != r { k[c * ndof + r] += v; }
-            }
-        }
+        drilling[gp] = (b_d, dv);
     }
+    super::add_drilling_4(&mut k, factor * (1.0 - nu) / 2.0, &drilling);
 
     // --- EAS static condensation: K_eff = K - C · Q⁻¹ · Cᵀ ---
     //

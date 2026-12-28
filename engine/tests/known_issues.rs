@@ -1781,10 +1781,12 @@ fn twisted_beam_theory(degrees: f64, t: f64, load_a: bool) -> f64 {
     l.powi(3) * sum / e
 }
 
+/// The bands were set where the error reached 1.5 % and 5 %. With the drilling stiffness raised to
+/// 1/10 of G·t it stays below 1 % up to the refusal and no longer grows with the twist.
 #[test]
 fn warped_mitc_bands_bound_the_measured_twisted_beam_error() {
     let kappa = std::f64::consts::FRAC_PI_2 / 12.0;
-    for (quad9, nx, ny, warn, refuse) in [(false, 24, 8, 0.009, 0.016), (true, 24, 8, 0.0035, 0.0065)] {
+    for (quad9, nx, ny, warn, refuse) in [(false, 24, 8, 0.009, 0.016), (true, 36, 12, 0.0035, 0.0065)] {
         let excess = |kt: f64| -> Result<(f64, Vec<StructuredDiagnostic>), String> {
             let t = kt / kappa;
             let mut worst = 0.0f64;
@@ -1807,10 +1809,10 @@ fn warped_mitc_bands_bound_the_measured_twisted_beam_error() {
         };
         let (below_warn, ds) = excess(0.95 * warn).unwrap_or_else(|e| panic!("{quad9}: {e}"));
         assert!(warped_findings(&ds).is_empty(), "{quad9}");
-        assert!(below_warn < 0.015, "{quad9}: {below_warn} unflagged, over the 1.5 % warning band");
+        assert!(below_warn < 0.01, "{quad9}: {below_warn} unflagged");
         let (below_refuse, ds) = excess(0.95 * refuse).unwrap_or_else(|e| panic!("{quad9}: {e}"));
         assert_eq!(warped_findings(&ds).iter().map(|d| d.severity).collect::<Vec<_>>(), vec![Severity::Warning], "{quad9}");
-        assert!(below_refuse > below_warn && below_refuse < 0.05, "{quad9}: {below_refuse} only warned, over the 5 % refusal band");
+        assert!(below_refuse < 0.01, "{quad9}: {below_refuse} only warned");
     }
 }
 

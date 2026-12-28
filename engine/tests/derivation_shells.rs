@@ -175,9 +175,9 @@ fn sh_dkt_triangle_annihilates_rigid_motions() {
 
 // ───────────────────── SH-2: curved-shell drilling magnitude ─────────────────────
 
-/// SH-2 (FIXED). The drilling penalty must be γ·∫(θn − ωn)² dA with γ = G·t/1000 in every
+/// SH-2 (FIXED). The drilling penalty must be γ·∫(θn − ωn)² dA with the same γ = share·G·t in every
 /// shell. The curved shell integrated it over the volume (dV = dA·h) with γ already
-/// carrying t, giving G·h²/1000 — dimensionally a different quantity, unit-dependent, and
+/// carrying t, giving share·G·h² — dimensionally a different quantity, unit-dependent, and
 /// h times the flat MITC4 value. On a flat square with normal directors the two
 /// elements' drilling diagonals must now agree exactly.
 #[test]
@@ -191,6 +191,66 @@ fn sh2_curved_shell_drilling_penalty_matches_flat_mitc4() {
             let (c, v, f) = (kc[d * 24 + d], kv[d * 24 + d], kf[d * 24 + d]);
             assert!((c / f - 1.0).abs() < 1e-12, "h = {h}: curved drilling {c:e} vs MITC4 {f:e} (ratio {})", c / f);
             assert!((v / f - 1.0).abs() < 1e-12, "h = {h}: covariant drilling {v:e} vs MITC4 {f:e}");
+        }
+    }
+}
+
+/// Tip movement of a quarter-circle strip (1 m wide, 0.1 m thick, E = 30 GPa, ν = 0) built in at
+/// one end and loaded at the other along the axis of the circle by 1 kN: it bends in its own surface and twists.
+fn twisted_strip_tip(family: &str, radius: f64) -> f64 {
+    let (along, across, order) = if family == "quad9s" { (16, 4, 2) } else { (32, 8, 1) };
+    let (rows, cols) = (along * order + 1, across * order + 1);
+    let id = |i: usize, j: usize| i * cols + j + 1;
+    let (mut nodes, mut supports, mut shells) = (serde_json::Map::new(), serde_json::Map::new(), serde_json::Map::new());
+    for i in 0..rows {
+        let angle = std::f64::consts::FRAC_PI_2 * i as f64 / (rows - 1) as f64;
+        for j in 0..cols {
+            let y = j as f64 / (cols - 1) as f64 - 0.5;
+            nodes.insert(id(i, j).to_string(), serde_json::json!({"id": id(i, j), "x": radius * angle.sin(), "y": y, "z": radius * angle.cos()}));
+            if i == 0 {
+                supports.insert(id(i, j).to_string(), serde_json::json!({"nodeId": id(i, j), "rx": true, "ry": true, "rz": true, "rrx": true, "rry": true, "rrz": true}));
+            }
+        }
+    }
+    for a in 0..along {
+        for b in 0..across {
+            let (i, j) = (a * order, b * order);
+            let corners = if order == 1 {
+                vec![id(i, j), id(i + 1, j), id(i + 1, j + 1), id(i, j + 1)]
+            } else {
+                vec![id(i, j), id(i + 2, j), id(i + 2, j + 2), id(i, j + 2), id(i + 1, j), id(i + 2, j + 1), id(i + 1, j + 2), id(i, j + 1), id(i + 1, j + 1)]
+            };
+            let e = a * across + b + 1;
+            shells.insert(e.to_string(), serde_json::json!({"id": e, "nodes": corners, "materialId": 1, "thickness": 0.1}));
+        }
+    }
+    // The end load as a line load: ½, 1, … ½ per element side, Simpson's 1, 4, 2, … 1 with mid-side nodes.
+    let share = |j: usize| match (order, j == 0 || j == cols - 1, j % 2) {
+        (1, true, _) => 0.5 / across as f64,
+        (1, false, _) => 1.0 / across as f64,
+        (_, true, _) => 1.0 / (6 * across) as f64,
+        (_, false, 1) => 4.0 / (6 * across) as f64,
+        _ => 2.0 / (6 * across) as f64,
+    };
+    let loads: Vec<_> = (0..cols).map(|j| serde_json::json!({"type": "nodal", "data": {"nodeId": id(rows - 1, j), "fx": 0.0, "fy": share(j), "fz": 0.0, "mx": 0.0, "my": 0.0, "mz": 0.0}})).collect();
+    let model = serde_json::json!({
+        "nodes": nodes, "materials": {"1": {"id": 1, "e": 30_000.0, "nu": 0.0}}, "sections": {}, "elements": {},
+        "supports": supports, "loads": loads, family: shells,
+    });
+    let tip = id(rows - 1, cols / 2);
+    solve_3d(&serde_json::from_value(model).unwrap()).unwrap().displacements.iter().find(|d| d.node_id == tip).unwrap().uy
+}
+
+/// SH-2b (FIXED). On a curved strip the drilling of one element is part of its neighbour's twist, so
+/// a weak drilling tie lets the strip twist too easily, and more so the finer the mesh: with
+/// γ = G·t/1000 the tip of a strip of 1 m radius moved 38 % to 50 % too far and that of 3 m radius
+/// 4 % to 8 %. The reference is 20-node solid elements in OpenSees, 48 × 12 × 2 over the strip.
+#[test]
+fn sh2b_a_tightly_curved_strip_twists_like_solid_elements() {
+    for (radius, solid) in [(1.0, 4.82e-5), (3.0, 1.79e-3)] {
+        for family in ["quads", "quad9s", "curvedShells"] {
+            let tip = twisted_strip_tip(family, radius);
+            assert!((tip / solid - 1.0).abs() < 0.025, "{family}, radius {radius} m: {tip:.4e} m vs {solid:.4e} m in solid elements");
         }
     }
 }

@@ -382,7 +382,7 @@ pub fn mitc9_local_stiffness(
     let d_s = kappa * g * t;
 
     // Drilling stiffness parameter (Hughes-Brezzi)
-    let alpha_drill = factor * (1.0 - nu) / 2.0 * 1e-3;
+    let alpha_drill = factor * (1.0 - nu) / 2.0 * super::DRILLING_SHARE;
 
     let gauss = gauss_3x3();
 
@@ -554,15 +554,7 @@ pub fn mitc9_local_stiffness(
             b_d[i * 6 + 1] = -0.5 * dn_dx[i];
             b_d[i * 6 + 5] = n[i];
         }
-        // Upper triangle, mirrored: exactly symmetric, not symmetric to round-off.
-        for r in 0..54 {
-            if b_d[r] == 0.0 { continue; }
-            for c in r..54 {
-                let v = dv * alpha_drill * b_d[r] * b_d[c];
-                k[r * ndof + c] += v;
-                if c != r { k[c * ndof + r] += v; }
-            }
-        }
+        super::add_rank_one(&mut k, dv * alpha_drill, &b_d);
     }
 
     // Rigid links from the real (possibly curved) nodes to the flat element (SH-7).
