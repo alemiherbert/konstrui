@@ -40,6 +40,24 @@ public class AnalysisPaneTests
         if (wrong != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(wrong).Throw();
     }
 
+    /// <summary>Hundreds of small numbers hide the drawing and make Revit slow. They are there for who asks.</summary>
+    [Fact]
+    public void Drawings_come_without_numbers_until_they_are_asked_for() => OnScreenThread((pane, state, done) =>
+    {
+        var asked = new List<(Shown, bool)>();
+        pane.ShowAsked += (what, _) => asked.Add((what, pane.Numbers));
+        state.Analyse(Building);
+        done(Report(_ => 0.4), "");
+        Assert.False(pane.Numbers);
+        pane.Click("Numbers"); // nothing is on show: there is nothing to draw again
+        pane.Click("Numbers");
+        Assert.Empty(asked);
+        pane.Click("Bending");
+        pane.Click("Numbers");
+        pane.Click("Numbers");
+        Assert.Equal(new[] { (Shown.Bending, false), (Shown.Bending, true), (Shown.Bending, false) }, asked);
+    });
+
     /// <summary>Keeping results is itself a change to the file, which is looked at at once: "Results kept" has to outlive that.</summary>
     [Fact]
     public void What_it_tells_stays_until_something_happens() => OnScreenThread((pane, state, done) =>

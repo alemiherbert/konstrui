@@ -222,7 +222,7 @@ internal static class Analyses
                 return;
             }
             if (h.Showing is { } was && was.View != view.Id) Clear(h);
-            var said = ForceView.Show(view, frame, report, report.Forces.FirstOrDefault(f => f.Name == under) ?? report.Forces[0], what);
+            var said = ForceView.Show(view, frame, report, report.Forces.FirstOrDefault(f => f.Name == under) ?? report.Forces[0], what, _pane?.Numbers == true);
             h.Showing = (view.Id, what, under);
             ui.ActiveUIDocument.RefreshActiveView();
             if (said.Length > 0) Tell(ui, said, false);
@@ -246,7 +246,7 @@ internal static class Analyses
         {
             if (h.File.GetElement(s.View) is not View v) { h.Showing = null; return; }
             if (h.State is not { Stage: Stage.Done, Report: { } r, Frame: { } f }) ForceView.Clear(v);
-            else if (!ForceView.ShowAgain(v, f, r, r.Forces.FirstOrDefault(x => x.Name == s.Under) ?? r.Forces[0], s.What)) { h.Showing = null; _pane?.Showing(null); }
+            else if (!ForceView.ShowAgain(v, f, r, r.Forces.FirstOrDefault(x => x.Name == s.Under) ?? r.Forces[0], s.What, _pane?.Numbers == true)) { h.Showing = null; _pane?.Showing(null); }
             ui.ActiveUIDocument?.RefreshActiveView();
         });
     }
@@ -261,9 +261,10 @@ internal static class Analyses
         t.Start();
         var store = ResultsStore.Find();
         store?.Keep(h.File, frame, report);
+        if (store != null) ExplorerLooks.Set(h.File, _pane?.Numbers == true);
         var left = MemberUse.Keep(h.File, frame, report);
         if (t.Commit() != TransactionStatus.Committed) throw new InvalidOperationException("Revit did not take the results.");
-        var words = $"Results kept. See \"{MemberUse.View}\" and \"{MemberUse.Schedule}\" in the Project Browser{(store == null ? ". This Revit runs without its Results Explorer, so the diagrams were not kept" : ", and Analyze > Results Explorer")}.";
+        var words = $"Results kept. See \"{MemberUse.View}\" and \"{MemberUse.Schedule}\" in the Project Browser{(store == null ? ". This Revit runs without its Results Explorer, so the diagrams were not kept" : ", and Analyze > Results Explorer. Tick one kind of result there at a time: it is slow to draw several together")}.";
         if (left.Count > 0) words += $" {left.Count} members could not be written, as when a colleague has them: {string.Join(", ", left.Take(5))}{(left.Count > 5 ? "\u2026" : "")}.";
         Tell(ui, words, false);
     }

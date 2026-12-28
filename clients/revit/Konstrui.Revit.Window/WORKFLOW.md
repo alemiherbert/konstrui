@@ -54,6 +54,12 @@ type change. Rerun after every accepted change.
 - Results are filed under load cases. The Explorer adds them up for Revit's combinations. So only linear results belong in it.
 - Update a package in place. Deleting one while the Explorer is open makes it show errors that hold Revit up. It
   reads a package once: close and open it to see newer results.
+- The Explorer is slow with text. With the values of all nine kinds of result written at 275 members, one redraw took 1.5 to 1.9 s in a test. In real use,
+  full screen, redraws of up to 34 s were logged. Without the text it takes 0.1 s or less. It draws with the styles `Diagram forces`, `Diagram moments` and `Diagram displacements`,
+  makes them if they are missing and leaves existing ones alone, so **Keep results** puts them there without text.
+- The first time in a view it also takes 1 to 1.5 s for each kind of result. Storing fewer points, or zeros, makes no difference. Leaving out results
+  makes it show an error.
+- An updated package keeps what the update says nothing about. Results of a load case without loads must be written over with zeros.
 - The API reference assembly does not include it, so Konstrui finds it by reflection and goes without when it is missing.
 - Diagrams use the Analysis Visualization Framework. Drawing and clearing them needs no transaction: no step in the undo list, and no change to the file.
   Creating its display style does need one, and a transaction after an undo empties the redo list. So a diagram that comes back by itself never creates a style.

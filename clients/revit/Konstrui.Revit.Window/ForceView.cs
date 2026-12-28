@@ -11,31 +11,31 @@ namespace Konstrui.Revit.Window;
 /// </summary>
 internal static class ForceView
 {
-    private const string Diagram = "Konstrui diagram", Marks = "Konstrui member use";
+    private const string Diagram = "Konstrui diagram", Marks = "Konstrui use of members";
     private const double Feet = 1 / 0.3048;
 
     /// <summary>Whether Revit can draw results in this kind of view.</summary>
     public static bool Suits(View? v) => v is { IsTemplate: false } and (View3D { IsPerspective: false } or ViewPlan or ViewSection);
 
     /// <summary>Draws one thing under one load. Not inside a transaction. Returns what is worth saying about it.</summary>
-    public static string Show(View view, FrameInput frame, FrameReport report, ForcesUnder under, Shown what)
+    public static string Show(View view, FrameInput frame, FrameReport report, ForcesUnder under, Shown what, bool numbers)
     {
         if (!HasLook(view.Document, what)) MakeLooks(view.Document);
-        return Draw(view, frame, report, under, what, StyleOf(view.Document, what)!);
+        return Draw(view, frame, report, under, what, numbers, StyleOf(view.Document, what)!);
     }
 
     /// <summary>Whether the file has the look that this is drawn with. Making it is a change to the file, after which Revit has nothing left to redo.</summary>
     public static bool HasLook(Document doc, Shown what) => StyleOf(doc, what) != null;
 
     /// <summary>The same, unasked, after an undo or a redo: it must not touch the file, or Revit would forget what there is to redo. False when it cannot be done without.</summary>
-    public static bool ShowAgain(View view, FrameInput frame, FrameReport report, ForcesUnder under, Shown what)
+    public static bool ShowAgain(View view, FrameInput frame, FrameReport report, ForcesUnder under, Shown what, bool numbers)
     {
         if (StyleOf(view.Document, what) is not { } style) { Clear(view); return false; }
-        Draw(view, frame, report, under, what, style);
+        Draw(view, frame, report, under, what, numbers, style);
         return true;
     }
 
-    private static string Draw(View view, FrameInput frame, FrameReport report, ForcesUnder under, Shown what, ElementId style)
+    private static string Draw(View view, FrameInput frame, FrameReport report, ForcesUnder under, Shown what, bool numbers, ElementId style)
     {
         var field = SpatialFieldManager.GetSpatialFieldManager(view);
         if (field != null && field.NumberOfMeasurements != 1) throw new InvalidOperationException("Another program's results are on show in this view. Clear them there first.");
@@ -45,7 +45,7 @@ internal static class ForceView
         var about = what == Shown.Use ? "The part of its hardest check that is used up" : $"{under.Name}{(under.WithOwnWeight && under.Element != 0 ? " and the frame's own weight" : "")}";
         var schema = new AnalysisResultSchema(Name(what), about) { AnalysisDisplayStyleId = style };
         schema.SetUnits(new List<string> { what switch { Shown.Use => "%", Shown.Bending or Shown.SideBending => "kNm", Shown.Movement => "mm", _ => "kN" } }, new List<double> { 1 });
-        var drawn = what == Shown.Use ? Use(field, frame, report, schema) : Diagrams(field, frame, under, what, schema);
+        var drawn = what == Shown.Use ? Use(field, frame, report, schema, numbers) : Diagrams(field, frame, under, what, schema, numbers);
         RenewLegend(view.Document);
         return drawn == 0 ? $"There is no {Name(what).ToLowerInvariant()} to show under {under.Name}." : "";
     }
@@ -76,8 +76,8 @@ internal static class ForceView
         Shown.Shear => "Shear force", Shown.Axial => "Axial force, tension positive", _ => "Movement down",
     };
 
-    /// <summary>A mark in the middle of every member that was checked, coloured and numbered by how much of it is used up.</summary>
-    private static int Use(SpatialFieldManager field, FrameInput frame, FrameReport report, AnalysisResultSchema schema)
+    /// <summary>A mark in the middle of every member that was checked, coloured by how much of it is used up, and numbered if asked.</summary>
+    private static int Use(SpatialFieldManager field, FrameInput frame, FrameReport report, AnalysisResultSchema schema, bool numbers)
     {
         var points = new List<XYZ>();
         var values = new List<ValueAtPoint>();
@@ -86,14 +86,16 @@ internal static class ForceView
             if (!report.Members[i].Checked) continue;
             var (a, b) = (frame.Members[i].Start, frame.Members[i].End);
             points.Add(new XYZ((a.X + b.X) / 2 * Feet, (a.Y + b.Y) / 2 * Feet, (a.Z + b.Z) / 2 * Feet));
-            values.Add(new ValueAtPoint(new List<double> { Math.Round(100 * report.Members[i].Use, 1) }));
+            var v = new ValueAtPoint(new List<double> { Math.Round(100 * report.Members[i].Use, 1) });
+            if (numbers) v.SetFlags((int)ValueAtPointFlags.DisplayText);
+            values.Add(v);
         }
         var result = field.RegisterResult(schema);
         if (points.Count > 0) field.UpdateSpatialFieldPrimitive(field.AddSpatialFieldPrimitive(), new FieldDomainPointsByXYZ(points), new FieldValues(values), result);
         return points.Count;
     }
 
-    private static int Diagrams(SpatialFieldManager field, FrameInput frame, ForcesUnder under, Shown what, AnalysisResultSchema schema)
+    private static int Diagrams(SpatialFieldManager field, FrameInput frame, ForcesUnder under, Shown what, AnalysisResultSchema schema, bool numbers)
     {
         var (column, by) = what switch { Shown.Bending => (5, 1.0), Shown.SideBending => (6, 1.0), Shown.Shear => (3, 1.0), Shown.Axial => (1, 1.0), _ => (0, 1000.0) };
         // Movement is told as people see it: how far down, whichever way the member lies.
@@ -141,7 +143,7 @@ internal static class ForceView
                 if (at >= 1 && r < rows - 1) continue;
                 places.Add(at * line.Length);
                 var v = new ValueAtPoint(new List<double> { Value(m, r * ForcesUnder.Numbers) });
-                if (r == peak && high > 0.1 * most) v.SetFlags((int)ValueAtPointFlags.DisplayText);
+                if (numbers && r == peak && high > 0.1 * most) v.SetFlags((int)ValueAtPointFlags.DisplayText);
                 values.Add(v);
             }
             if (places.Count < 2) continue;
@@ -167,7 +169,7 @@ internal static class ForceView
             // Green under 90%, amber to 100%, red over it: Revit gives a colour to what lies below its value.
             var colours = new AnalysisDisplayColorSettings { ColorSettingsType = AnalysisDisplayStyleColorSettingsType.SolidColorRanges, MinColor = new Color(44, 140, 85), MaxColor = new Color(208, 45, 30) };
             colours.SetIntermediateColors(new List<AnalysisDisplayColorEntry> { new(new Color(44, 140, 85), 90), new(new Color(227, 157, 12), 100) });
-            AnalysisDisplayStyle.CreateAnalysisDisplayStyle(doc, Marks, new AnalysisDisplayMarkersAndTextSettings { MarkerType = AnalysisDisplayStyleMarkerType.Circle, MarkerSize = 3 / 304.8, Rounding = 1, TextLabelType = AnalysisDisplayStyleMarkerTextLabelType.ShowAll }, colours, legend);
+            AnalysisDisplayStyle.CreateAnalysisDisplayStyle(doc, Marks, new AnalysisDisplayMarkersAndTextSettings { MarkerType = AnalysisDisplayStyleMarkerType.Circle, MarkerSize = 3 / 304.8, Rounding = 1, TextLabelType = AnalysisDisplayStyleMarkerTextLabelType.ShowPredefined }, colours, legend);
         }
         if (!HasLook(doc, Shown.Bending)) AnalysisDisplayStyle.CreateAnalysisDisplayStyle(doc, Diagram, new AnalysisDisplayDiagramSettings { Transparency = 40, Rounding = 0.1, OutlineLineWeight = 1, TextLabelType = AnalysisDisplayStyleDiagramTextLabelType.ShowPredefined, FenceType = AnalysisDisplayStyleDiagramFenceType.ShowNone },
             new AnalysisDisplayColorSettings { MinColor = new Color(60, 120, 200), MaxColor = new Color(208, 45, 30) }, legend);

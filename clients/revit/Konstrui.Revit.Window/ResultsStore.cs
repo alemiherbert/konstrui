@@ -42,8 +42,9 @@ internal sealed class ResultsStore
     {
         var access = Call(_access, null, "CreateResultsAccess", doc)!;
         // Results Explorer, when open, answers a deleted set with a change of its own, which Revit refuses in the middle of ours: the old set is written over.
-        var old = Call(_access, access, "GetResultsPackage", Set) != null;
-        var into = old ? Call(_access, access, "UpdateResultsPackage", Set)!
+        var old = Call(_access, access, "GetResultsPackage", Set);
+        var (oldMembers, oldLoads) = (Ids(old, "ElementIds"), Ids(old, "LoadCaseIds"));
+        var into = old != null ? Call(_access, access, "UpdateResultsPackage", Set)!
             : Call(_access, access, "CreateResultsPackage", Set, "Konstrui", Enum.Parse(_units, "Metric"), Enum.Parse(_kinds, "Static"))!;
         void Say(string what, object value) => Call(into.GetType(), into, what, value);
         Say("SetModelName", doc.Title);
@@ -58,7 +59,7 @@ internal sealed class ResultsStore
         var members = Enumerable.Range(0, frame.Members.Count).GroupBy(i => frame.Members[i].Element).ToArray();
         var quantities = new[] { "Fx", "Fy", "Fz", "Mx", "My", "Mz", "Ux", "Uy", "Uz" }.Select(q => Enum.Parse(_linear, q)).ToArray();
         var along = Enum.Parse(_domain, "X");
-        var written = new HashSet<long>();
+        var written = new HashSet<(long Member, long Load)>();
         foreach (var under in report.Forces)
         {
             if (under.Element == 0 || doc.GetElement(new ElementId(under.Element)) is not LoadCase load) continue;
@@ -69,13 +70,23 @@ internal sealed class ResultsStore
                 if (at.Count < 2) continue;
                 Call(into.GetType(), into, "SetBarResult", a.Id, load.Id, along, at);
                 for (var q = 0; q < quantities.Length; q++) Call(into.GetType(), into, "SetBarResult", a.Id, load.Id, quantities[q], values[q]);
-                written.Add(m.Key);
+                written.Add((m.Key, under.Element));
             }
         }
+        // The store keeps what a new set says nothing about: the results of a load case that has no loads any more, say. They are written over with nothing.
+        foreach (var load in oldLoads.Union(written.Select(w => w.Load)))
+            foreach (var m in oldMembers)
+            {
+                if (written.Contains((m, load)) || doc.GetElement(new ElementId(load)) is not LoadCase || doc.GetElement(new ElementId(m)) is not AnalyticalMember a) continue;
+                Call(into.GetType(), into, "SetBarResult", a.Id, new ElementId(load), along, new List<double> { 0, a.GetCurve().Length * 0.3048 });
+                foreach (var q in quantities) Call(into.GetType(), into, "SetBarResult", a.Id, new ElementId(load), q, new List<double> { 0, 0 });
+            }
         Call(into.GetType(), into, "SetResultsStatus", Enum.Parse(Of("ResultsStatus"), "Available"));
         Call(into.GetType(), into, "Finish");
-        return written.Count;
+        return written.Select(w => w.Member).Distinct().Count();
     }
+
+    private static long[] Ids(object? package, string which) => ((package?.GetType().GetProperty(which)?.GetValue(package) as System.Collections.IEnumerable)?.OfType<ElementId>() ?? Enumerable.Empty<ElementId>()).Select(id => id.Value).ToArray();
 
     /// <summary>A member's results in SI and in the directions of Revit's analytical member, which need not be the real one's.</summary>
     private static (List<double> At, List<double>[] Values) InOwnDirections(AnalyticalMember a, IEnumerable<int> pieces, FrameInput frame, ForcesUnder under)
