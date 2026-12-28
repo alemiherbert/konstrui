@@ -66,6 +66,14 @@ impl TransverseMemberActions {
         }
     }
 
+    /// End shears [[Vy, Vz] at I, [Vy, Vz] at J] of a truss bar under these loads, in the sign
+    /// convention of the reported member forces. A loaded bar is a beam on two pins, so they are
+    /// the lever-rule loads its joints receive, turned round.
+    pub fn bar_end_shears(self) -> [[f64; 2]; 2] {
+        let [i, j] = self.0;
+        [i.map(|v| 0.0 - v), j]
+    }
+
     pub fn add(&mut self, other: Self) {
         for (end, other) in self.0.iter_mut().zip(other.0) {
             for (v, other) in end.iter_mut().zip(other) {

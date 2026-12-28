@@ -4496,6 +4496,14 @@ fn compute_internal_forces_2d_typed(
             let (mut n_start, mut n_end) = (0.0, 0.0);
             let mut axial_loads_info = Vec::new();
             let mut truss_point_loads = Vec::new();
+            // A bar with a load across it is a beam on two pins: the lever-rule loads its joints
+            // receive (`assemble_truss_loads_2d`) are its end shears, and the diagrams read the
+            // load itself. Both used to be left at zero, with the reactions right. A cable takes
+            // such a load as tension along its curve, so it reports none of this.
+            let bar = elem.elem_type == "truss";
+            let mut across = super::member_actions::TransverseMemberActions::default();
+            let (mut total_qi, mut total_qj) = (0.0, 0.0);
+            let mut dist_loads_info = Vec::new();
             for load in loads_by_elem.get(&elem.id).unwrap_or(&empty_loads) {
                 match load {
                     SolverLoad::Thermal(tl) if tl.element_id == elem.id => {
@@ -4510,8 +4518,22 @@ fn compute_internal_forces_2d_typed(
                         if px != 0.0 {
                             n_start += px * (1.0 - pl.a / l);
                             n_end -= px * pl.a / l;
+                        }
+                        if bar {
+                            across.add(super::member_actions::TransverseMemberActions::from_2d(load, l));
+                            truss_point_loads.push(PointLoadInfo { a: pl.a, p: pl.p, px: pl.px, my: pl.my });
+                        } else if px != 0.0 {
                             truss_point_loads.push(PointLoadInfo { a: pl.a, p: 0.0, px: Some(px), my: None });
                         }
+                    }
+                    SolverLoad::Distributed(dl) if bar && dl.element_id == elem.id => {
+                        let (a, b) = (dl.a.unwrap_or(0.0), dl.b.unwrap_or(l));
+                        across.add(super::member_actions::TransverseMemberActions::from_2d(load, l));
+                        if a.abs() < 1e-12 && (b - l).abs() < 1e-12 {
+                            total_qi += dl.q_i;
+                            total_qj += dl.q_j;
+                        }
+                        dist_loads_info.push(DistributedLoadInfo { q_i: dl.q_i, q_j: dl.q_j, a, b });
                     }
                     SolverLoad::AxialDistributed(al) if al.element_id == elem.id => {
                         let (a, b) = (al.a.unwrap_or(0.0), al.b.unwrap_or(l));
@@ -4524,19 +4546,20 @@ fn compute_internal_forces_2d_typed(
                 }
             }
 
+            let [[v_start, _], [v_end, _]] = across.bar_end_shears();
             forces.push(ElementForces {
                 element_id: elem.id,
                 n_start: n_axial + n_start,
                 n_end: n_axial + n_end,
-                v_start: 0.0,
-                v_end: 0.0,
+                v_start,
+                v_end,
                 m_start: 0.0,
                 m_end: 0.0,
                 length: l,
-                q_i: 0.0,
-                q_j: 0.0,
+                q_i: total_qi,
+                q_j: total_qj,
                 point_loads: truss_point_loads,
-                distributed_loads: Vec::new(), distributed_loads_x: axial_loads_info,
+                distributed_loads: dist_loads_info, distributed_loads_x: axial_loads_info,
                 hinge_start: false,
                 hinge_end: false,
             });
@@ -4748,9 +4771,23 @@ pub fn compute_internal_forces_3d_with_loads(
             let mut axial_fef = [0.0, 0.0];
             let mut axial_loads = Vec::new();
             let mut axial_points = Vec::new();
+            // As in 2D: a loaded bar reports its end shears and keeps the load for its diagrams.
+            let bar = elem.elem_type == "truss";
+            let mut across = super::member_actions::TransverseMemberActions::default();
+            let mut q_total = [0.0; 4];
+            let (mut dist_y, mut dist_z) = (Vec::new(), Vec::new());
+            let (mut points_y, mut points_z) = (Vec::new(), Vec::new());
             for load in loads_by_elem.get(&elem.id).unwrap_or(&empty_loads) {
                 if let SolverLoad3D::Distributed(dl) = load {
                     let a = dl.a.unwrap_or(0.0); let b = dl.b.unwrap_or(l);
+                    if bar {
+                        across.add(super::member_actions::TransverseMemberActions::from_3d(load, l));
+                        if a.abs() < 1e-12 && (b - l).abs() < 1e-12 {
+                            for (sum, q) in q_total.iter_mut().zip([dl.q_yi, dl.q_yj, dl.q_zi, dl.q_zj]) { *sum += q; }
+                        }
+                        dist_y.push(DistributedLoadInfo { q_i: dl.q_yi, q_j: dl.q_yj, a, b });
+                        dist_z.push(DistributedLoadInfo { q_i: dl.q_zi, q_j: dl.q_zj, a, b });
+                    }
                     let f = element::axial_distributed_fef(dl.q_xi, dl.q_xj, a, b, l);
                     axial_fef[0] += f[0]; axial_fef[1] += f[1];
                     if dl.q_xi != 0.0 || dl.q_xj != 0.0 {
@@ -4764,22 +4801,29 @@ pub fn compute_internal_forces_3d_with_loads(
                     axial_fef[0] += f[0];
                     axial_fef[1] += f[3];
                     if pl.px != 0.0 { axial_points.push(PointLoadInfo3D { a: pl.a, p: pl.px }); }
+                    if bar {
+                        across.add(super::member_actions::TransverseMemberActions::from_3d(load, l));
+                        points_y.push(PointLoadInfo3D { a: pl.a, p: pl.py });
+                        points_z.push(PointLoadInfo3D { a: pl.a, p: pl.pz });
+                    }
                 }
             }
+            let [[vy_start, vz_start], [vy_end, vz_end]] = across.bar_end_shears();
+            let [q_yi, q_yj, q_zi, q_zj] = q_total;
             forces.push(ElementForces3D {
                 element_id: elem.id, length: l,
                 n_start: n_axial + axial_fef[0], n_end: n_axial - axial_fef[1],
-                vy_start: 0.0, vy_end: 0.0,
-                vz_start: 0.0, vz_end: 0.0,
+                vy_start, vy_end,
+                vz_start, vz_end,
                 mx_start: 0.0, mx_end: 0.0,
                 my_start: 0.0, my_end: 0.0,
                 mz_start: 0.0, mz_end: 0.0,
                 release_my_start: false, release_my_end: false, release_mz_start: false, release_mz_end: false, release_t_start: false, release_t_end: false,
-                q_yi: 0.0, q_yj: 0.0,
-                distributed_loads_y: Vec::new(), point_loads_y: Vec::new(),
-                q_zi: 0.0, q_zj: 0.0,
+                q_yi, q_yj,
+                distributed_loads_y: dist_y, point_loads_y: points_y,
+                q_zi, q_zj,
                 distributed_loads_x: axial_loads,
-                distributed_loads_z: Vec::new(), point_loads_x: axial_points, point_loads_z: Vec::new(), bimoment_start: None, bimoment_end: None });
+                distributed_loads_z: dist_z, point_loads_x: axial_points, point_loads_z: points_z, bimoment_start: None, bimoment_end: None });
             continue;
         }
 

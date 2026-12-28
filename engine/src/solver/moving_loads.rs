@@ -209,10 +209,6 @@ struct AxleFace {
     local_force: [f64; 3],
 }
 
-fn axle_cut_force([axial, y, z]: [f64; 3], axial_only: bool) -> [f64; 3] {
-    if axial_only { [axial, 0.0, 0.0] } else { [axial, y, z] }
-}
-
 #[derive(Default)]
 struct MemberLimit {
     faces: [[f64; 3]; 2],
@@ -459,7 +455,7 @@ fn sample_2d(
                 let load = SolverLoad::PointOnElement(SolverPointLoadOnElement {
                     element_id: part.element_id, a, p, px, my: None,
                 });
-                let force = axle_cut_force([px.unwrap_or(0.0), 0.0, p], elements[&part.element_id].elem_type == "truss");
+                let force = [px.unwrap_or(0.0), 0.0, p];
                 sample.add_interior(load, part.element_id, a, part.reversed, force);
             }
             Some(RouteStation::Joint(index)) => {
@@ -470,10 +466,7 @@ fn sample_2d(
                         element: elem.id,
                         node: if at_end { elem.node_j } else { elem.node_i },
                         at_end,
-                        local_force: axle_cut_force(
-                            [-axle.weight * segment.sin, 0.0, -axle.weight * segment.cos],
-                            elem.elem_type == "truss",
-                        ),
+                        local_force: [-axle.weight * segment.sin, 0.0, -axle.weight * segment.cos],
                     }
                 };
                 sample.add_joint(
@@ -875,7 +868,7 @@ fn sample_3d(
                 let load = SolverLoad3D::PointOnElement(SolverPointLoad3D {
                     element_id: part.element_id, a, px, py, pz,
                 });
-                sample.add_interior(load, part.element_id, a, part.reversed, axle_cut_force(force, elem.elem_type == "truss"));
+                sample.add_interior(load, part.element_id, a, part.reversed, force);
             }
             Some(RouteStation::Joint(index)) => {
                 let face = |part: &PathSegment3D, exit: bool| {
@@ -885,7 +878,7 @@ fn sample_3d(
                         element: elem.id,
                         node: if at_end { elem.node_j } else { elem.node_i },
                         at_end,
-                        local_force: axle_cut_force(local_force(elem), elem.elem_type == "truss"),
+                        local_force: local_force(elem),
                     }
                 };
                 sample.add_joint(

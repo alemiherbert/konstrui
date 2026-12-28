@@ -194,3 +194,165 @@ fn the_parallel_3d_load_vector_carries_the_same_truss_member_loads() {
         assert!((a - b).abs() < 1e-12, "dense {dense:?} vs parallel {parallel:?}");
     }
 }
+
+// ─── The bar's own shear and bending ─────────────────────────────────
+//
+// The joints received the load, but the bar itself reported zero shear and its diagrams left the
+// load out, with no warning: a 4 m bar under 10 kN/m showed 0 kN and 0 kN·m in place of 20 and 20.
+// A truss bar must report what the member hinged at both ends reports.
+
+/// Every number of two results, compared under the same key; a truss carries no hinge or release
+/// flags, so those are skipped.
+fn assert_same_numbers(a: &serde_json::Value, b: &serde_json::Value, tol: f64, at: &str) {
+    use serde_json::Value;
+    match (a, b) {
+        (Value::Object(x), Value::Object(y)) => {
+            for (k, v) in x {
+                if k.starts_with("hinge") || k.starts_with("release") { continue; }
+                assert_same_numbers(v, y.get(k).unwrap_or(&Value::Null), tol, &format!("{at}.{k}"));
+            }
+        }
+        (Value::Array(x), Value::Array(y)) => {
+            assert_eq!(x.len(), y.len(), "{at}: {a} vs {b}");
+            for (i, (v, w)) in x.iter().zip(y).enumerate() { assert_same_numbers(v, w, tol, &format!("{at}[{i}]")); }
+        }
+        (Value::Number(x), Value::Number(y)) => {
+            let (x, y) = (x.as_f64().unwrap(), y.as_f64().unwrap());
+            assert!((x - y).abs() <= tol * (1.0 + y.abs()), "{at}: truss {x} vs hinged member {y}");
+        }
+        _ => assert_eq!(a, b, "{at}"),
+    }
+}
+
+/// A portal with a loaded bar from one foot to the opposite corner.
+fn braced_portal_2d(kind: &str, push: f64) -> SolverInput {
+    let hinged = kind == "frame";
+    make_input(
+        vec![(1, 0.0, 0.0), (2, 0.0, 4.0), (3, 5.0, 4.0), (4, 5.0, 0.0)],
+        vec![(1, E, 0.3)],
+        vec![(1, A, IZ), (2, 2e-3, 2e-6)],
+        vec![
+            (1, "frame", 1, 2, 1, 1, false, false), (2, "frame", 2, 3, 1, 1, false, false),
+            (3, "frame", 4, 3, 1, 1, false, false), (4, kind, 1, 3, 1, 2, hinged, hinged),
+        ],
+        vec![(1, 1, "fixed"), (2, 4, "fixed")],
+        vec![
+            SolverLoad::Nodal(SolverNodalLoad { node_id: 3, fx: -push, fz: -push, my: 0.0 }),
+            SolverLoad::Distributed(SolverDistributedLoad { element_id: 4, q_i: -6.0, q_j: -6.0, a: None, b: None }),
+            SolverLoad::Distributed(SolverDistributedLoad { element_id: 4, q_i: 0.0, q_j: 9.0, a: Some(1.0), b: Some(3.5) }),
+            SolverLoad::PointOnElement(SolverPointLoadOnElement { element_id: 4, a: 2.2, p: -7.0, px: Some(3.0), my: Some(2.5) }),
+        ],
+    )
+}
+
+fn braced_portal_3d(kind: &str, push: f64) -> SolverInput3D {
+    let fixed = vec![true; 6];
+    let mut input = make_3d_input(
+        vec![(1, 0.0, 0.0, 0.0), (2, 0.0, 0.0, 4.0), (3, 5.0, 1.0, 4.0), (4, 5.0, 1.0, 0.0)],
+        vec![(1, E, 0.3)],
+        vec![(1, A, IZ, 2.0 * IZ, 1e-4), (2, 2e-3, 2e-6, 3e-6, 1e-6)],
+        vec![(1, "frame", 1, 2, 1, 1), (2, "frame", 2, 3, 1, 1), (3, "frame", 4, 3, 1, 1), (4, kind, 1, 3, 1, 2)],
+        vec![(1, fixed.clone()), (4, fixed)],
+        vec![
+            SolverLoad3D::Nodal(SolverNodalLoad3D { node_id: 3, fx: -push, fy: 0.4 * push, fz: -push, mx: 0.0, my: 0.0, mz: 0.0, bw: None }),
+            SolverLoad3D::Distributed(SolverDistributedLoad3D { element_id: 4, q_xi: 0.0, q_xj: 0.0, q_yi: 2.0, q_yj: 2.0, q_zi: -6.0, q_zj: -6.0, a: None, b: None }),
+            SolverLoad3D::Distributed(SolverDistributedLoad3D { element_id: 4, q_xi: 1.0, q_xj: 2.0, q_yi: 0.0, q_yj: 5.0, q_zi: 3.0, q_zj: 0.0, a: Some(1.0), b: Some(3.5) }),
+            SolverLoad3D::PointOnElement(SolverPointLoad3D { element_id: 4, a: 2.2, px: 3.0, py: -4.0, pz: -7.0 }),
+        ],
+    );
+    let bar = input.elements.get_mut("4").unwrap();
+    bar.roll_angle = Some(35.0);
+    if kind == "frame" {
+        bar.release_my_start = true;
+        bar.release_my_end = true;
+        bar.release_mz_start = true;
+        bar.release_mz_end = true;
+        bar.release_t_end = true;
+    }
+    input
+}
+
+#[test]
+fn a_loaded_bar_reports_its_shear_and_bending() {
+    use dedaliano_engine::postprocess::diagrams::{compute_diagram_value_at, try_compute_diagrams_2d};
+    let load = SolverLoad::Distributed(SolverDistributedLoad { element_id: 1, q_i: -10.0, q_j: -10.0, a: None, b: None });
+    let input = bar("truss", (false, false), vec![load]);
+    let r = linear::solve_2d(&input).unwrap();
+    let f = &r.element_forces[0];
+    assert!((f.v_start - 20.0).abs() < 1e-12 && (f.v_end + 20.0).abs() < 1e-12, "qL/2: {}, {}", f.v_start, f.v_end);
+    assert!((compute_diagram_value_at("moment", 0.5, f).abs() - 20.0).abs() < 1e-12, "qL²/8 at midspan");
+    assert_eq!((f.m_start, f.m_end), (0.0, 0.0), "no moment at a pin");
+    let hinged = SolverInput { elements: bar("frame", (true, true), vec![]).elements, ..input.clone() };
+    let rh = linear::solve_2d(&hinged).unwrap();
+    assert_same_numbers(
+        &serde_json::to_value(try_compute_diagrams_2d(&input, &r).unwrap()).unwrap(),
+        &serde_json::to_value(try_compute_diagrams_2d(&hinged, &rh).unwrap()).unwrap(), 1e-12, "diagrams",
+    );
+}
+
+#[test]
+fn a_loaded_bar_reports_what_the_hinged_member_does_in_2d() {
+    use dedaliano_engine::solver::{corotational::solve_corotational_2d, pdelta::solve_pdelta_2d};
+    let forces = |r: AnalysisResults| serde_json::to_value(r.element_forces).unwrap();
+    let (t, h) = (braced_portal_2d("truss", 40.0), braced_portal_2d("frame", 40.0));
+    assert_same_numbers(&forces(linear::solve_2d(&t).unwrap()), &forces(linear::solve_2d(&h).unwrap()), 1e-9, "linear");
+    assert_same_numbers(
+        &forces(solve_pdelta_2d(&t, 50, 1e-10).unwrap().results),
+        // Its shears are square to the bar as drawn, so the hinged member's hold N·Δ/L as well.
+        &forces(solve_pdelta_2d(&h, 50, 1e-10).unwrap().results), 1e-3, "P-Delta",
+    );
+    // A push that turns the bar by several degrees: the loads keep their direction, so part of
+    // them comes to act along the bar.
+    let (t, h) = (braced_portal_2d("truss", 900.0), braced_portal_2d("frame", 900.0));
+    let (rt, rh) = (solve_corotational_2d(&t, 60, 1e-9, 10, false).unwrap(), solve_corotational_2d(&h, 60, 1e-9, 10, false).unwrap());
+    assert!(rt.converged && rh.converged);
+    assert_same_numbers(&forces(rt.results), &forces(rh.results), 1e-6, "large displacement");
+}
+
+#[test]
+fn a_loaded_bar_reports_what_the_released_member_does_in_3d() {
+    use dedaliano_engine::postprocess::diagrams_3d::try_compute_diagrams_3d;
+    use dedaliano_engine::solver::{corotational::solve_corotational_3d, pdelta::solve_pdelta_3d};
+    let forces = |r: &AnalysisResults3D| serde_json::to_value(&r.element_forces).unwrap();
+    let (t, h) = (braced_portal_3d("truss", 40.0), braced_portal_3d("frame", 40.0));
+    let (rt, rh) = (linear::solve_3d(&t).unwrap(), linear::solve_3d(&h).unwrap());
+    let f = rt.element_forces.iter().find(|f| f.element_id == 4).unwrap();
+    assert!(f.vz_start.abs() > 5.0 && f.vy_start.abs() > 1.0, "the bar's shears: {f:?}");
+    assert_same_numbers(&forces(&rt), &forces(&rh), 1e-9, "linear");
+    let shears = |r: &AnalysisResults3D| {
+        let f = r.element_forces.iter().find(|f| f.element_id == 4).unwrap();
+        [f.vy_start, f.vz_start, f.vy_end, f.vz_end]
+    };
+    let diagrams = |r: &AnalysisResults3D| try_compute_diagrams_3d(r).unwrap();
+    let moment = |d: &dedaliano_engine::postprocess::diagrams_3d::DiagramResults3D| d.moment_y.iter().find(|m| m.element_id == 4).unwrap().max_abs_value;
+    assert!((moment(&diagrams(&rt)) - moment(&diagrams(&rh))).abs() < 1e-9 && moment(&diagrams(&rt)) > 5.0);
+    // The axial force of a displaced bar has a part square to the bar as drawn, N·Δ/L. The released
+    // member counts it with its shear; a bar's shear is that of its own loads, as in the linear analysis.
+    let pt = solve_pdelta_3d(&t, 50, 1e-10).unwrap().results;
+    for (a, b) in shears(&pt).into_iter().zip(shears(&rt)) { assert!((a - b).abs() < 1e-9, "P-Delta shear {a} vs {b}"); }
+    let (ct, ch) = (solve_corotational_3d(&t, 60, 1e-9, 5, false).unwrap(), solve_corotational_3d(&h, 60, 1e-9, 5, false).unwrap());
+    assert!(ct.converged && ch.converged);
+    for (a, b) in shears(&ct.results).into_iter().zip(shears(&ch.results)) { assert!((a - b).abs() < 1e-5 * (1.0 + b.abs()), "large displacement shear {a} vs {b}"); }
+}
+
+#[test]
+fn a_train_over_a_bar_leaves_the_hinged_members_envelope() {
+    use dedaliano_engine::solver::moving_loads::solve_moving_loads_2d;
+    let run = |kind: &str| {
+        let hinged = kind == "frame";
+        let input = MovingLoadInput {
+            solver: make_input(
+                vec![(1, 0.0, 0.0), (2, 4.0, 0.0), (3, 9.0, 1.0)], vec![(1, E, 0.3)], vec![(1, A, IZ)],
+                vec![(1, kind, 1, 2, 1, 1, hinged, hinged), (2, kind, 2, 3, 1, 1, hinged, hinged)],
+                vec![(1, 1, "pinned"), (2, 2, "pinned"), (3, 3, "pinned")], vec![],
+            ),
+            train: LoadTrain { name: "two axles".into(), axles: vec![Axle { offset: 0.0, weight: 60.0 }, Axle { offset: 1.5, weight: 40.0 }] },
+            path_element_ids: Some(vec![1, 2]),
+            step: Some(0.25),
+        };
+        serde_json::to_value(solve_moving_loads_2d(&input).unwrap().elements).unwrap()
+    };
+    let (truss, hinged) = (run("truss"), run("frame"));
+    assert!(truss["1"]["vMaxPos"].as_f64().unwrap() > 50.0, "{truss}");
+    assert_same_numbers(&truss, &hinged, 1e-9, "envelope");
+}

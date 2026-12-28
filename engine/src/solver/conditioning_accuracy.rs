@@ -111,7 +111,8 @@ pub(super) fn member_balance_2d(input: &SolverInput, loads: &[SolverLoad], dof: 
         let length = dx.hypot(dz);
         let (c, s) = (dx / length, dz / length);
         let mut actions = TransverseMemberActions::default();
-        if e.elem_type == "truss" || e.elem_type == "cable" {
+        // A truss bar reports its own end shears; a cable leaves them out.
+        if e.elem_type == "cable" {
             for load in member_loads.get(&e.id).into_iter().flatten() { actions.add(TransverseMemberActions::from_2d(load, length)); }
         }
         let forces = actions.complete_axial_member_forces([[-f.n_start, f.v_start, 0.0], [f.n_end, -f.v_end, 0.0]]);
@@ -136,7 +137,6 @@ fn spatial_member_actions(
     input: &SolverInput3D, loads: &[SolverLoad3D], dof: &DofNumbering,
     stability: &Stability, forces: &[ElementForces3D],
 ) -> Result<Vec<f64>, String> {
-    let sections: std::collections::HashMap<_, _> = crate::ordered::values(&input.sections).map(|s| (s.id, s)).collect();
     let mut member_loads: std::collections::HashMap<usize, Vec<&SolverLoad3D>> = std::collections::HashMap::new();
     for load in loads {
         let id = match load {
@@ -155,8 +155,7 @@ fn spatial_member_actions(
         let (ex, ey, ez) = crate::element::compute_local_axes_3d(a.x, a.y, a.z, b.x, b.y, b.z,
             e.local_yx, e.local_yy, e.local_yz, e.roll_angle, input.left_hand.unwrap_or(false));
         let mut actions = TransverseMemberActions::default();
-        let section = sections[&e.section_id];
-        if crate::element::MemberKinematics3D::from_elem(e, section) == crate::element::MemberKinematics3D::Axial {
+        if e.elem_type == "cable" {
             let length = ((b.x-a.x).powi(2) + (b.y-a.y).powi(2) + (b.z-a.z).powi(2)).sqrt();
             for load in member_loads.get(&e.id).into_iter().flatten() { actions.add(TransverseMemberActions::from_3d(load, length)); }
         }
