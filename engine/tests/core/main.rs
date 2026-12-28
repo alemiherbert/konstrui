@@ -3,6 +3,7 @@ mod common;
 
 mod advanced_3d;
 mod buckling;
+mod free_joints;
 mod kinematic;
 mod linear_2d;
 mod modal;

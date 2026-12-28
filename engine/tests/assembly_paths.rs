@@ -792,7 +792,19 @@ fn check_3d(input: &SolverInput3D, densities: &HashMap<String, f64>, seed: u64) 
         }
     }
     if let Ok(sys) = buckling_system_3d(input) {
-        c.mat("3d.buckling.k_ff", &dense(&sys.k_ff), &block(k, n, &free), nf);
+        // Buckling holds a joint that turns freely about a skew axis, which K leaves free: what it
+        // adds has to lie in the null space of K.
+        let (held, plain) = (dense(&sys.k_ff), block(k, n, &free));
+        let added: Vec<f64> = held.iter().zip(&plain).map(|(a, b)| a - b).collect();
+        let on_null_space = (0..nf * nf).all(|at| {
+            // `added` is a difference: its round-off is that of the entries it was taken from.
+            let (product, bound) = (0..nf).fold((0.0f64, 0.0f64), |(product, bound), m| {
+                let (row, col) = (at / nf * nf + m, m * nf + at % nf);
+                (product + plain[row] * added[col], bound + plain[row].abs() * (held[col].abs() + plain[col].abs()))
+            });
+            product.abs() <= 16.0 * f64::EPSILON * bound
+        });
+        c.mat("3d.buckling.k_ff", &held, if on_null_space { &held } else { &plain }, nf);
         {
             // Members and shells alike (the reference includes the shells' Kg).
             // K_G at the linear solution's displacements (N from elongation,

@@ -4338,6 +4338,15 @@ pub(crate) fn refuse_loads_on_orphan_dofs_3d(
     refuse_loads_on_orphan_dofs_with_certificate_3d(dof_num,orphan,loads,None)
 }
 
+/// The same for the joints that turn freely about a skew axis: a moment about it would be lost.
+pub(super) fn refuse_loads_on_free_turns_3d(dof_num: &DofNumbering, turns: &[super::free_turns::FreeTurn], loads: &[SolverLoad3D]) -> Result<(), String> {
+    if turns.is_empty() { return Ok(()); }
+    let moments = super::free_turns::nodal_moments(dof_num, loads);
+    turns.iter().find(|turn| turn.is_loaded(&moments)).map_or(Ok(()), |turn| Err(moment_lost_3d(
+        turn.node, "nothing in the model holds that node against turning about the axis square to the members that reach it, and the moment would turn it",
+    )))
+}
+
 pub(crate) fn refuse_material_loads_on_orphan_dofs_3d(
     input: &SolverInput3D,
     dof_num: &DofNumbering,

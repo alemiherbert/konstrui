@@ -576,7 +576,8 @@ pub fn buckling_system_3d(input: &SolverInput3D) -> Result<BucklingSystem3D, Str
     let mean_n = super::geometric_stiffness::mean_axial_forces_3d(input, &dof_num, &u_full);
     let (span_axial, span_least) = span_axial_geometric_stiffness_3d(input, &dof_num);
     let compression = |id: &usize, n: f64| n + span_least.get(id).copied().unwrap_or(0.0).min(0.0);
-    let SparseAssemblyResult3D { k_ff, inclined_transforms, .. } = assemble_sparse_3d(input, &dof_num, false);
+    let SparseAssemblyResult3D { k_ff, inclined_transforms, .. } =
+        super::assembly::holding_free_turns(|| assemble_sparse_3d(input, &dof_num, false));
     let cs = FreeConstraintSystem::build_3d(input, &dof_num)?;
     let sections: HashMap<usize, &SolverSection3D> = crate::ordered::values(&input.sections).map(|s| (s.id, s)).collect();
     let member_dofs: Vec<(usize, Vec<usize>)> = crate::ordered::values(&input.elements)

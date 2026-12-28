@@ -51,6 +51,7 @@ pub mod sparse_assembly;
 pub(crate) mod sparse_tangent;
 pub mod pre_solve_gates;
 pub mod feature_gates;
+mod free_turns;
 pub(crate) mod validity;
 pub mod nonlinear_dynamic;
 

@@ -1756,7 +1756,8 @@ pub fn solve_corotational_3d(
     let rank = super::stability::OperatorRank::for_3d(input, &dof_num, cs.as_ref());
     rank.check_rounding(&super::stability::dense_free_block(&asm.k, &dof_num), None, support_magnitude.as_ref())?;
     let f_total = asm.f.clone();
-    let has_releases = super::stability::has_member_releases_3d(input);
+    let has_releases = super::stability::has_member_releases_3d(input) || !input.connectors.is_empty();
+    let has_loose_joints = has_releases || input.elements.values().any(|e| e.elem_type != "frame");
 
     let mut u_full = vec![0.0; n];
     let mut total_iterations = 0;
@@ -1808,13 +1809,14 @@ pub fn solve_corotational_3d(
             let r_f: Vec<f64> = residual[..nf].to_vec();
             let rel_error = metric.relative_residual(&residual, &f_ext, None, cs.as_ref());
 
+            let active_releases = || if has_releases {
+                super::stability::released_rotations_in_frames(input, &dof_num, |e| current_frames.get(&e.id).copied())
+                    .unwrap_or_default()
+            } else {
+                super::stability::ReleasedRotations::default()
+            };
             if rel_error < tolerance {
-                let active_releases = if has_releases {
-                    super::stability::released_rotations_in_frames(input, &dof_num, |e| current_frames.get(&e.id).copied())
-                        .unwrap_or_default()
-                } else {
-                    super::stability::ReleasedRotations::default()
-                };
+                let active_releases = active_releases();
                 stiffness.check(&rank, &dof_num, Some(&active_releases))?;
                 nr_converged = true;
                 break;
@@ -1827,6 +1829,17 @@ pub fn solve_corotational_3d(
                 r_f
             };
 
+            // A joint of members released there turns freely about an axis that moves with them:
+            // it is held in the step, which it does not enter, and found again in the next.
+            let holds = |k_s: &CscMatrix| if has_loose_joints { rank.holds_free_turns(k_s, Some(&active_releases())) } else { Vec::new() };
+            let held_sparse = |k_s: CscMatrix| match holds(&k_s) {
+                held if held.is_empty() => k_s,
+                held => super::stability::with_stiffness_entries(&k_s, held.into_iter().map(|(d, stiffness)| (d, d, stiffness))),
+            };
+            let held_dense = |mut k_s: Vec<f64>| {
+                for (d, stiffness) in holds(&CscMatrix::from_dense_symmetric_exact(&k_s, ns)) { k_s[d * ns + d] += stiffness; }
+                k_s
+            };
             let delta_u_indep = if modified_nr {
                 if let Some(ref factor) = cached_factor {
                     solve_with_cached_factor(factor, &r_s)
@@ -1835,9 +1848,9 @@ pub fn solve_corotational_3d(
                     // iterations (pattern is constant); only the numeric
                     // phase runs here, and the resulting factor is reused
                     // for the rest of the increment.
-                    let k_s_csc = tangent_free_sparse_triplets(
+                    let k_s_csc = held_sparse(tangent_free_sparse_triplets(
                         &trip_rows, &trip_cols, &trip_vals, nf, &cs,
-                    );
+                    ));
                     let sym = cached_symbolic(&mut sparse_sym_cache, &k_s_csc);
                     let factor = numeric_cholesky(sym, &k_s_csc);
                     if let Some(found) = crate::known_issues::sparse_factor_conditioning(&k_s_csc, factor.as_ref()) { conditioning = Some(found); }
@@ -1857,6 +1870,7 @@ pub fn solve_corotational_3d(
                     } else {
                         k_ff
                     };
+                    let k_s = held_dense(k_s);
                     let factor = try_cholesky_factor(&k_s, ns);
                     if let Some(found) = crate::known_issues::dense_factor_conditioning(&k_s, ns, factor.as_ref().map(|f| f.l.as_slice())) { conditioning = Some(found); }
                     match factor {
@@ -1869,9 +1883,9 @@ pub fn solve_corotational_3d(
                     }
                 }
             } else if ns >= SPARSE_THRESHOLD {
-                let k_s_csc = tangent_free_sparse_triplets(
+                let k_s_csc = held_sparse(tangent_free_sparse_triplets(
                     &trip_rows, &trip_cols, &trip_vals, nf, &cs,
-                );
+                ));
                 solve_tangent_sparse_diagnosed(&k_s_csc, &r_s, &mut sparse_sym_cache, &mut conditioning)?
             } else {
                 let free_idx: Vec<usize> = (0..nf).collect();
@@ -1881,6 +1895,7 @@ pub fn solve_corotational_3d(
                 } else {
                     k_ff
                 };
+                let k_s = held_dense(k_s);
                 solve_free_dofs(&k_s, &r_s, ns, &mut conditioning)?
             };
 

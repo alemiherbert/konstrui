@@ -575,8 +575,10 @@ enum PDeltaSystem3D {
 
 impl PDeltaSystem3D {
     fn new(input: &SolverInput3D, dofs: &DofNumbering, sparse: bool) -> Self {
-        if sparse { Self::Sparse(assemble_sparse_3d(input, dofs, true)) }
-        else { Self::Dense(assemble_3d(input, dofs)) }
+        super::assembly::holding_free_turns(|| {
+            if sparse { Self::Sparse(assemble_sparse_3d(input, dofs, true)) }
+            else { Self::Dense(assemble_3d(input, dofs)) }
+        })
     }
 
     fn physical_residual(input: &SolverInput3D, dofs: &DofNumbering, sparse: bool, u: &[f64]) -> PhysicalPDeltaResidual {

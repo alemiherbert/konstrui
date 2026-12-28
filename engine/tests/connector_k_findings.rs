@@ -549,26 +549,26 @@ fn connector_arm_3d_with_node_3_on_a_frame_solves() {
 
 
 /// #1748: with node 3 on an unreleased frame and no torsion spring, the twist of
-/// node 2 about the connector axis has no stiffness. About a skew axis K is
-/// singular and the model is refused. Along a global axis the orphan guard
-/// holds that twist with artificial stiffness, as it does a truss-only node's
-/// rotations: twist 0, and θ_2 = (2/L)·e_x × Δu − θ_3 + (θ_3·e_x)·e_x.
+/// node 2 about the connector axis has no stiffness, and nothing else depends on it.
+/// It is held at 0, as the rotations of a truss-only node are, about a skew axis as
+/// about a global one: θ_2 = (2/L)·e_x × Δu − θ_3 + (θ_3·e_x)·e_x. (About a skew axis
+/// the model used to be refused.)
 #[test]
-fn connector_free_twist_3d_skew_is_refused_and_aligned_is_held() {
-    let e = solve_3d(&arm_pair_3d(0.0, Node3Rotation::Frame { bending_released: false }, false, 1.0))
-        .err()
-        .expect("free twist about a skew axis");
-    assert!(e.contains("Connector 1") && e.contains("node(s) 2") && e.contains("mechanism"), "{e}");
-    let n3 = [ARM3_N2[0] + 2.0, ARM3_N2[1], ARM3_N2[2]];
-    let a = solve_3d(&arm_pair_3d_at(n3, 0.0, Node3Rotation::Frame { bending_released: false }, false, 1.0)).unwrap();
-    let ((u2, t2), (u3, t3)) = (disp3_at(&a, 2), disp3_at(&a, 3));
-    let (ex, l) = ([1.0, 0.0, 0.0], 2.0);
-    let c = cross(ex, [u3[0] - u2[0], u3[1] - u2[1], u3[2] - u2[2]]);
-    let want = [0.0, 2.0 * c[1] / l - t3[1], 2.0 * c[2] / l - t3[2]];
-    let scale = want.iter().fold(0.0f64, |m, v| m.max(v.abs()));
-    assert!(scale > 1e-9, "arm rotation {scale:e}");
-    for i in 0..3 {
-        assert!((t2[i] - want[i]).abs() <= 1e-9 * scale, "θ2 {t2:?} vs {want:?}");
+fn connector_free_twist_3d_is_held_about_any_axis() {
+    let along_x = [ARM3_N2[0] + 2.0, ARM3_N2[1], ARM3_N2[2]];
+    for (n3, (ex, l)) in [(ARM3_N3, arm3_axis()), (along_x, ([1.0, 0.0, 0.0], 2.0))] {
+        for padded in [true, false] {
+            let a = solve_3d(&arm_pair_3d_at(n3, 0.0, Node3Rotation::Frame { bending_released: false }, padded, 1.0)).unwrap();
+            let ((u2, t2), (u3, t3)) = (disp3_at(&a, 2), disp3_at(&a, 3));
+            let c = cross(ex, [u3[0] - u2[0], u3[1] - u2[1], u3[2] - u2[2]]);
+            let twist = (0..3).map(|i| t3[i] * ex[i]).sum::<f64>();
+            let want: [f64; 3] = std::array::from_fn(|i| 2.0 * c[i] / l - t3[i] + twist * ex[i]);
+            let scale = want.iter().fold(0.0f64, |m, v| m.max(v.abs()));
+            assert!(scale > 1e-9, "arm rotation {scale:e}");
+            for i in 0..3 {
+                assert!((t2[i] - want[i]).abs() <= 1e-9 * scale, "axis {ex:?}, padded={padded}: θ2 {t2:?} vs {want:?}");
+            }
+        }
     }
 }
 

@@ -27,6 +27,23 @@ pub fn truss_transform_2d(cos: f64, sin: f64) -> Vec<f64> {
     ]
 }
 
+/// Sine and cosine of a roll angle in degrees, exact at the quarter turns. cos(90°) computed in
+/// radians is 6e-17, which left a member rolled onto its other axis a trace of stiffness about an
+/// axis it is released about: too little to resist anything, enough for the frame to be refused.
+fn roll_sin_cos(degrees: f64) -> (f64, f64) {
+    let quarters = degrees / 90.0;
+    if quarters == quarters.round() {
+        return match quarters.rem_euclid(4.0) as u8 { 0 => (0.0, 1.0), 1 => (1.0, 0.0), 2 => (0.0, -1.0), _ => (-1.0, 0.0) };
+    }
+    (degrees * std::f64::consts::PI / 180.0).sin_cos()
+}
+
+/// A given orientation vector, already of length 1, with the round-off taken out of its zeros. One
+/// that comes from another program often reads [1, 6e-17, 0], and leaves the same trace of stiffness.
+fn without_round_off(axis: [f64; 3]) -> [f64; 3] {
+    axis.map(|x| if x.abs() < 4.0 * f64::EPSILON { 0.0 } else { x })
+}
+
 /// Compute local axes for a 3D element.
 /// Returns (ex, ey, ez) unit vectors in global coordinates.
 /// ex = element axis (I→J)
@@ -47,7 +64,7 @@ pub fn compute_local_axes_3d(
     let ey_ref = if let (Some(lyx), Some(lyy), Some(lyz)) = (local_yx, local_yy, local_yz) {
         let mag = (lyx * lyx + lyy * lyy + lyz * lyz).sqrt();
         if mag > 1e-10 {
-            [lyx / mag, lyy / mag, lyz / mag]
+            without_round_off([lyx / mag, lyy / mag, lyz / mag])
         } else {
             default_ey_ref(&ex)
         }
@@ -59,9 +76,7 @@ pub fn compute_local_axes_3d(
 
     // Apply roll angle (rotation about local X)
     let (mut ey, ez) = if let Some(angle_deg) = roll_angle {
-        let angle = angle_deg * std::f64::consts::PI / 180.0;
-        let c = angle.cos();
-        let s = angle.sin();
+        let (s, c) = roll_sin_cos(angle_deg);
         let ey_new = [
             c * ey[0] + s * ez[0],
             c * ey[1] + s * ez[1],
@@ -415,6 +430,26 @@ mod tests {
         // After 90 deg roll: ey_new = ez_old, ez_new = -ey_old
         assert_vec_close(&rolled_ey, &base_ez, 1e-10);
         assert_vec_close(&rolled_ez, &[-base_ey[0], -base_ey[1], -base_ey[2]], 1e-10);
+    }
+
+    #[test]
+    fn quarter_turns_and_given_axes_are_exact() {
+        let axes = |roll| compute_local_axes_3d(0.0, 0.0, 0.0, 3.0, 4.0, 1.0, None, None, None, Some(roll), false);
+        let (_, y, z) = axes(0.0);
+        let minus = |v: [f64; 3]| v.map(|x| -x);
+        for turns in -2..=2 {
+            let full = 360.0 * f64::from(turns);
+            for (roll, want) in [(0.0, (y, z)), (90.0, (z, minus(y))), (180.0, (minus(y), minus(z))), (270.0, (minus(z), y))] {
+                let (_, ey, ez) = axes(full + roll);
+                assert_eq!((ey, ez), want, "roll {}", full + roll);
+            }
+        }
+        let given = compute_local_axes_3d(0.0, 0.0, 0.0, 0.0, 0.0, -3.0, Some(1.0), Some(6.1e-17), Some(0.0), None, false);
+        assert_eq!(given.1, [1.0, 0.0, 0.0], "an orientation vector with round-off in it");
+        assert_eq!(given.2, [0.0, -1.0, 0.0]);
+        let (_, ey, _) = axes(30.0);
+        let (s, c) = (30.0f64 * std::f64::consts::PI / 180.0).sin_cos();
+        for i in 0..3 { assert!((ey[i] - (c * y[i] + s * z[i])).abs() < 1e-15, "a roll between the quarters"); }
     }
 
     #[test]

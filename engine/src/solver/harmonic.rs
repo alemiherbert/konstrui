@@ -358,14 +358,15 @@ fn solve_harmonic_3d_contained(input: &HarmonicInput3D) -> Result<(HarmonicResul
 
     // K and F in the inclined-support frames; M rotated with them, the
     // response read in global axes (see the 2D solver).
-    let sasm = assemble_sparse_3d(&input.solver, &dof_num, false);
+    let sasm = super::assembly::holding_free_turns(|| assemble_sparse_3d(&input.solver, &dof_num, false));
     let assembled_conditioning = crate::known_issues::sparse_conditioning(&sasm.k_ff);
     let its = &sasm.inclined_transforms;
     // A load on, or a response read from, a DOF only artificial stiffness
     // holds (the rotation of a node only solid shells reach) is meaningless.
     let orphan: std::collections::HashSet<usize> = sasm.artificial_dofs.iter().copied().collect();
     super::linear::refuse_loads_on_orphan_dofs_3d(&dof_num, &orphan, &input.solver.loads)?;
-    if orphan.contains(&target_dof) {
+    super::linear::refuse_loads_on_free_turns_3d(&dof_num, &sasm.free_turns, &input.solver.loads)?;
+    if orphan.contains(&target_dof) || sasm.free_turns.iter().any(|turn| turn.moves(target_dof)) {
         return Err(format!(
             "Harmonic response DOF '{}' of node {} has no stiffness of its own (a rotation only solid shells or trusses reach, or one every member releases); pick a translation",
             input.response_dof, input.response_node_id

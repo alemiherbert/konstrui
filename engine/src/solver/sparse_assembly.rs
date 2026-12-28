@@ -1324,7 +1324,7 @@ pub fn assemble_stiffness_sparse_3d_parallel(input: &SolverInput3D, dof_num: &Do
     }
 
     // Build full-K CSC only if requested
-    let k_full = if build_k_full {
+    let mut k_full = if build_k_full {
         Some(CscMatrix::from_triplets(n, &trip_rows, &trip_cols, &trip_vals))
     } else {
         None
@@ -1343,10 +1343,12 @@ pub fn assemble_stiffness_sparse_3d_parallel(input: &SolverInput3D, dof_num: &Do
     let mut k_ff = CscMatrix::from_triplets(nf, &ff_rows, &ff_cols, &ff_vals);
     k_ff.drop_below_threshold(1e-30);
 
+    let free_turns = super::assembly::hold_free_turns_sparse_3d(input, dof_num, max_diag, &artificial_dofs_3d, &mut k_ff, k_full.as_mut(), true);
+
     super::assembly::StiffnessSparseAssembly3D {
         support_magnitude,
         k_ff, k_full, max_diag_k: max_diag,
-        artificial_dofs: artificial_dofs_3d, inclined_transforms, diagnostics,
+        artificial_dofs: artificial_dofs_3d, free_turns, inclined_transforms, diagnostics,
     }
 }
 
@@ -1362,6 +1364,7 @@ pub fn assemble_sparse_3d_parallel(input: &SolverInput3D, dof_num: &DofNumbering
         f,
         max_diag_k: stiff.max_diag_k,
         artificial_dofs: stiff.artificial_dofs,
+        free_turns: stiff.free_turns,
         inclined_transforms: stiff.inclined_transforms,
         diagnostics: stiff.diagnostics,
     }

@@ -1011,6 +1011,7 @@ impl MaterialReleaseGauges {
         solver: &SolverInput3D,
         dof: &DofNumbering,
         assembly: &assembly::AssemblyResult,
+        turns: Vec<super::free_turns::FreeTurn>,
         constraints: Option<&FreeConstraintSystem>,
         artificial: &mut Vec<(usize, f64)>,
     ) -> Result<Self, String> {
@@ -1018,7 +1019,7 @@ impl MaterialReleaseGauges {
 
         let mut physical = Stability::stable();
         let mut reduced = Stability::stable();
-        let axes = super::stability::isolated_released_rotations_3d(solver, dof);
+        let axes = super::free_turns::beside(super::stability::isolated_released_rotations_3d(solver, dof), turns);
         if axes.is_empty() {
             return Ok(Self { physical, reduced });
         }
@@ -1103,7 +1104,7 @@ fn solve_nonlinear_material_3d_inner(
     let nr = n - nf;
 
     // Full elastic assembly for total external load vector.
-    let asm = super::assembly::assemble_3d(solver, &dof_num);
+    let (asm, _, turns) = super::assembly::holding_free_turns(|| super::assembly::assemble_3d_with_turns(solver, &dof_num));
     let f_total = asm.f.clone();
     let mut art = assembly::artificial_stiffness_entries(&asm);
     super::linear::refuse_material_loads_on_orphan_dofs_3d(solver, &dof_num, &asm.artificial_dofs.iter().copied().collect())?;
@@ -1111,7 +1112,7 @@ fn solve_nonlinear_material_3d_inner(
     // Build constraint system (if constraints present)
     let cs = FreeConstraintSystem::build_3d(&solver, &dof_num)?;
     let rank = super::stability::OperatorRank::for_3d(solver, &dof_num, cs.as_ref());
-    let gauges = MaterialReleaseGauges::new(solver, &dof_num, &asm, cs.as_ref(), &mut art)?;
+    let gauges = MaterialReleaseGauges::new(solver, &dof_num, &asm, turns, cs.as_ref(), &mut art)?;
     let metric = super::convergence::EquilibriumMetric::for_3d(solver, &dof_num, cs.as_ref())?;
 
     // Prescribed displacements, in the inclined-support frames the restrained

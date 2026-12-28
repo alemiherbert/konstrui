@@ -168,7 +168,7 @@ pub fn solve_winkler_3d(input: &WinklerInput3D) -> Result<AnalysisResults3D, Str
         return Err("No free DOFs".into());
     }
 
-    let mut asm = assemble_3d(input_solver, &dof_num);
+    let mut asm = super::assembly::holding_free_turns(|| assemble_3d(input_solver, &dof_num));
 
     // Build O(1) lookup maps
     let node_by_id: HashMap<usize, &SolverNode3D> =

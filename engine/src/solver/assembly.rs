@@ -4,6 +4,7 @@ use crate::element::*;
 use crate::linalg::*;
 use crate::linalg::sparse::CscMatrix;
 use super::dof::DofNumbering;
+use super::free_turns::FreeTurn;
 
 /// Maps 12-DOF element indices to 14-DOF positions, skipping warping DOFs 6 and 13.
 pub(crate) const DOF_MAP_12_TO_14: [usize; 12] = [0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12];
@@ -83,6 +84,22 @@ pub(super) fn physical_stiffness<T>(f: impl FnOnce() -> T) -> T {
     f()
 }
 
+thread_local! {
+    static HOLDS_FREE_TURNS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Runs `f` with the joints that turn freely about a skew axis held (`free_turns`), for the analyses
+/// that need a stiffness they can factor. Everything else that assembles gets the stiffness the
+/// elements give, which is singular there: a certificate has to say that the turn is not determined.
+pub(crate) fn holding_free_turns<T>(f: impl FnOnce() -> T) -> T {
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) { HOLDS_FREE_TURNS.with(|h| h.set(self.0)); }
+    }
+    let _restore = Restore(HOLDS_FREE_TURNS.with(|h| h.replace(true)));
+    f()
+}
+
 /// Free rotation DOFs (θx, θy, θz) that no element, spring or connector
 /// stiffens: the rotations of a node reached only by solid shells (whose
 /// nodes carry translations alone), trusses, or members released there.
@@ -138,6 +155,37 @@ pub(crate) fn orphan_rotation_dofs(dof_num: &DofNumbering, locals: std::ops::Ran
         out.extend(rots.into_iter().filter(|&d| d < dof_num.n_free && diag(d).abs() <= 1e-12 * scale));
     }
     out
+}
+
+/// The joints that turn freely about an axis that is not a global one (`free_turns`), and the
+/// entries that hold them with the stiffness `orphan_rotation_dofs_3d` gives a global one. A joint
+/// that the model's own loads turn is left free: nothing resists that moment, and the analyses
+/// refuse the singular stiffness.
+fn hold_free_turns_3d(
+    input: &SolverInput3D, dof_num: &DofNumbering, max_diag: f64, artificial_dofs: &[usize],
+    entry: impl Fn(usize, usize) -> f64, free_block: impl FnOnce() -> CscMatrix,
+) -> (Vec<FreeTurn>, Vec<(usize, usize, f64)>) {
+    let stiffness = artificial_stiffness(max_diag);
+    if stiffness == 0.0 || !HOLDS_FREE_TURNS.with(|h| h.get()) { return (Vec::new(), Vec::new()); }
+    let turns = super::free_turns::of_assembly_3d(input, dof_num, artificial_dofs, entry, free_block);
+    if turns.is_empty() { return (turns, Vec::new()); }
+    let moments = super::free_turns::nodal_moments(dof_num, &input.loads);
+    let pins = turns.iter().filter(|turn| !turn.is_loaded(&moments)).flat_map(|turn| turn.pins(stiffness)).collect();
+    (turns, pins)
+}
+
+pub(super) fn hold_free_turns_sparse_3d(
+    input: &SolverInput3D, dof_num: &DofNumbering, max_diag: f64, artificial_dofs: &[usize],
+    k_ff: &mut CscMatrix, k_full: Option<&mut CscMatrix>, holds: bool,
+) -> Vec<FreeTurn> {
+    let (turns, pins) = hold_free_turns_3d(
+        input, dof_num, max_diag, artificial_dofs, super::free_turns::entry_of(k_ff), || k_ff.clone(),
+    );
+    if holds && !pins.is_empty() {
+        if let Some(k_full) = k_full { *k_full = super::stability::with_stiffness_entries(k_full, pins.iter().copied()); }
+        *k_ff = super::stability::with_stiffness_entries(k_ff, pins);
+    }
+    turns
 }
 
 pub(crate) fn orphan_rotation_dofs_2d(input: &SolverInput, dof_num: &DofNumbering, diag: impl Fn(usize) -> f64) -> Vec<usize> {
@@ -263,7 +311,7 @@ pub(crate) fn refuse_connector_arm_mechanism_3d(input: &SolverInput3D) -> Result
         return Ok(());
     }
     let dof_num = DofNumbering::build_3d(input);
-    let asm = assemble_stiffness_sparse_3d(input, &dof_num, false);
+    let asm = holding_free_turns(|| assemble_stiffness_sparse_3d(input, &dof_num, false));
     let artificial: HashSet<usize> = asm.artificial_dofs.iter().copied().collect();
     let mut owner: BTreeMap<usize, usize> = BTreeMap::new();
     for (&(node, local), &d) in &dof_num.map {
@@ -1307,6 +1355,7 @@ pub struct StiffnessAssembly3D {
     pub k: Vec<f64>,
     pub max_diag_k: f64,
     pub artificial_dofs: Vec<usize>,
+    pub(super) free_turns: Vec<FreeTurn>,
     pub inclined_transforms: Vec<InclinedTransformData>,
     pub diagnostics: Vec<crate::types::AssemblyDiagnostic>,
 }
@@ -1731,11 +1780,21 @@ pub fn assemble_stiffness_3d(input: &SolverInput3D, dof_num: &DofNumbering) -> S
         }
     }
 
+    let (free_turns, pins) = hold_free_turns_3d(
+        input, dof_num, max_diag, &artificial_dofs_3d,
+        |i, j| k_global[i * n + j], || super::stability::dense_free_block(&k_global, dof_num),
+    );
+    for (i, j, value) in pins {
+        k_global[i * n + j] += value;
+        if i != j { k_global[j * n + i] += value; }
+    }
+
     StiffnessAssembly3D {
         support_magnitude,
         k: k_global,
         max_diag_k: max_diag,
         artificial_dofs: artificial_dofs_3d,
+        free_turns,
         inclined_transforms,
         diagnostics,
     }
@@ -2243,6 +2302,14 @@ pub fn assemble_3d(input: &SolverInput3D, dof_num: &DofNumbering) -> AssemblyRes
 pub(super) fn assemble_3d_with_magnitude(
     input: &SolverInput3D, dof_num: &DofNumbering,
 ) -> (AssemblyResult, Option<CscMatrix>) {
+    let (assembly, magnitude, _) = assemble_3d_with_turns(input, dof_num);
+    (assembly, magnitude)
+}
+
+/// `assemble_3d_with_magnitude`, with the joints that turn freely about a skew axis.
+pub(super) fn assemble_3d_with_turns(
+    input: &SolverInput3D, dof_num: &DofNumbering,
+) -> (AssemblyResult, Option<CscMatrix>, Vec<FreeTurn>) {
     let stiff = assemble_stiffness_3d(input, dof_num);
     let f = assemble_load_vector_3d_dense(input, &input.loads, dof_num, &stiff.inclined_transforms);
     (AssemblyResult {
@@ -2253,7 +2320,7 @@ pub(super) fn assemble_3d_with_magnitude(
         inclined_transforms: stiff.inclined_transforms,
         inclined_transforms_2d: Vec::new(),
         diagnostics: stiff.diagnostics,
-    }, stiff.support_magnitude)
+    }, stiff.support_magnitude, stiff.free_turns)
 }
 
 
@@ -2485,6 +2552,7 @@ pub struct SparseAssemblyResult3D {
     pub f: Vec<f64>,
     pub max_diag_k: f64,
     pub artificial_dofs: Vec<usize>,
+    pub(super) free_turns: Vec<FreeTurn>,
     pub inclined_transforms: Vec<InclinedTransformData>,
     pub diagnostics: Vec<crate::types::AssemblyDiagnostic>,
 }
@@ -2865,6 +2933,7 @@ pub struct StiffnessSparseAssembly3D {
     pub k_full: Option<CscMatrix>,
     pub max_diag_k: f64,
     pub artificial_dofs: Vec<usize>,
+    pub(super) free_turns: Vec<FreeTurn>,
     pub inclined_transforms: Vec<InclinedTransformData>,
     pub diagnostics: Vec<crate::types::AssemblyDiagnostic>,
 }
@@ -3287,7 +3356,7 @@ pub(super) fn assemble_stiffness_sparse_3d_recording(
     }
 
     // Build full-K CSC only if requested (linear solve needs it for reactions)
-    let k_full = if build_k_full {
+    let mut k_full = if build_k_full {
         Some(CscMatrix::from_triplets(n, &trip_rows, &trip_cols, &trip_vals))
     } else {
         None
@@ -3307,10 +3376,15 @@ pub(super) fn assemble_stiffness_sparse_3d_recording(
     // spurious near-zero entries from making Cholesky succeed on singular matrices.
     k_ff.drop_below_threshold(1e-30);
 
+    // A recorded assembly is the vibration solver's: a joint that turns freely and has inertia is
+    // a mode of zero frequency there, so that solver holds only the turns without mass itself.
+    let holds = roundoff.is_none();
+    let free_turns = hold_free_turns_sparse_3d(input, dof_num, max_diag, &artificial_dofs_3d, &mut k_ff, k_full.as_mut(), holds);
+
     StiffnessSparseAssembly3D {
         support_magnitude,
         k_ff, k_full, max_diag_k: max_diag,
-        artificial_dofs: artificial_dofs_3d, inclined_transforms, diagnostics,
+        artificial_dofs: artificial_dofs_3d, free_turns, inclined_transforms, diagnostics,
     }
 }
 
@@ -3339,6 +3413,7 @@ pub fn assemble_sparse_3d(input: &SolverInput3D, dof_num: &DofNumbering, build_k
         f,
         max_diag_k: stiff.max_diag_k,
         artificial_dofs: stiff.artificial_dofs,
+        free_turns: stiff.free_turns,
         inclined_transforms: stiff.inclined_transforms,
         diagnostics: stiff.diagnostics,
     }

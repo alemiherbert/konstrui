@@ -496,12 +496,13 @@ impl<'a> ModalStiffness<'a> {
         dof: &DofNumbering,
         constraints: Option<&FreeConstraintSystem>,
         artificial: &[usize],
+        turns: Vec<super::free_turns::FreeTurn>,
     ) -> Result<(), String> {
         if dof.dofs_per_node != 6 {
             return Ok(());
         }
         let constraint_nodes = super::assembly::constraint_nodes(&input.constraints);
-        for release in super::stability::isolated_released_rotations_3d(input, dof) {
+        for release in super::free_turns::beside(super::stability::isolated_released_rotations_3d(input, dof), turns) {
             if constraint_nodes.contains(&release.node) || release.already_pinned(artificial) {
                 continue;
             }
@@ -807,7 +808,7 @@ pub fn solve_modal_3d(
     }
 
     let mut stiffness_roundoff = StiffnessRoundoff::default();
-    let sasm = assemble_stiffness_sparse_3d_recording(input, &dof_num, false, Some(&mut stiffness_roundoff));
+    let mut sasm = super::assembly::holding_free_turns(|| assemble_stiffness_sparse_3d_recording(input, &dof_num, false, Some(&mut stiffness_roundoff)));
 
     // Apply constraint transform if present
     let cs = FreeConstraintSystem::build_3d(&input, &dof_num)?;
@@ -833,7 +834,7 @@ pub fn solve_modal_3d(
     };
     let rank = super::stability::OperatorRank::for_3d(input, &dof_num, cs.as_ref());
     let stiffness = ModalStiffness::sparse(k_solve, &stiffness_roundoff);
-    stiffness.prepare_released_gauges(&mut mass_range, input, &dof_num, cs.as_ref(), &sasm.artificial_dofs)?;
+    stiffness.prepare_released_gauges(&mut mass_range, input, &dof_num, cs.as_ref(), &sasm.artificial_dofs, std::mem::take(&mut sasm.free_turns))?;
     stiffness.check_before_eigensolve(
         &mass_range, &dof_num, cs.as_ref(), its, &[0, 1, 2], &rank,
         || rank.check_rounding(&sasm.k_ff, cs.as_ref().map(|_| k_solve), sasm.support_magnitude.as_ref()),

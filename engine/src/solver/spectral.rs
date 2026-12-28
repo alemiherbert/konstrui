@@ -531,7 +531,7 @@ pub fn solve_spectral_3d(input: &SpectralInput3D) -> Result<SpectralResult3D, St
     Ok(SpectralResult3D {
         structured_diagnostics: {
             let mut diagnostics = crate::known_issues::for_3d(solver_input, crate::known_issues::Analysis::Modal);
-            let k = super::assembly::assemble_sparse_3d(solver_input, &dof_num, false).k_ff;
+            let k = super::assembly::holding_free_turns(|| super::assembly::assemble_sparse_3d(solver_input, &dof_num, false)).k_ff;
             crate::known_issues::attach(&mut diagnostics, crate::known_issues::sparse_conditioning(&k).into_iter().collect());
             let cs = super::constraints::FreeConstraintSystem::build_3d(solver_input, &dof_num)?;
             let reduced = cs.as_ref().map(|c| c.reduce_matrix_sparse(&k));

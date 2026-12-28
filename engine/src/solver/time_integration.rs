@@ -1306,7 +1306,7 @@ fn solve_time_history_3d_inner(
     // K and F are in the inclined-support frames of `its`; M, the ground
     // influence and the force history are rotated into the same frames, and
     // the recorded states are rotated back to global axes (as in 2D).
-    let sasm = assembly::assemble_sparse_3d(input_solver, &dof_num, true);
+    let sasm = assembly::holding_free_turns(|| assembly::assemble_sparse_3d(input_solver, &dof_num, true));
     let its = &sasm.inclined_transforms;
 
     // A force-history moment on a node without rotational stiffness would be
@@ -1317,6 +1317,7 @@ fn solve_time_history_3d_inner(
             let loads: Vec<_> = record.loads.iter().cloned().map(SolverLoad3D::Nodal).collect();
             super::linear::refuse_moments_without_rotation_3d(input_solver, &loads)?;
             super::linear::refuse_loads_on_orphan_dofs_3d(&dof_num, &orphan, &loads)?;
+            super::linear::refuse_loads_on_free_turns_3d(&dof_num, &sasm.free_turns, &loads)?;
         }
     }
 

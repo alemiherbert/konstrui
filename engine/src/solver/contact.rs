@@ -383,10 +383,10 @@ impl BaseStiffness {
             &reduced
         };
         if sparse {
-            let a = assembly::assemble_stiffness_sparse_3d(model, dof_num, true);
+            let a = assembly::holding_free_turns(|| assembly::assemble_stiffness_sparse_3d(model, dof_num, true));
             BaseStiffness::Sparse(a.k_full.expect("k_full requested"))
         } else {
-            BaseStiffness::Dense(assembly::assemble_stiffness_3d(model, dof_num).k)
+            BaseStiffness::Dense(assembly::holding_free_turns(|| assembly::assemble_stiffness_3d(model, dof_num)).k)
         }
     }
 
@@ -1348,10 +1348,10 @@ fn solve_contact_3d_contained(input: &ContactInput3D) -> Result<ContactResult3D,
     // The full model's assembly gives the loads and the inclined frames,
     // which do not depend on the contact state, and the first stiffness.
     let (mut base, f_base, its) = if use_sparse {
-        let a = assembly::assemble_sparse_3d(input_solver, &dof_num, true);
+        let a = assembly::holding_free_turns(|| assembly::assemble_sparse_3d(input_solver, &dof_num, true));
         (BaseStiffness::Sparse(a.k_full.expect("k_full requested")), a.f, a.inclined_transforms)
     } else {
-        let a = assembly::assemble_3d(input_solver, &dof_num);
+        let a = assembly::holding_free_turns(|| assembly::assemble_3d(input_solver, &dof_num));
         (BaseStiffness::Dense(a.k), a.f, a.inclined_transforms)
     };
     let u_r = linear::prescribed_displacements_3d(input_solver, &dof_num);

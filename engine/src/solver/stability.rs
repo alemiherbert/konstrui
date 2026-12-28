@@ -630,8 +630,11 @@ fn refuse_projected_mechanisms(
 }
 
 pub(super) fn non_member_attachments_3d(input: &SolverInput3D) -> impl Iterator<Item = usize> + '_ {
+    surfaces_and_curves_3d(input).chain(input.connectors.values().flat_map(|e| [e.node_i, e.node_j]))
+}
+
+fn surfaces_and_curves_3d(input: &SolverInput3D) -> impl Iterator<Item = usize> + '_ {
     input.curved_beams.iter().flat_map(|e| [e.node_start, e.node_mid, e.node_end])
-        .chain(input.connectors.values().flat_map(|e| [e.node_i, e.node_j]))
         .chain(input.plates.values().flat_map(|e| e.nodes))
         .chain(input.quads.values().flat_map(|e| e.nodes))
         .chain(input.quad9s.values().flat_map(|e| e.nodes))
@@ -663,6 +666,10 @@ struct ReleasedVector {
 impl ReleasedVector {
     fn zero(n: usize) -> Self {Self {values:vec![0.0;n],rounding:vec![0.0;n]}}
 
+    fn of(turn: &super::free_turns::FreeTurn) -> Self {
+        Self { values: turn.axis.iter().map(|&(_, value, _)| value).collect(), rounding: turn.axis.iter().map(|&(_, _, rounding)| rounding).collect() }
+    }
+
     fn add_scaled(&mut self, other: &Self, scale: f64) {
         for i in 0..self.values.len() {
             let mut work=super::load_work::Work::default();
@@ -670,6 +677,20 @@ impl ReleasedVector {
             work.product(other.values[i],other.rounding[i],scale,0.0);
             self.values[i]=work.value;
             self.rounding[i]=work.bound();
+        }
+    }
+
+    /// Excludes the DOF where this axis is largest once the axes of `basis` are taken out of it.
+    fn exclude_pivot(mut self, dofs: &[usize], basis: &mut Vec<(usize, Self)>, excluded: &mut [bool]) {
+        for (pivot, previous) in basis.iter() {
+            self.add_scaled(previous, -self.values[*pivot] / previous.values[*pivot]);
+        }
+        let pivot = self.values.iter().enumerate()
+            .filter(|&(i, value)| !excluded[dofs[i]] && value.abs() > self.rounding[i])
+            .max_by(|a, b| a.1.abs().total_cmp(&b.1.abs())).map(|(pivot, _)| pivot);
+        if let Some(pivot) = pivot {
+            excluded[dofs[pivot]] = true;
+            basis.push((pivot, self));
         }
     }
 
@@ -804,11 +825,28 @@ pub(super) fn released_rotations_in_frames(
     Some(released_rotations_from_frames(input, dof, frames))
 }
 
+/// Unit vectors square to all the unit vectors `held`, each with a bound on the rounding of its
+/// components. Nothing is square to three independent ones; the caller proves each on the stiffness.
+fn square_to(held: &[[f64; 3]]) -> Vec<([f64; 3], f64)> {
+    let cross = |a: [f64; 3], b: [f64; 3]| [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    let unit = |v: [f64; 3]| { let length = norm(&v); (v.map(|x| x / length), ROUNDING * f64::EPSILON / length) };
+    let Some(&first) = held.first() else { return Vec::new() };
+    let widest = held.iter().map(|&axis| cross(first, axis)).max_by(|a, b| norm(a).total_cmp(&norm(b))).unwrap();
+    if norm(&widest) > PARALLEL { return vec![unit(widest)]; }
+    let flattest = (0..3).min_by(|&i, &j| first[i].abs().total_cmp(&first[j].abs())).unwrap();
+    let (one, rounding) = unit(cross(first, std::array::from_fn(|i| if i == flattest { 1.0 } else { 0.0 })));
+    vec![(one, rounding), (cross(first, one), rounding)]
+}
+
+/// Sine of the angle under which the axes of two members count as one line.
+const PARALLEL: f64 = 1e-9;
+
 fn released_rotations_from_frames(
     input: &SolverInput3D, dof: &DofNumbering, frames: Vec<(&SolverElement3D, [[f64; 3]; 3])>,
 ) -> ReleasedRotations {
     let mut axes: BTreeMap<usize, Vec<[f64; 3]>> = BTreeMap::new();
     let mut released = std::collections::BTreeSet::new();
+    let mut ends = BTreeMap::<usize, usize>::new();
     let mut directions = Vec::new();
     for (e, [ex, ey, ez]) in frames {
         let frame_rounding = super::load_work::frame_rounding(&[ex,ey,ez]);
@@ -816,6 +854,7 @@ fn released_rotations_from_frames(
             let warping = input.sections.values().find(|s| s.id == e.section_id).is_some_and(|s| s.cw.is_some_and(|cw| cw > 0.0));
             let rt = own_rt || (!warping && (e.release_t_start || e.release_t_end));
             if rt || ry || rz { released.insert(node); }
+            *ends.entry(node).or_default() += 1;
             let active = axes.entry(node).or_default();
             for (j,(axis, free)) in [(ex, rt), (ey, ry), (ez, rz)].into_iter().enumerate() {
                 if !free { active.push(axis); } else {
@@ -825,8 +864,19 @@ fn released_rotations_from_frames(
             }
         }
     }
+    if !input.connectors.is_empty() {
+        let nodes: BTreeMap<_, _> = input.nodes.values().map(|n| (n.id, n)).collect();
+        for connector in crate::element::connector::sorted_by_id(&input.connectors) {
+            let held = crate::element::connector::held_rotation_axes_3d(connector, nodes[&connector.node_i], nodes[&connector.node_j]);
+            for node in [connector.node_i, connector.node_j] {
+                *ends.entry(node).or_default() += 2;
+                released.insert(node);
+                axes.entry(node).or_default().extend(&held);
+            }
+        }
+    }
     if !released.is_empty() {
-        let attached = non_member_attachments_3d(input).collect::<BTreeSet<_>>();
+        let attached = surfaces_and_curves_3d(input).collect::<BTreeSet<_>>();
         released.retain(|node| !attached.contains(node));
         directions.retain(|(node, _)| released.contains(node));
     }
@@ -837,6 +887,17 @@ fn released_rotations_from_frames(
                 axes.entry(support.node_id).or_default().push(axis);
             }
         }
+    }
+    // A joint of several members or connectors turns about an axis that none of them need be
+    // released about: the one square to everything that each of them still holds.
+    for &node in released.iter().filter(|&node| ends.get(node).is_some_and(|&ends| ends > 1)) {
+        let free: Vec<_> = (0..3).map(|i| dof.global_dof(node, 3 + i).filter(|&g| g < dof.n_free)).collect();
+        if free.iter().all(Option::is_none) { continue; }
+        let mut held = axes.get(&node).cloned().unwrap_or_default();
+        held.extend((0..3).filter(|&i| free[i].is_none()).map(|i| std::array::from_fn(|j| if i == j { 1.0 } else { 0.0 })));
+        directions.extend(square_to(&held).into_iter().map(|(axis, rounding)| {
+            (node, (0..3).filter_map(|i| free[i].map(|g| (g, axis[i], rounding))).collect())
+        }));
     }
     let mut rows = Vec::new();
     for ((node, local), g) in dof.entries_by_dof().into_iter().filter(|&(_, g)| g < dof.n_free) {
@@ -890,7 +951,7 @@ pub(super) fn isolated_released_rotations_3d(
             *incidence.entry(node).or_default() += 1;
         }
     }
-    let mut blocked = BTreeSet::new();
+    let mut blocked: BTreeSet<_> = input.connectors.values().flat_map(|c| [c.node_i, c.node_j]).collect();
     for support in input.supports.values() {
         if super::support::support_dofs_3d(support)[3..6]
             .iter()
@@ -2050,6 +2111,18 @@ impl<'a> OperatorRank<'a> {
         Ok(())
     }
 
+    /// What to add to the diagonal of a tangent, already reduced by the constraints, so that its
+    /// joints that turn freely do not make it singular. Every such DOF belongs to a null direction
+    /// of the tangent, so a step that balances the rest leaves it at rest and the step is exact.
+    pub(super) fn holds_free_turns(&self, k: &CscMatrix, active_releases: Option<&ReleasedRotations>) -> Vec<(usize, f64)> {
+        let absolute = absolute_stiffness(k);
+        let excluded = self.tangent_gauges(k, &absolute, active_releases.unwrap_or(&self.releases), None);
+        let diagonal = k.diagonal();
+        let scale = diagonal.iter().fold(0.0_f64, |scale, value| scale.max(value.abs()));
+        (0..k.n).filter(|&d| excluded[d])
+            .map(|d| (d, diagonal[d].abs().max(super::assembly::artificial_stiffness(scale)))).collect()
+    }
+
     fn check_physical_tangent(
         &self, k: &CscMatrix, magnitude: &CscMatrix, accumulation_error: Option<&CscMatrix>,
         releases: &ReleasedRotations, load: Option<(&[f64], &[f64])>,
@@ -2112,6 +2185,13 @@ impl<'a> OperatorRank<'a> {
             }
         }
 
+        let is_unloaded = |axis: &ReleasedVector, dofs: &[usize]| load.is_none_or(|(force, rounding)| {
+            let mut work = super::load_work::Work::default();
+            for (i, &d) in dofs.iter().enumerate() {
+                work.product(axis.values[i], axis.rounding[i], force[d], rounding[d]);
+            }
+            work.contains_zero()
+        });
         let mut pivots = BTreeMap::<usize, Vec<(usize, ReleasedVector)>>::new();
         for (node, source) in &releases.directions {
             let Some(dofs) = groups.get(node) else { continue; };
@@ -2129,26 +2209,32 @@ impl<'a> OperatorRank<'a> {
             let admissible = !translates(&direction)
                 && releases.permits(*node, dofs, &candidate.values)
                 && is_null_action(k, &absolute, &direction, dofs.len())
-                && load.is_none_or(|(force, rounding)| {
-                    let mut work = super::load_work::Work::default();
-                    for (i, &d) in dofs.iter().enumerate() {
-                        work.product(candidate.values[i], candidate.rounding[i], force[d], rounding[d]);
-                    }
-                    work.contains_zero()
-                });
+                && is_unloaded(&candidate, dofs);
             for &d in dofs { direction[d] = 0.0; }
-            if !admissible { continue; }
-
-            let basis = pivots.entry(*node).or_default();
-            for (pivot, previous) in basis.iter() {
-                candidate.add_scaled(previous, -candidate.values[*pivot] / previous.values[*pivot]);
+            if admissible { candidate.exclude_pivot(dofs, pivots.entry(*node).or_default(), &mut excluded); }
+        }
+        // Once a joint has turned within its releases by a finite angle, the twist its members resist
+        // is no longer quite about their axes, and the turns that they leave free tilt with it. There
+        // they are read off the joint's own block of the tangent, and proven on the same terms.
+        let mut tilted = BTreeMap::<usize, Vec<super::free_turns::FreeTurn>>::new();
+        for turn in super::free_turns::candidates(&groups.into_iter().collect::<Vec<_>>(), super::free_turns::entry_of(k)) {
+            let axis = ReleasedVector::of(&turn);
+            let dofs: Vec<_> = turn.axis.iter().map(|&(d, _, _)| d).collect();
+            for &(d, value, _) in &turn.axis { direction[d] = value; }
+            let admissible = !translates(&direction)
+                && is_null_action(k, &absolute, &direction, dofs.len())
+                && is_unloaded(&axis, &dofs);
+            for &d in &dofs { direction[d] = 0.0; }
+            if admissible { tilted.entry(turn.node).or_default().push(turn); }
+        }
+        for (node, turns) in tilted {
+            if turns.len() <= pivots.get(&node).map_or(0, Vec::len) { continue; }
+            let mut basis = Vec::new();
+            for turn in &turns {
+                let dofs: Vec<_> = turn.axis.iter().map(|&(d, _, _)| d).collect();
+                if basis.is_empty() { for &d in &dofs { excluded[d] = false; } }
+                ReleasedVector::of(turn).exclude_pivot(&dofs, &mut basis, &mut excluded);
             }
-            let Some((pivot, _)) = candidate.values.iter().enumerate()
-                .filter(|&(i, value)| !excluded[dofs[i]] && value.abs() > candidate.rounding[i])
-                .max_by(|a, b| a.1.abs().total_cmp(&b.1.abs()))
-            else { continue; };
-            excluded[dofs[pivot]] = true;
-            basis.push((pivot, candidate));
         }
         excluded
     }

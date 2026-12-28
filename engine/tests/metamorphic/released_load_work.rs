@@ -467,17 +467,13 @@ fn pdelta_admits_compatible_released_work_to_its_iterations() {
         assert_eq!(linear.displacements.len(), 2);
         assert_eq!(linear.element_forces.len(), 1);
         let result = dedaliano_engine::solver::pdelta::solve_pdelta_3d(model, 100, tolerance);
-        if matches!(case, 6 | 7) {
-            crate::common::assert_pdelta_equilibrium_refusal(&result.unwrap_err(), tolerance);
-        } else {
-            let result = result.unwrap_or_else(|error| panic!("transform {case}: {error}"));
-            assert_eq!(result.linear_results.displacements.len(), 2);
-            assert_eq!(result.results.element_forces.len(), 1);
-            let equilibrium = result.results.equilibrium.unwrap();
-            assert!(equilibrium.residual_ok);
-            assert!(equilibrium.relative_residual.is_finite());
-            assert!(equilibrium.relative_residual <= tolerance);
-        }
+        let result = result.unwrap_or_else(|error| panic!("transform {case}: {error}"));
+        assert_eq!(result.linear_results.displacements.len(), 2);
+        assert_eq!(result.results.element_forces.len(), 1);
+        let equilibrium = result.results.equilibrium.unwrap();
+        assert!(equilibrium.residual_ok);
+        assert!(equilibrium.relative_residual.is_finite());
+        assert!(equilibrium.relative_residual <= tolerance);
     }
 }
 
@@ -1271,11 +1267,6 @@ fn check_mixed_orphan_cancellation_2074(dim: u64) {
         for terms in [vec![1.0,-1.0],vec![1e20,1.0,-1e20,-1.0]] {
             let model = mixed_orphan_model_2074(dim,axis,&terms);
             for (path,reference) in native_references(dim,&model).as_object().unwrap() {
-                if dim == 3 && path == "corotational" {
-                    assert_eq!(baseline[path]["error"],json!("Singular tangent stiffness — structure may be a mechanism or load increment too large"));
-                    assert_eq!(reference["error"],baseline[path]["error"]);
-                    continue;
-                }
                 assert!(baseline[path]["ok"].is_object(),"{dim}/{axis}/{path}: missing control answer");
                 assert_ne!(baseline[path]["ok"]["converged"],json!(false));
                 assert_ne!(reference["ok"]["converged"],json!(false));

@@ -175,6 +175,19 @@ pub fn connector_element_3d(conn: &ConnectorElement, ni: &SolverNode3D, nj: &Sol
     )
 }
 
+/// The global axes about which a 3D connector resists the rotation of its nodes: those of its
+/// rotational springs, and of the arms its shear springs act on when its nodes lie apart.
+pub(crate) fn held_rotation_axes_3d(conn: &ConnectorElement, ni: &SolverNode3D, nj: &SolverNode3D) -> Vec<[f64; 3]> {
+    let (l, dir) = chord_3d(ni, nj);
+    let [ex, ey, ez] = connector_axes_3d(dir);
+    let arms = l > ZERO_LENGTH;
+    [
+        (ex, conn.k_moment != 0.0),
+        (ey, conn.k_bend_y != 0.0 || arms && conn.k_shear_z != 0.0),
+        (ez, conn.k_bend_z != 0.0 || arms && conn.k_shear != 0.0),
+    ].into_iter().filter(|&(_, held)| held).map(|(axis, _)| axis).collect()
+}
+
 /// Global damping matrix of one 2D connector: its dashpots act on the same
 /// deformations as the springs of `connector_element_2d`, so C = Σ c·b·bᵀ.
 pub fn connector_damping_element_2d(conn: &ConnectorElement, ni: &SolverNode, nj: &SolverNode) -> [f64; 36] {

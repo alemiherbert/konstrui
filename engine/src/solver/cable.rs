@@ -836,10 +836,10 @@ fn solve_cable_3d_inner(
     let dense_asm = if use_sparse {
         None
     } else {
-        Some(assembly::assemble_3d(input, &dof_num))
+        Some(assembly::holding_free_turns(|| assembly::assemble_3d(input, &dof_num)))
     };
     let sparse_asm = if use_sparse {
-        Some(assembly::assemble_sparse_3d(input, &dof_num, true))
+        Some(assembly::holding_free_turns(|| assembly::assemble_sparse_3d(input, &dof_num, true)))
     } else {
         None
     };

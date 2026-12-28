@@ -358,7 +358,7 @@ fn corotational_3d(
         crate::solver::convergence::EquilibriumMetric::for_3d(input, &dof_num, cs.as_ref())?;
     let ns = cs.as_ref().map_or(nf, |c| c.n_free_indep);
 
-    let asm = assembly::assemble_3d(input, &dof_num);
+    let asm = assembly::holding_free_turns(|| assembly::assemble_3d(input, &dof_num));
     let f_total = asm.f.clone();
 
     let u_full = vec![0.0; n];

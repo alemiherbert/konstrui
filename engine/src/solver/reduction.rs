@@ -1140,7 +1140,7 @@ fn guyan_reduce_3d_contained(input: &GuyanInput3D) -> Result<GuyanResult3D, Stri
 
     if nf == 0 { return Err("No free DOFs".into()); }
 
-    let sasm = assembly::assemble_sparse_3d(&input.solver, &dof_num, false);
+    let sasm = assembly::holding_free_turns(|| assembly::assemble_sparse_3d(&input.solver, &dof_num, false));
     let f_f_raw: Vec<f64> = sasm.f[..nf].to_vec();
 
     // Apply constraint reduction
@@ -1338,7 +1338,7 @@ fn craig_bampton_3d_contained(input: &CraigBamptonInput3D) -> Result<CraigBampto
 
     if nf == 0 { return Err("No free DOFs".into()); }
 
-    let sasm = assembly::assemble_sparse_3d(&input.solver, &dof_num, false);
+    let sasm = assembly::holding_free_turns(|| assembly::assemble_sparse_3d(&input.solver, &dof_num, false));
     // In the inclined-support frames K was assembled in.
     let m_csc = super::mass_matrix::assemble_mass_matrix_3d_sparse_inclined(
         &input.solver, &dof_num, &input.densities, &sasm.inclined_transforms,
