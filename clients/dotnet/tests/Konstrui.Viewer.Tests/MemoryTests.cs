@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Windows.Threading;
+using Konstrui.Analysis.Tests;
 using Konstrui.Revit.Window;
 using Konstrui.Scene;
 using Xunit.Abstractions;
@@ -25,6 +26,29 @@ public sealed class MemoryTests : ViewerSession
     private readonly ITestOutputHelper _say;
 
     public MemoryTests(ITestOutputHelper say) => _say = say;
+
+    [EngineFact]
+    public void Repeated_frame_analysis_releases_the_previous_results()
+    {
+        Environment.SetEnvironmentVariable("KONSTRUI_ENGINE_EXE", TestEngine.Path);
+        var viewer = Showing();
+        var frame = Buildings.FiveStorey();
+        Assert.Equal("", Measure(new[] { "results 0" }, () =>
+        {
+            var before = long.Parse(Tell("status").Split('|')[0]["drawn=".Length..]);
+            viewer.Send(frame);
+            var since = Stopwatch.StartNew();
+            var panel = Tell("analysis");
+            while (panel.StartsWith("state=working") && since.Elapsed.TotalSeconds < 30)
+            {
+                Thread.Sleep(50);
+                panel = Tell("analysis");
+            }
+            Assert.StartsWith("state=done", panel);
+            Assert.Contains("rows=275", panel);
+            NextFrame(before);
+        }));
+    }
 
     [Theory]
     [InlineData("a new model")]
@@ -62,6 +86,7 @@ public sealed class MemoryTests : ViewerSession
         var before = Objects();
         Assert.DoesNotContain("never released", before);
         for (var i = 0; i < 3; i++) Assert.Equal("ok", Tell("lose"));
+        NextFrame(); // the cube's own surface is made again with it
         Assert.Equal(before, Objects());
     }
 
@@ -117,15 +142,18 @@ public sealed class MemoryTests : ViewerSession
     }
 
     /// <summary>Runs the steps for a while, then measures three times with rounds in between. Empty if nothing keeps growing.</summary>
-    private string Measure(string[] steps)
+    private string Measure(string[] steps, Action? before = null)
     {
         var model = Building(6, 6, 12, 3);
         void Go(int rounds)
         {
             for (var i = 0; i < rounds; i++)
+            {
+                before?.Invoke();
                 foreach (var s in steps)
                     if (s == "a new model") { _program!.Send(model); Tell("status"); }
                     else Assert.Equal("ok", Tell(s));
+            }
         }
         using var p = Process.GetProcessById(_program!.Id);
         Go(Rounds);
@@ -136,6 +164,7 @@ public sealed class MemoryTests : ViewerSession
             if (third > 0) Go(Rounds);
             objects.Add(Objects());
             var status = Tell("status").Split('|').Select(x => x.Split('=', 2)).ToDictionary(x => x[0], x => x[^1]);
+            _say.WriteLine($"GC committed KB after {(third + 1) * Rounds} rounds: {status["committed"]}");
             p.Refresh();
             at.Add(Read(p, double.Parse(status["managed"], CultureInfo.InvariantCulture), double.Parse(status["references"], CultureInfo.InvariantCulture)));
         }

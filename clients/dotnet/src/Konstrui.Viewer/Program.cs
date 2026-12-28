@@ -9,6 +9,7 @@ namespace Konstrui.Viewer;
 /// Konstrui's 3D window as a program of its own. Revit's add-in starts it and it sits in a tab
 /// inside Revit, but nothing that goes wrong here (a graphics driver fault, a freeze, running out
 /// of memory) can take Revit down. Started by hand, it shows a generated building.
+/// With --analyse it shows nothing: it analyses one frame for Revit and ends (<see cref="AnalysisHost"/>).
 /// </summary>
 internal static class Program
 {
@@ -19,6 +20,8 @@ internal static class Program
         SetErrorMode(0x0001 | 0x0002);
         AppDomain.CurrentDomain.UnhandledException += (_, e) => ViewerLog.Write("3D window stopped: " + e.ExceptionObject);
         string? Option(string name) { var i = Array.IndexOf(args, name); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
+
+        if (Option("--analyse") is { } pipe) return AnalysisHost.Run(pipe);
 
         // The same display scaling as Revit's window, or Windows would not let one sit in the other.
         Application.SetHighDpiMode(Option("--scaling") switch { "unaware" => HighDpiMode.DpiUnaware, "monitor" => HighDpiMode.PerMonitor, "monitor2" => HighDpiMode.PerMonitorV2, _ => HighDpiMode.SystemAware });

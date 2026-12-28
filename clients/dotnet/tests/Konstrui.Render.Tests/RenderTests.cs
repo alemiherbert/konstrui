@@ -72,6 +72,41 @@ public class RenderTests : IClassFixture<WarpFixture>
         _out.WriteLine(AdapterChoice.Describe(Gpu.Adapter));
     }
 
+    /// <summary>Two walls facing the camera: number 1 is 4 m wide and nearer, number 2 is 2 m wide and behind it.</summary>
+    private static AnalysisLayer Walls()
+    {
+        var b = new DisplayMeshBuilder();
+        var id = 0;
+        void Wall(int element, double y, double half)
+        {
+            foreach (var (x, z) in new[] { (-half, -half), (half, -half), (half, half), (-half, half) }) b.AddNode(++id, x, y, z);
+            b.AddFace(element, id - 3, id - 2, id - 1, id);
+        }
+        Wall(1, -1, 2);
+        Wall(2, 1, 1);
+        return AnalysisLayer.Build(b.Build(), SceneOrigin.Zero);
+    }
+
+    [WindowsFact]
+    public void A_marked_element_shows_even_behind_others_and_fully_where_it_is_in_front()
+    {
+        var layer = Walls();
+        using var walls = new GpuAnalysis(Gpu, layer);
+        using var target = new OffscreenTarget(Gpu, W, H);
+        (byte B, byte G, byte R, byte A) Middle() { R.Draw(target, Front(), null, walls, ShapeFrame.None, Plain); return Pixel(target.ReadPixels(), W / 2, H / 2); }
+        var (_, _, plain, _) = Middle();
+
+        walls.Mark(layer.TrianglesOf(2)); // the one behind: seen through the one in front
+        var behind = Middle();
+        Assert.True(behind.R > plain + 15, $"{plain} without, {behind.R} with");
+        walls.Mark(layer.TrianglesOf(1)); // the one in front: all in the mark's own colour
+        var front = Middle();
+        Assert.True(front.R > behind.R + 20, $"{behind.R} behind, {front.R} in front");
+        Assert.True(front.R > front.G + 60, "in the mark's colour, not the surface's");
+        walls.Mark(null);
+        Assert.Equal(plain, Middle().R);
+    }
+
     [WindowsFact]
     public void The_view_cube_is_drawn_over_the_scene_in_its_corner()
     {

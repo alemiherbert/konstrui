@@ -32,13 +32,13 @@ New-Item -ItemType Directory -Force -Path $dest | Out-Null
 Copy-Item (Join-Path $out "*") $dest -Recurse -Force -Exclude "*.addin"
 Copy-Item (Join-Path $out "Konstrui.Window.addin") $addins -Force
 
-# "Engine modes" runs Konstrui's engine; it looks for konstrui-engine.exe next to the add-in.
+# Analyse and Engine modes look for konstrui-engine.exe next to the add-in.
 $engine = Join-Path $repo "target\release\konstrui-engine.exe"
 if (Test-Path $engine) {
     Copy-Item $engine $dest -Force
     Write-Host "Copied the engine from $engine"
 } else {
-    Write-Warning "No engine at $engine. Build it with 'cargo build --release -p konstrui-engine-host' and run this script again, or 'Engine modes' won't work. Everything else works without it."
+    Write-Warning "No engine at $engine. Build it with 'cargo build --release -p konstrui-engine-host' and run this script again to enable Analyse and Engine modes."
 }
 
-Write-Host "Installed to $dest. Start Revit $RevitYear and look for the 3D window button on the Konstrui tab."
+Write-Host "Installed to $dest. Start Revit $RevitYear. Everything is in the Konstrui group on the Analyze tab."

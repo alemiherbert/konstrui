@@ -18,6 +18,10 @@ public sealed class FrameModel3D
     public Dictionary<string, FrameElement3D> Elements { get; set; } = new();
     public Dictionary<string, Support3D> Supports { get; set; } = new();
     public List<Load3D> Loads { get; set; } = new();
+    /// <summary>Floors that are rigid in plan. Null when there are none.</summary>
+    public List<FloorConstraint>? Constraints { get; set; }
+    /// <summary>Mass beyond the members' own, for dynamic analyses.</summary>
+    public AddedMass3D? Masses { get; set; }
 
     /// <summary>Other top-level fields the engine accepts, sent as they are.</summary>
     [JsonExtensionData] public Dictionary<string, JsonElement>? ExtensionData { get; set; }
@@ -105,6 +109,33 @@ public sealed class FrameElement3D
     public bool ReleaseTEnd { get; set; }
     /// <summary>Roll of the local axes about the element, degrees.</summary>
     public double? RollAngle { get; set; }
+    /// <summary>The direction of the local y axis (all three, or none for the engine's own choice). Iy resists bending about it.</summary>
+    public double? LocalYx { get; set; }
+    public double? LocalYy { get; set; }
+    public double? LocalYz { get; set; }
+}
+
+/// <summary>Nodes that move together in a horizontal plane, as if joined by a stiff slab. They can still move up and down on their own.</summary>
+public sealed class FloorConstraint
+{
+    public string Type => "diaphragm";
+    public int MasterNode { get; set; }
+    public List<int> SlaveNodes { get; set; } = new();
+    public string Plane => "XY";
+}
+
+public sealed class AddedMass3D
+{
+    public List<NodalMass3D> Nodal { get; set; } = new();
+}
+
+/// <summary>Mass at a node, tonnes, by the direction it moves in.</summary>
+public sealed class NodalMass3D
+{
+    public int NodeId { get; set; }
+    public double MassX { get; set; }
+    public double MassY { get; set; }
+    public double MassZ { get; set; }
 }
 
 public sealed class Support3D

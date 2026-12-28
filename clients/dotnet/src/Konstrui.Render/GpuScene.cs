@@ -116,7 +116,7 @@ public sealed class GpuAnalysis : IDisposable
     {
         ArgumentNullException.ThrowIfNull(layer);
         Layer = layer;
-        var d = gpu.Device;
+        var d = _device = gpu.Device;
         if (layer.GpuBytes > gpu.Budget)
             throw new InsufficientGraphicsMemoryException($"The analytical model and results need {layer.GpuBytes >> 20:N0} MB; {gpu.Budget >> 20:N0} MB of this card is allowed.");
         if (4L * layer.Shapes.Length > gpu.MaxShapeBytes)
@@ -146,8 +146,21 @@ public sealed class GpuAnalysis : IDisposable
     public ID3D11ShaderResourceView? ShapeView { get; }
     public long Bytes => Layer.GpuBytes;
 
+    /// <summary>Makes some of the triangles stand out, also through what is in front of them. Null or none for no mark.</summary>
+    public void Mark(uint[]? triangles)
+    {
+        Marked?.Dispose();
+        Marked = triangles is { Length: > 0 } ? _device.CreateBuffer(triangles, BindFlags.IndexBuffer, ResourceUsage.Immutable) : null;
+        MarkedCount = triangles?.Length ?? 0;
+    }
+
+    public ID3D11Buffer? Marked { get; private set; }
+    public int MarkedCount { get; private set; }
+    private readonly ID3D11Device _device;
+
     public void Dispose()
     {
+        Mark(null);
         ShapeView?.Dispose();
         ShapeBuffer?.Dispose();
         Lines?.Dispose();

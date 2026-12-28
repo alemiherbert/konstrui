@@ -1,32 +1,118 @@
-# Konstrui 3D window (Revit add-in)
+# Konstrui for Revit (add-in)
 
-Konstrui's own 3D window, as a tab beside Revit's views. It shows the building from a Revit 3D view and the
+Works out the forces in the steel frame of a Revit model and checks every member, without leaving Revit.
+Whatever Revit can do, Revit does: its own loads and combinations are used, its views show the diagrams, its
+Results Explorer, schedules and tags hold the results that are kept. Konstrui's own 3D window is for what
+Revit can't show: how the building moves and sways.
+
+Everything is in one group, **Konstrui**, on Revit's own **Analyze** tab:
+
+| Button | What it does |
+|---|---|
+| **Analyse** | Reads the frame, its loads and combinations, works out the forces and checks every member. The answer is in the Konstrui pane |
+| **Show** | Draws one result in the Revit view in front: how hard each member works, bending, shear, axial force, sideways bending or movement down. **Clear** takes it off |
+| **Keep results** | Writes the results into the file, for Results Explorer, schedules and tags |
+| **Konstrui pane** | Shows the pane, as a tab with Properties |
+| **3D window** | Opens Konstrui's own 3D window |
+
+Only **Keep results** and **Add to Revit** change the file, each as one step that Revit's Undo takes back, and the first
+**Show** in a file, which adds the look of Konstrui's drawings (two analysis display styles, which you can change). Any change makes Revit forget
+what could be redone, so if there is something to redo that first **Show** says so and waits for a second press.
+Analysing leaves the file as it is, and so does every later **Show**.
+
+The analysis runs in a program of its own (`viewer\Konstrui.Viewer.exe`), which starts the engine as another.
+Revit never waits for them, and goes on if one of them crashes: the pane then says what happened.
+
+## The 3D window
+
+A tab beside Revit's views. It shows the building from a Revit 3D view and the
 analytical model, and moves the analytical model (mode shapes, deflections, time histories) on
 the graphics card. It is drawn with Direct3D 11 through Vortice, on the best graphics card in the
 computer (integrated graphics are fine), by a program of its own: orbiting and animating never wait for Revit, and
 Revit never waits for the window.
 
-Nothing is added to the Revit model or saved.
-
-## What it does today
-
 - **Building:** everything the active 3D view shows (or the default `{3D}` view), with Revit's
   own colours and glass. Family types placed many times are stored once and drawn as copies.
   Linked models are included.
-- **Analytical model:** analytical members, and analytical panels as outlines (there is no mesher
-  yet), joined at shared points.
-- **Results:** *Sway test* is a made-up sideways sway on your own analytical model, to check the
-  movement and colours. *Engine modes* runs Konstrui's engine for the mode shapes of a generated
-  test building (Revit models go to the engine once there is a mesher).
+- **Analytical model** shows members and panel outlines joined at shared points.
+- **Analyse** shows member utilisation, load-case deflections and natural modes for this project's frame.
+  *Sway test* animates an artificial sway. *Engine modes* demonstrates a separate generated shell model.
 - **Check card:** moves the analytical model on your card and checks every point against the same
   sum done on the processor.
 
+## Analyse a frame
+
+1. In Revit, create the analytical model with Analytical Automation or the analytical drawing tools.
+   Review connectivity, sections, physical material assets, releases, panel openings, deck directions
+   and boundary conditions. Linked buildings can appear in the view. Analysis covers the active file.
+2. Press **Analyse** on Revit's Analyze tab. The Konstrui pane says whether every member passes, which one works
+   hardest, and lists them all, hardest first. With no applied loads it reports self-weight only.
+   (**Analyse** in the 3D window does the same check there, with moving pictures of it.)
+3. Use **Loads**, **Combinations** and **Supports** to open Revit's own tools. To start a sample,
+   review the proposed intensities and press **Add to Revit**. The proposal fills missing load categories
+   and supplies combinations when none were read. It cannot detect gaps within a partially loaded category.
+   Check the hosts and factors in Revit. Existing combinations may need to include new cases.
+4. It analyses again after adding loads. Pick a member in the list to see its forces, governing
+   check and combination and select it in Revit. Select one in Revit and the list goes to it. Grey means
+   unchecked. Red indicates utilisation above 100%. Keep the file active to make changes or select elements.
+5. **Show**, on the ribbon or in the pane, draws a result on the analytical model in the view in front, under the
+   combination or load case picked in the pane. Bending is drawn on the side it pulls. The drawing is not in the file: it is gone when
+   the file closes. The view needs its analytical model visible.
+
+### After a change
+
+An edit that changes the frame makes the results out of date: the pane says so and the diagram leaves the view.
+**Analyse** again. Undo the edit and they are back at once, diagram included; redo it and they are out of date again.
+Edits that don't touch the frame (a note, a door, a view) change nothing. In a file so big that reading its frame takes over
+0.4 seconds, any edit counts as a change, so that Revit doesn't wait after each one.
+
+### Keep results
+
+**Keep results** writes them into the file, as one step to undo:
+
+- **Results Explorer** (Revit's own, on the same tab) draws forces, moments and movements for every load case, and adds them up for
+  Revit's load combinations. They are linear results. The second-order effects that the checks take in are not in these.
+  Close and open Results Explorer after keeping new results: it remembers the ones it has read.
+- The schedule **Konstrui - member checks** lists the members, hardest first, with the check and the combination that govern.
+- The 3D view **Konstrui - how hard members work** colours them. Its colours are view filters, so they can be used in any view.
+- The schedule and the colours use four shared parameters on the **analytical** members (`Konstrui use %` and three others), which can be tagged as well.
+  Beams and columns themselves get none.
+
+Kept results stay as they were until the next **Keep results**. They do not follow the model: look in the pane for whether they are
+still true.
+
+### Reading the first check
+
+This is a preliminary steel frame check. Verify the design basis, local code and loading with the
+responsible structural engineer before relying on the results. Konstrui does not certify the structure.
+
+- Joints within 20 mm merge. Level floors act as rigid diaphragms. Where no explicit point restraint
+  applies, the solver can assume pinned column feet. Check transfer levels and support conditions.
+- Movements use the stiffness that the material in Revit gives. Revit's US steel assets have about 200 GPa, Eurocode steel
+  is 210 GPa: with the first, sag comes out 5% larger.
+- Slab loads go one way to beams. The solver uses the associated deck direction when available,
+  otherwise it estimates a direction from the framing. Two-way panels and suspect deck directions
+  need review. The direction check compares maximum tributary widths in perpendicular directions
+  and flags a ratio above 1.5. It never rotates the deck. Panels do not provide shell bending stiffness.
+- Member and slab self-weight are added automatically. Do not enter them twice. The first dead term
+  in a combination supplies the self-weight factor, defaulting to 1. Revit material volumes can
+  include the entire deck depth without deducting rib voids. Check the resulting mass.
+- The proposed intensities are example inputs. Wind is a simplified pressure on exposed edges.
+  With no readable combinations the solver uses its EN 1990 UK defaults. It checks strength with
+  second-order effects and an assumed 1/200 lean. Modal mass includes dead and 30% of floor live load.
+- The preliminary EN 1993-1-1 checks assume hot-finished hollow sections, restraint from supported
+  slabs and a nominal 100 mm seat beyond the column face for pinned beams. The live-load sag check
+  uses span/360, or span/180 for a free end. How far the worst beam sags in all, dead load included, is told but not checked. Review restraint and actual detailing. There is no full serviceability combination
+  check, connection design, foundation design or Class 4 section check.
+
+See the [Revit workflow and implementation plan](WORKFLOW.md) for where each input and result belongs.
+
 ## Install (Windows)
 
-Needs the .NET 8 SDK, and Rust if you want **Engine modes**.
+Needs the .NET 8 SDK. Build the Rust engine for **Analyse** and **Engine modes**.
 
 1. Close Revit.
-2. From the repository root, build the engine (optional, for **Engine modes**):
+2. From the repository root, build the engine.
    ```
    cargo build --release -p konstrui-engine-host
    ```
@@ -41,9 +127,9 @@ Needs the .NET 8 SDK, and Rust if you want **Engine modes**.
 To remove it, delete `Konstrui.Window.addin` and the `Konstrui.Window` folder from
 `%APPDATA%\Autodesk\Revit\Addins\2025`.
 
-## Using it
+## Using the 3D window
 
-Open a model and a 3D view, then press **3D window** on the Konstrui tab.
+Open a model and a 3D view, then press **3D window** in the Konstrui group on the Analyze tab.
 
 It opens looking the way Revit's 3D view does, in parallel projection or perspective as that view is.
 The mouse works as in Revit's 3D views:
@@ -162,10 +248,11 @@ From the repository root:
 ```
 dotnet test clients\dotnet\tests\Konstrui.Scene.Tests -c Release
 dotnet test clients\dotnet\tests\Konstrui.Render.Tests -c Release
+dotnet test clients\dotnet\tests\Konstrui.Analysis.Tests -c Release
 dotnet test clients\dotnet\tests\Konstrui.Viewer.Tests -c Release
 ```
 
-The last set starts the window's program and breaks it on purpose (windows will flash by), using the
+Build the engine first to include the solver-backed tests. The last set starts the window's program and breaks it on purpose (windows will flash by), using the
 test hooks that `KONSTRUI_VIEWER_TEST_HOOKS=1` turns on. The second set draws on WARP (Windows' software renderer) and reads the pixels back. To run it on
 your own graphics card instead, set `KONSTRUI_TEST_GPU=1` first:
 

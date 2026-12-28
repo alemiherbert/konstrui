@@ -36,6 +36,14 @@ internal sealed class ViewerHost
 
     /// <summary>Told of keys pressed in any of the windows, named as Revit names them, to run Revit's shortcuts.</summary>
     public static Action<string>? KeyPressed { get; set; }
+    public static Action<ViewerHost, FromViewer, string, FrameLoadings?>? Requested { get; set; }
+
+    /// <summary>The window's results are of the frame as it is in Revit: loads it proposes can be drawn. Not after a change to the frame.</summary>
+    public bool CanAddLoads { get; set; }
+    /// <summary>Which frame the window was given last (<see cref="AnalysisState.PrintOf"/>).</summary>
+    public string FrameGiven { get; private set; } = "";
+    /// <summary>How long Revit was busy reading the frame, the last time.</summary>
+    public TimeSpan FrameReadIn { get; set; }
 
     /// <summary>Tests only: the window opened last.</summary>
     internal static ViewerHost? Current => Windows.LastOrDefault();
@@ -107,7 +115,9 @@ internal sealed class ViewerHost
                     _reading?.Cancel(); // at once: Revit's thread may be busy with that very read
                     OnRevit(() => Ended(p!, ending));
                 });
+            p.DrawLoads = loads => OnRevit(() => Heard(p, FromViewer.DrawLoads, "", loads));
             _program = p;
+            CanAddLoads = false;
             _card = null;
             return null;
         }
@@ -120,7 +130,7 @@ internal sealed class ViewerHost
 
     private void OnRevit(Action action) => _revit.BeginInvoke(() => Guard.Run("3D window, Revit's side", action));
 
-    private void Heard(ViewerProgram from, FromViewer kind, string text)
+    private void Heard(ViewerProgram from, FromViewer kind, string text, FrameLoadings? loads = null)
     {
         if (from != _program || _closed) return;
         switch (kind)
@@ -128,6 +138,10 @@ internal sealed class ViewerHost
             case FromViewer.Card: _card = text; break;
             case FromViewer.SwitchPlace: SwitchPlace(); break;
             case FromViewer.Reload: AskForModel(); break;
+            case FromViewer.Analyse or FromViewer.Select or FromViewer.Open:
+            case FromViewer.DrawLoads when loads != null:
+                Requested?.Invoke(this, kind, text, loads);
+                break;
             // Going from tab to tab, and closing one, are the tabs' own affair and not among Revit's shortcuts.
             case FromViewer.Key when _tab != null && text is ("Ctrl+Tab" or "Ctrl+Shift+Tab"): _tab.GoToNext(back: text != "Ctrl+Tab"); break;
             case FromViewer.Key when _tab != null && text == "Ctrl+Fn4": Close(); break;
@@ -171,7 +185,7 @@ internal sealed class ViewerHost
             return;
         }
         if (_card != null) CrashesByCard[_card] = CrashesByCard.GetValueOrDefault(_card) + 1;
-        var text = $"The reason: {ending.Describe()}.\nRevit is not affected, and nothing in your model was changed.";
+        var text = $"The reason: {ending.Describe()}.\nRevit can keep running. Any loads already added remain in the file.";
         _moving = false;
         if (_tab != null) _tab.ShowStopped(text, () => OpenAgain(), Close);
         else StoppedPage.ShowWindow(_revitWindow, _look, text, () => OpenAgain(), Close);
@@ -270,6 +284,18 @@ internal sealed class ViewerHost
         _tab?.SetTitle(_title);
         _program?.Send(model);
     }
+
+    public void Deliver(FrameInput frame)
+    {
+        FrameGiven = AnalysisState.PrintOf(frame);
+        _program?.Send(frame);
+    }
+    public void FrameChanged()
+    {
+        if (CanAddLoads) _program?.Send(ToViewer.Stale);
+        CanAddLoads = false;
+    }
+    public void AnalysisFailed(string message) => Deliver(FrameInput.Empty with { Problems = new[] { message } });
 
     public void Status(string message) => _program?.SendText(ToViewer.Message, message);
     public void Failed(string message) => _program?.SendText(ToViewer.Failed, message);

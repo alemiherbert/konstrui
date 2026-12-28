@@ -27,6 +27,10 @@ internal sealed class RevitLink : IDisposable
     public void Help() => Send(FromViewer.Help);
     public void Reload() => Send(FromViewer.Reload);
     public void Key(string name) => Send(FromViewer.Key, s => ViewerWire.WriteText(s, name));
+    public void Analyse() => Send(FromViewer.Analyse);
+    public void DrawLoads(FrameLoadings loads) => Send(FromViewer.DrawLoads, s => ViewerWire.WriteLoading(s, loads));
+    public void Select(long element) => Send(FromViewer.Select, s => ViewerWire.WriteText(s, element.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+    public void Open(string command) => Send(FromViewer.Open, s => ViewerWire.WriteText(s, command));
     public void Busy(bool on) => Send(FromViewer.Busy, s => ViewerWire.WriteLong(s, on ? 1 : 0));
 
     /// <summary>Starts taking Revit's messages; each is carried out on the window's thread, in order.</summary>
@@ -68,7 +72,9 @@ internal sealed class RevitLink : IDisposable
                     }
                     // Answered by the window's own thread: silence means that thread is stuck.
                     case ToViewer.Ping: { var n = ViewerWire.ReadLong(_pipe); Post(() => { if (!TestHooks.Silent) Send(FromViewer.Pong, s => ViewerWire.WriteLong(s, n)); }); break; }
+                    case ToViewer.Frame: { var f = ViewerWire.ReadFrame(_pipe); Post(() => form.Analyse(f)); break; }
                     case ToViewer.Close: Post(form.Close); EndSoon(); return;
+                    case ToViewer.Stale: Post(form.FrameChanged); break;
                     case ToViewer.Test when TestHooks.On:
                     {
                         var t = ViewerWire.ReadText(_pipe);

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using Konstrui.Analysis;
 using Konstrui.Display;
 using Konstrui.Render;
 using Konstrui.Scene;
@@ -16,7 +17,7 @@ namespace Konstrui.Viewer;
 /// </summary>
 internal sealed class ViewerForm : Form
 {
-    private enum Results { None, Sway, Engine }
+    private enum Results { None, Sway, Engine, Frame }
 
     private readonly RenderPanel _panel = new() { Dock = DockStyle.Fill };
     private readonly ToolStrip _tools = new() { GripStyle = ToolStripGripStyle.Hidden };
@@ -27,7 +28,7 @@ internal sealed class ViewerForm : Form
     private readonly ToolStripLabel _info = new() { Alignment = ToolStripItemAlignment.Right, Overflow = ToolStripItemOverflow.Never, Visible = false, AutoSize = false, TextAlign = System.Drawing.ContentAlignment.MiddleRight };
     private readonly ToolStripButton _check;
     private const string CheckTip = "Moves the analytical model on the graphics card and checks every point against the same sum done on the processor.";
-    private bool _layingOut;
+    private bool _layingOut, _stripWaits;
     private readonly ToolStripLabel _scaleLabel = new("Scale");
     private readonly ToolStripButton _reload;
     private IntPtr _box;      // the tab's inside, or zero as a separate window
@@ -35,7 +36,7 @@ internal sealed class ViewerForm : Form
     private int _windowStyle; // to go back to a separate window
     private long _messageUntil;
     private static readonly float[] ScaleSteps = { 0.25f, 0.5f, 1f, 2f, 5f, 10f, 20f };
-    private readonly Choice _results = new("None", "Sway test (made up, on this model)", "Engine modes (test building)");
+    private readonly Choice _results = new("None", "Sway test (made up, on this model)", "Engine modes (test building)", "Analysis (this model)");
     private readonly Choice _shape = new();
     private readonly Choice _scale = new(ScaleSteps.Select(s => $"\u00D7 {s:0.##}").ToArray());
 
@@ -60,6 +61,14 @@ internal sealed class ViewerForm : Form
     private ResultPlayer? _player;
     private Results _source;
     private CancellationTokenSource? _engineRun;
+
+    // The analysis of the frame on show.
+    private readonly AnalysisPanel _side;
+    private readonly ToolStripButton _analyse;
+    private FrameResults? _frame;
+    private DrawnFrame? _shownFrame;
+    private CancellationTokenSource? _frameRun;
+    private bool _aside; // the building was put aside to show the frame
 
     private readonly OrbitCamera _camera = NewCamera();
     private readonly DrawSettings _settings = new();
@@ -115,11 +124,18 @@ internal sealed class ViewerForm : Form
         _analytical = Button("Analytical", "Shows the analytical model.", (_, _) => { _settings.ShowAnalysisLines = _settings.ShowAnalysisSurfaces = _analytical!.Checked; Redraw(); }, true, true);
         _ghost = Button("See through", "Makes the building see-through so the analytical model shows inside it.", (_, _) => { _settings.Ghost = _ghost!.Checked ? 0.25f : 1f; Redraw(); }, true);
         _tools.Items.Add(new ToolStripSeparator());
+        _analyse = Button("Analyse", "Works out the forces in the analytical model under Revit's loads, and how hard each steel member works.", (_, _) => AskToAnalyse());
         _tools.Items.Add(new ToolStripLabel("Results"));
         _results.SelectedIndex = 0;
         _results.SelectedIndexChanged += (_, _) => ChooseResults((Results)_results.SelectedIndex);
         _tools.Items.Add(_results);
-        _shape.SelectedIndexChanged += (_, _) => { if (_player != null && _shape.SelectedIndex >= 0) { _player.ShapeInSet = _shape.SelectedIndex; Redraw(); } };
+        _shape.SelectedIndexChanged += (_, _) =>
+        {
+            if (_player == null || _shape.SelectedIndex < 0) return;
+            if (_source == Results.Frame) PlaySet(_shape.SelectedIndex); // each result of a frame is a set of its own, with its own scale
+            else _player.ShapeInSet = _shape.SelectedIndex;
+            Redraw();
+        };
         _tools.Items.Add(_shape);
         _tools.Items.Add(_scaleLabel);
         _scale.SelectedIndex = Array.IndexOf(ScaleSteps, 1f);
@@ -129,7 +145,7 @@ internal sealed class ViewerForm : Form
         _check = new ToolStripButton("Check card") { Alignment = ToolStripItemAlignment.Right, DisplayStyle = ToolStripItemDisplayStyle.Text, ToolTipText = CheckTip };
         _check.Click += (_, _) => CheckCard();
         _tools.Items.Add(_check);
-        _colour = Button("Colour by movement", "Colours the analytical model by how far each point moves.", (_, _) => { _settings.ColorByMovement = _colour!.Checked; Redraw(); }, true);
+        _colour = Button("Colour by movement", "Colours the analytical model by how far each point moves.", (_, _) => { Colour(); Redraw(); }, true);
 
         _place = new ToolStripButton("Separate window") { Alignment = ToolStripItemAlignment.Right, Overflow = ToolStripItemOverflow.Never, DisplayStyle = ToolStripItemDisplayStyle.Text,
             ToolTipText = "Changes between a tab beside Revit's views and a separate window." };
@@ -141,6 +157,13 @@ internal sealed class ViewerForm : Form
         _status.Items.AddRange(new ToolStripItem[] { _messageLabel, _countLabel, _memLabel, _fpsLabel, _adapterLabel });
         Controls.Add(_panel);
         Controls.Add(_down);
+        _side = new AnalysisPanel(inRevit: link != null) { Dock = DockStyle.Right, Visible = false };
+        _side.Width = LogicalToDeviceUnits(310);
+        _side.Run += AskToAnalyse;
+        _side.OpenInRevit += command => Link?.Open(command);
+        _side.AddLoads += AddLoads;
+        _side.Picked += Pick;
+        Controls.Add(_side); // beyond the bar at the right, which belongs to the view
         _strip.Controls.Add(_across);
         _strip.Controls.Add(_corner);
         Controls.Add(_strip);
@@ -173,11 +196,17 @@ internal sealed class ViewerForm : Form
         _panel.MouseLeave += (_, _) => PointAt(default, false);
         _panel.MouseCaptureChanged += (_, _) => { if (!_panel.Capture) StopDragging(); }; // the button came up somewhere else
         _panel.MouseWheel += OnMouseWheel;
-        _panel.MouseEnter += (_, _) => _panel.Focus();
+        _panel.MouseEnter += (_, _) => { if (!_side.ContainsFocus) _panel.Focus(); }; // not while a number is being typed
         _down.Moved += by => MoveView(0, by);
         _across.Moved += by => MoveView(by, 0);
         _strip.Layout += (_, _) => LayOutStrip();
-        _tools.LayoutCompleted += (_, _) => LayOutStrip(); // what is on it changed
+        // What is on it changed. Just after, not now: Windows ignores a new size given while it is laying out.
+        _tools.LayoutCompleted += (_, _) =>
+        {
+            if (_layingOut || _stripWaits || !IsHandleCreated) return;
+            _stripWaits = true;
+            BeginInvoke(() => { _stripWaits = false; LayOutStrip(); });
+        };
         foreach (var c in new[] { _results, _shape, _scale }) c.Draw = DrawIfNeeded;
         KeyDown += OnKeyDown;
         Application.Idle += OnIdle;
@@ -229,6 +258,7 @@ internal sealed class ViewerForm : Form
         _info.Visible = true;
         _place.Text = "Separate window";
         Compact(true);
+        Stack();
         GetClientRect(box, out var r);
         FillBox(r.Right, r.Bottom);
         if (!Visible) Show();
@@ -251,6 +281,7 @@ internal sealed class ViewerForm : Form
         _info.Visible = false;
         _place.Text = "Tab in Revit";
         Compact(false);
+        Stack();
         if (was != IntPtr.Zero)
         {
             SetParent(Handle, IntPtr.Zero);
@@ -307,6 +338,13 @@ internal sealed class ViewerForm : Form
         finally { _layingOut = false; }
     }
 
+    /// <summary>What takes its place first: the buttons and the strip run over the whole width, then the panel, then the view's own bar. Windows changes the order as things come and go.</summary>
+    private void Stack()
+    {
+        var order = new Control[] { _panel, _down, _side };
+        for (var i = 0; i < order.Length; i++) Controls.SetChildIndex(order[i], i);
+    }
+
     /// <summary>The bars move the view as they are moved.</summary>
     private void MoveView(double across, double down)
     {
@@ -358,6 +396,7 @@ internal sealed class ViewerForm : Form
         var fore = look.Dark ? System.Drawing.Color.FromArgb(235, 235, 235) : System.Drawing.Color.FromArgb(30, 30, 30);
         _down.Colours = _across.Colours = _corner.Colours = look.Dark ? EdgeColours.Dark : EdgeColours.Light;
         _strip.BackColor = back;
+        _side.Dress(look.Dark, back, fore);
         foreach (var strip in new ToolStrip[] { _tools, _status })
         {
             strip.Renderer = new FlatRenderer(new FlatColours(back, look.Dark)) { RoundedEdges = false };
@@ -422,7 +461,10 @@ internal sealed class ViewerForm : Form
         _snapshot = snapshot;
         Text = snapshot.File.Length > 0 ? $"{snapshot.File} - Konstrui 3D: {snapshot.Title}" : $"Konstrui 3D: {snapshot.Title}"; // as Revit titles its own
         _cubeMenu.Views = snapshot.Views;
-        if (_source == Results.Engine) { _source = Results.None; _results.SelectedIndex = 0; }
+        _frameRun?.Cancel();
+        (_frame, _shownFrame) = (null, null); // of the model as it was
+        if (_source is Results.Engine or Results.Frame) _results.SelectedIndex = 0;
+        _side.ShowStale("The model was read again. Press Analyse to work it out as it is now.");
         if (!EnsureGpu()) return;
         UploadBuilding();
         BuildAnalysis();
@@ -501,7 +543,7 @@ internal sealed class ViewerForm : Form
         _analysis?.Dispose();
         _analysis = null;
         if (_gpu == null || _layer == null || _layer.NodeCount == 0) { UpdateCounts(); return; }
-        try { _analysis = new GpuAnalysis(_gpu, _layer); }
+        try { _analysis = new GpuAnalysis(_gpu, _layer); Mark(_marked); }
         catch (Exception ex) when (ex is InsufficientGraphicsMemoryException or OutOfMemoryException or SharpGenException)
         {
             SetMessage(ex.Message);
@@ -544,7 +586,9 @@ internal sealed class ViewerForm : Form
     {
         _engineRun?.Cancel();
         _source = source;
+        if (source != Results.Frame && _aside) (_aside, _building.Checked, _settings.ShowBuilding) = (false, true, true);
         if (source == Results.Engine) { RunEngine(); return; }
+        if (source == Results.Frame && _shownFrame == null) { AskToAnalyse(); return; }
         BuildAnalysis();
         Redraw();
     }
@@ -552,6 +596,7 @@ internal sealed class ViewerForm : Form
     private void BuildAnalysis()
     {
         if (_source == Results.Engine) return;
+        if (_source == Results.Frame) { ShowFrame(); return; }
         var mesh = _snapshot?.Analytical;
         if (mesh == null) { SetLayer(null); return; }
         var origin = _snapshot!.Scene.Origin;
@@ -587,7 +632,7 @@ internal sealed class ViewerForm : Form
             // The test building is not the Revit model: hide the Revit model and look at the test building.
             _building.Checked = _settings.ShowBuilding = false;
             Fit();
-            SetMessage($"Engine modes of a generated 3 × 3 bay, 5 storey building ({mesh.TriangleCount:N0} shell triangles). Revit models go to the engine once there is a mesher.");
+            SetMessage($"Engine modes of a generated 3 × 3 bay, 5 storey building ({mesh.TriangleCount:N0} shell triangles). Press Analyse to check your Revit frame.");
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
@@ -601,24 +646,143 @@ internal sealed class ViewerForm : Form
         Redraw();
     }
 
+    // ---------- The frame's analysis ----------
+
+    public void FrameChanged()
+    {
+        _frameRun?.Cancel();
+        (_frame, _shownFrame) = (null, null);
+        if (_source == Results.Frame) _results.SelectedIndex = 0;
+        _side.ShowStale("The Revit file changed. Press Analyse to check the current frame.");
+    }
+
+    private void ShowSide()
+    {
+        _side.Visible = true;
+        Stack();
+    }
+
+    /// <summary>Asks Revit for the frame as it is now, with its loads; it is worked out when it comes.</summary>
+    private void AskToAnalyse()
+    {
+        ShowSide();
+        if (Link == null) { _side.ShowProblem("Open this window from Revit to analyse a model."); return; }
+        _frameRun?.Cancel();
+        _side.ShowWorking("Waiting for Revit to be free\u2026");
+        Link.Analyse();
+    }
+
+    /// <summary>Works out a frame from Revit. The engine is a program of its own, so the window goes on meanwhile.</summary>
+    public async void Analyse(FrameInput frame)
+    {
+        ShowSide();
+        _frameRun?.Cancel();
+        using var run = new CancellationTokenSource();
+        _frameRun = run;
+        _side.ShowWorking("Starting\u2026");
+        try
+        {
+            var amounts = _side.AmountsToAdd;
+            var words = new Progress<string>(w => { if (_frameRun == run && !run.IsCancellationRequested && !IsDisposed) _side.ShowWorking(w); });
+            var (results, drawn, lacks) = await Task.Run(async () =>
+            {
+                var r = await FrameAnalysis.RunAsync(frame, EngineTest.FindEngine() ?? "konstrui-engine.exe, beside the add-in", words, run.Token).ConfigureAwait(false);
+                return (r, FrameDrawing.Of(r), UsualLoads.Describe(UsualLoads.For(r.Structure, amounts)));
+            }, run.Token);
+            if (run.IsCancellationRequested || IsDisposed) return;
+            _frameRun = null;
+            (_frame, _shownFrame) = (results, drawn);
+            _side.ShowResults(results, lacks);
+            if (_results.SelectedIndex == (int)Results.Frame) ChooseResults(Results.Frame);
+            else _results.SelectedIndex = (int)Results.Frame;
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            if (run.IsCancellationRequested || IsDisposed) return;
+            if (ex is not FrameProblemException) ViewerLog.Write("analysing the frame: " + ex);
+            (_frame, _shownFrame) = (null, null);
+            _side.ShowProblem(ex is FrameProblemException ? ex.Message : "The analysis stopped: " + ex.Message);
+            if (_source == Results.Frame) _results.SelectedIndex = 0;
+        }
+        finally { if (_frameRun == run) _frameRun = null; }
+    }
+
+    /// <summary>Draws the analysed frame in place of the model, coloured by how hard each member works.</summary>
+    private void ShowFrame()
+    {
+        if (_shownFrame == null) return;
+        if (_settings.ShowBuilding) (_aside, _building.Checked, _settings.ShowBuilding) = (true, false, false);
+        SetLayer(AnalysisLayer.Build(_shownFrame.Mesh, _snapshot?.Scene.Origin ?? SceneOrigin.Zero, _shownFrame.Sets, ShapeBudget()), _shownFrame.Names.ToArray());
+    }
+
+    private void PlaySet(int set)
+    {
+        if (_layer == null) return;
+        _player = new ResultPlayer(_layer, set) { AnimateStatic = true };
+        _settings.ColorMap = _player.Set.Kind == ShapeKind.Values ? FrameDrawing.UseColours : new ColorMap(0, Math.Max(_player.Set.MaxMagnitude, 1e-6f), 12);
+        Colour();
+        ApplyScale();
+        UpdateResultControls();
+    }
+
+    private void Colour() => _settings.ColorByMovement = _colour.Checked || _player?.Set.Kind == ShapeKind.Values;
+
+    /// <summary>Has what the Revit file lacks drawn there. Revit then sends the frame again, and it is worked out with them.</summary>
+    private void AddLoads()
+    {
+        if (_frame == null || Link == null) return;
+        var loads = UsualLoads.For(_frame.Structure, _side.AmountsToAdd);
+        _side.ShowWorking("Revit is drawing the loads\u2026");
+        Link.DrawLoads(loads);
+    }
+
+    private int _marked = -1; // the member that stands out, or -1
+
+    private void Mark(int member)
+    {
+        _marked = member;
+        _analysis?.Mark(member < 0 || _layer == null ? null : _layer.TrianglesOf(member));
+        Redraw();
+    }
+
+    /// <summary>A member picked in the list: selects it in Revit, and turns to it here.</summary>
+    private void Pick(int member)
+    {
+        if (_frame == null || _snapshot == null) return;
+        var m = _frame.Structure.Input.Members[member];
+        if (_source == Results.Frame) Mark(member);
+        Link?.Select(m.Physical != 0 ? m.Physical : m.Element);
+        var o = _snapshot.Scene.Origin;
+        var b = SceneBounds.Empty.With(o.ToScene(m.Start.X, m.Start.Y, m.Start.Z)).With(o.ToScene(m.End.X, m.End.Y, m.End.Z));
+        var room = new Vector3(Math.Max(b.Radius, 2f)); // with what is around it
+        var view = _camera.Copy();
+        view.FitAllRound(new SceneBounds(b.Center - room, b.Center + room), _target?.Aspect ?? 1.5f);
+        _move = new CameraMove(_camera, view);
+        _moveClock.Restart();
+        Redraw();
+    }
+
     private long ShapeBudget() =>
         _gpu == null ? 256L << 20 : Math.Max(16L << 20, Math.Min(_gpu.Budget - (_scene?.Bytes ?? 0) - (_target?.Bytes ?? 0), _gpu.MaxShapeBytes));
 
     private void SetLayer(AnalysisLayer? layer, params string[] shapeNames)
     {
         _layer = layer;
+        _marked = -1;
         _layerBounds = SceneBounds.Empty;
         foreach (var v in layer?.Vertices ?? Array.Empty<AnalysisVertex>()) _layerBounds = _layerBounds.With(v.Position);
         _player = layer is { Sets.Count: > 0 } ? new ResultPlayer(layer, 0) : null;
-        _shape.Fill(Enumerable.Range(0, _player?.Set.ShapeCount ?? 0).Select(i => i < shapeNames.Length ? shapeNames[i] : $"Shape {i + 1}"));
+        _shape.Fill(Enumerable.Range(0, _source == Results.Frame ? layer!.Sets.Count : _player?.Set.ShapeCount ?? 0).Select(i => i < shapeNames.Length ? shapeNames[i] : $"Shape {i + 1}"));
         if (_player != null)
         {
-            _shape.SelectedIndex = 0;
             _settings.ColorMap = new ColorMap(0, Math.Max(_player.Set.MaxMagnitude, 1e-6f), 12);
+            _shape.SelectedIndex = 0;
             ApplyScale();
             if (!_clock.IsRunning && _play.Text == "Pause") _clock.Start();
         }
         else _settings.ColorMap = null;
+        Colour();
         foreach (var n in layer?.Notes ?? Array.Empty<string>()) SetMessage(n);
         UpdateResultControls();
         UploadAnalysis();
@@ -642,7 +806,8 @@ internal sealed class ViewerForm : Form
     private void UpdateResultControls()
     {
         var has = _player != null;
-        _shape.Visible = _scale.Visible = _scaleLabel.Visible = _play.Visible = _colour.Visible = has;
+        _shape.Visible = has;
+        _scale.Visible = _scaleLabel.Visible = _play.Visible = _colour.Visible = has && _player!.Set.Kind != ShapeKind.Values; // colours alone do not move
     }
 
     /// <summary>
@@ -955,6 +1120,13 @@ internal sealed class ViewerForm : Form
 
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {
+        if (e.KeyCode == Keys.Escape && _marked >= 0) Mark(-1);
+        if (_side.ContainsFocus)
+        {
+            // Numbers being typed are not shortcuts; what goes from tab to tab still works.
+            if (e.Control && KeyName(e) is { } go) Link?.Key(go);
+            return;
+        }
         if (e.KeyCode == Keys.F) { Fit(); e.Handled = true; }
         else if (e.KeyCode == Keys.Home) { GoHome(); e.Handled = true; }
         else if (e.KeyCode == Keys.Space && _player != null) { TogglePlay(); e.Handled = true; }
@@ -998,6 +1170,15 @@ internal sealed class ViewerForm : Form
             case "reload": _reload.PerformClick(); break;
             case "check": CheckCard(); break;
             case "lose": RecoverDevice("made to fail"); break;
+            case "analyse": _analyse.PerformClick(); break;
+            case "press": return _side.Press(string.Join(' ', p[1..])) ? "ok" : "no such button";
+            case "amount": _side.Type(Number(), decimal.Parse(p[2], System.Globalization.CultureInfo.InvariantCulture)); break;
+            case "pick": _side.Pick(Number()); break;
+            case "analysis":
+                string Plain(string s) => s.Replace('|', '/');
+                return string.Join('|', $"state={(_side.Visible ? _side.State : "closed")}", $"headline={Plain(_side.Headline)}", $"rows={_side.Rows}", $"missing={_side.Lacks}", $"details={Plain(_side.AllText)}",
+                    $"shown={Plain(_shape.Text ?? "")}", $"building={_settings.ShowBuilding}", $"marked={(_analysis?.MarkedCount ?? 0) / 3}", $"strip={_tools.Width}", $"window={ClientSize.Width}",
+                    $"hidden={string.Join(", ", _tools.Items.Cast<ToolStripItem>().Where(i => i.Available && i.Placement != ToolStripItemPlacement.Main).Select(i => i.Text))}");
             case "orbit": _camera.Orbit(Number(), 3); Redraw(); break;
             case "mouse": // button (left, middle, shift, double, wheel), from x y, to x y
                 var button = p[1] == "left" ? MouseButtons.Left : MouseButtons.Middle;

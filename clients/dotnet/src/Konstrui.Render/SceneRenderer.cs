@@ -21,6 +21,8 @@ public sealed class DrawSettings
     public Vector3 LightDirection { get; set; } = Vector3.Normalize(new Vector3(-0.4f, -0.6f, -1f));
     public Vector4 SurfaceColor { get; set; } = new(0.55f, 0.70f, 0.95f, 1f);
     public Vector4 LineColor { get; set; } = new(0.10f, 0.15f, 0.30f, 1f);
+    /// <summary>What is picked (<see cref="GpuAnalysis.Mark"/>): unlike any colour results are shown in.</summary>
+    public Vector4 MarkColor { get; set; } = new(0.85f, 0.20f, 0.95f, 1f);
 
     /// <summary>Colour the analytical model by how far each node moves (needs <see cref="ColorMap"/>).</summary>
     public bool ColorByMovement { get; set; }
@@ -120,6 +122,22 @@ public sealed class SceneRenderer : IDisposable
                 calls++;
                 lines += analysis.Layer.Lines.Length / 2;
             }
+            if (s.ShowAnalysisSurfaces && analysis.Marked != null)
+            {
+                // Faintly through whatever is in front of it, then fully where nothing is.
+                c.RSSetState(p.Solid);
+                c.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
+                c.IASetIndexBuffer(analysis.Marked, Vortice.DXGI.Format.R32_UInt, 0);
+                c.OMSetDepthStencilState(p.NoDepth, 0);
+                c.OMSetBlendState(p.AlphaBlend);
+                SetDraw(DrawMode.Marked, false, 0, s.MarkColor with { W = 0.45f });
+                c.DrawIndexed((uint)analysis.MarkedCount, 0, 0);
+                c.OMSetDepthStencilState(p.DepthWrite, 0);
+                c.OMSetBlendState(p.Opaque);
+                SetDraw(DrawMode.Marked, false, s.LineDepthBias, s.MarkColor);
+                c.DrawIndexed((uint)analysis.MarkedCount, 0, 0);
+                calls += 2;
+            }
             c.VSSetShaderResource(0, null!);
         }
 
@@ -165,9 +183,9 @@ public sealed class SceneRenderer : IDisposable
         _vbs[1] = null!;
     }
 
-    private void SetDraw(DrawMode mode, bool useColorMap, float depthBias)
+    private void SetDraw(DrawMode mode, bool useColorMap, float depthBias, Vector4? color = null)
     {
-        var d = new DrawConstants { Mode = (uint)mode, UseColorMap = useColorMap ? 1u : 0u, DepthBias = depthBias, Color = Vector4.One };
+        var d = new DrawConstants { Mode = (uint)mode, UseColorMap = useColorMap ? 1u : 0u, DepthBias = depthBias, Color = color ?? Vector4.One };
         _gpu.Context.UpdateSubresource(in d, Pipeline.DrawBuffer);
     }
 

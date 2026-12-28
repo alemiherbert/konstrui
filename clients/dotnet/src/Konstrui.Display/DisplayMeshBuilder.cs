@@ -52,6 +52,17 @@ public sealed class DisplayMeshBuilder
         return this;
     }
 
+    /// <summary>A flat face with no lines round it, corners in order: for the sides of a solid shape. Drawn as a quad of element <paramref name="id"/>.</summary>
+    public DisplayMeshBuilder AddFace(int id, int n1, int n2, int n3, int n4)
+    {
+        var w = $"face of {id}";
+        int a = Idx(n1, w), b = Idx(n2, w), c = Idx(n3, w), d = Idx(n4, w);
+        var key = DisplayMesh.ElementKey(ShellFamily.Quad, id);
+        Tri(a, b, c, key);
+        if (c != d) Tri(a, c, d, key);
+        return this;
+    }
+
     /// <summary>
     /// A 9-node quad. Node order: 4 corners, 4 mid-sides (side 1-2, 2-3, 3-4, 4-1), centre, as the
     /// engine's quad9. Drawn as 4 sub-quads so the curved edges show.

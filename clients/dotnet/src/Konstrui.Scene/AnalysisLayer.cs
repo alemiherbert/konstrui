@@ -11,6 +11,8 @@ public enum ShapeKind
     Mode,
     /// <summary>Time-history frames played in order.</summary>
     TimeHistory,
+    /// <summary>A number for each node, shown as a colour (the length of its three values). Nothing moves.</summary>
+    Values,
 }
 
 /// <summary>Results to show on the analysis mesh: one or more nodal movement fields.</summary>
@@ -54,6 +56,15 @@ public sealed class AnalysisLayer
     public IReadOnlyList<ShapeSet> Sets { get; }
     /// <summary>What was changed to fit (for example time-history frames thinned).</summary>
     public IReadOnlyList<string> Notes { get; }
+
+    /// <summary>The triangles of one element, by its number in the mesh (see <see cref="DisplayMesh.TriangleElement"/>).</summary>
+    public uint[] TrianglesOf(int element)
+    {
+        var of = new List<uint>();
+        for (var t = 0; t < Mesh.TriangleElement.Length; t++)
+            if (DisplayMesh.FromElementKey(Mesh.TriangleElement[t]).Id == element) of.AddRange(Triangles.AsSpan(3 * t, 3));
+        return of.ToArray();
+    }
 
     public int NodeCount => Vertices.Length;
     public int ShapeCount => NodeCount == 0 ? 0 : Shapes.Length / (3 * NodeCount);
@@ -127,7 +138,7 @@ public sealed class AnalysisLayer
             }
             var first = at - kept[si].Count;
             var size = mesh.Size();
-            var scale = max > 0 && float.IsFinite(max) && size > 0 ? 0.05f * size / max : 1f;
+            var scale = s.Kind == ShapeKind.Values ? 0f : max > 0 && float.IsFinite(max) && size > 0 ? 0.05f * size / max : 1f;
             outSets.Add(new ShapeSet(s.Name, s.Kind, first, kept[si].Count, s.Kind == ShapeKind.TimeHistory ? stride : 1, s.Period, s.TimeStep, max, scale));
         }
         return new AnalysisLayer(mesh, verts, tris, lines, shapes, outSets, notes);
