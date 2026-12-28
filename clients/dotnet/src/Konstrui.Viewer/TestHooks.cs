@@ -65,10 +65,18 @@ internal static class TestHooks
             case "send": // any message, with what belongs in it
                 var kind = Enum.Parse<FromViewer>(p[1]);
                 form.Link!.Send(kind, kind == FromViewer.Busy ? s => ViewerWire.WriteLong(s, 0)
-                    : kind is FromViewer.Card or FromViewer.NotInside or FromViewer.Key ? s => ViewerWire.WriteText(s, "test") : null);
+                    : kind == FromViewer.DrawLoads ? s => ViewerWire.WriteLoading(s, new(Array.Empty<FrameCase>(), Array.Empty<FrameLoad>(), Array.Empty<FrameCombination>()))
+                    : kind is FromViewer.Card or FromViewer.NotInside or FromViewer.Key or FromViewer.Select or FromViewer.Open ? s => ViewerWire.WriteText(s, "test") : null);
                 break;
             case "leak": return Leak(form, p[1]);
-            case "collect": GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); break;
+            case "collect":
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                // Analysis builds large temporary result arrays. Return unused segments before
+                // comparing private bytes so the GC's spare capacity doesn't look like a leak.
+                System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+                GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+                break;
             case "objects": return string.Join(", ", ObjectTracker.FindActiveObjects().Select(o => o.TryGetTarget(out var t) ? t.GetType().Name : "(gone)").GroupBy(n => n).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}")
                 .Concat(Forgotten.OrderBy(f => f.Key).Select(f => $"never released: {f.Key} {f.Value}")));
             default: return form.TestCommand(p);

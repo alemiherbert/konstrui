@@ -12,4 +12,7 @@
     <Description>Client for Konstrui's structural engine, which runs as a separate program. No Revit dependency.</Description>
     <Version>0.1.0</Version>
   </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Konstrui.Engine.Tests" />
+  </ItemGroup>
 </Project>

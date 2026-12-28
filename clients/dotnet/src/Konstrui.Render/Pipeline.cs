@@ -45,6 +45,7 @@ public sealed class Pipeline : IDisposable
         // Reversed depth: 1 near, 0 far; nearer passes with "greater".
         DepthWrite = d.CreateDepthStencilState(new DepthStencilDescription(true, DepthWriteMask.All, ComparisonFunction.GreaterEqual));
         DepthTestOnly = d.CreateDepthStencilState(new DepthStencilDescription(true, DepthWriteMask.Zero, ComparisonFunction.GreaterEqual));
+        NoDepth = d.CreateDepthStencilState(new DepthStencilDescription(false, DepthWriteMask.Zero, ComparisonFunction.Always));
         Opaque = d.CreateBlendState(BlendDescription.Opaque);
         AlphaBlend = d.CreateBlendState(BlendDescription.NonPremultiplied);
 
@@ -63,6 +64,7 @@ public sealed class Pipeline : IDisposable
     public ID3D11RasterizerState Lines { get; }
     public ID3D11DepthStencilState DepthWrite { get; }
     public ID3D11DepthStencilState DepthTestOnly { get; }
+    public ID3D11DepthStencilState NoDepth { get; }
     public ID3D11BlendState Opaque { get; }
     public ID3D11BlendState AlphaBlend { get; }
     public ID3D11Buffer FrameBuffer { get; }
@@ -88,7 +90,7 @@ public sealed class Pipeline : IDisposable
 
     public void Dispose()
     {
-        foreach (var x in new IDisposable[] { BuildingVS, AnalysisVS, PS, BuildingLayout, AnalysisLayout, Solid, Lines, DepthWrite, DepthTestOnly, Opaque, AlphaBlend, FrameBuffer, DrawBuffer })
+        foreach (var x in new IDisposable[] { BuildingVS, AnalysisVS, PS, BuildingLayout, AnalysisLayout, Solid, Lines, DepthWrite, DepthTestOnly, NoDepth, Opaque, AlphaBlend, FrameBuffer, DrawBuffer })
             x.Dispose();
     }
 }

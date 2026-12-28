@@ -16,7 +16,7 @@ cbuffer Frame : register(b0)
 
 cbuffer Draw : register(b1)
 {
-    uint Mode;          // 0 building, 1 analysis surface, 2 analysis lines
+    uint Mode;          // 0 building, 1 analysis surface, 2 analysis lines, 3 marked analysis surface
     uint UseColorMap;
     float DepthBias;   // fraction nearer, e.g. 0.002
     float DrawPad;
@@ -110,7 +110,7 @@ PixelIn AnalysisVS(AnalysisIn i)
     }
     float3 w = i.Pos + m * ShapeFactor;
 
-    float4 c = (Mode == 2u) ? LineColor : SurfaceColor;
+    float4 c = (Mode == 3u) ? DrawColor : (Mode == 2u) ? LineColor : SurfaceColor;
     if (UseColorMap != 0u && (Flags & FLAG_COLOR_BY_MOVEMENT) != 0u)
         c = BandColors[BandOf(length(m))];
 
@@ -128,7 +128,7 @@ PixelIn AnalysisVS(AnalysisIn i)
 float4 ScenePS(PixelIn i) : SV_Target
 {
     if (Mode == 2u) return i.Color;
-    float3 n = (Mode == 1u) ? cross(ddx(i.World), ddy(i.World)) : i.Normal;
+    float3 n = (Mode == 1u || Mode == 3u) ? cross(ddx(i.World), ddy(i.World)) : i.Normal;
     float len2 = dot(n, n);
     n = (len2 > 0.0) ? n * rsqrt(len2) : float3(0.0, 0.0, 1.0);
     // Two-sided: mirrored families and both faces of a slab light the same.

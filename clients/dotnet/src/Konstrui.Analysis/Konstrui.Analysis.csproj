@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <RootNamespace>Konstrui.Analysis</RootNamespace>
+    <Description>Turns the frame Revit's analytical model describes into an analysis: joints, floors, loads, load combinations, results and a first check of each steel member.</Description>
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Konstrui.Engine/Konstrui.Engine.csproj" />
+    <ProjectReference Include="../Konstrui.Scene/Konstrui.Scene.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Konstrui.Analysis.Tests" />
+  </ItemGroup>
+</Project>

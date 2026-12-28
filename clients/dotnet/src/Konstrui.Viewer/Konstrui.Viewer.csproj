@@ -26,6 +26,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../Konstrui.Render/Konstrui.Render.csproj" />
+    <ProjectReference Include="../Konstrui.Analysis/Konstrui.Analysis.csproj" />
     <ProjectReference Include="../Konstrui.Engine/Konstrui.Engine.csproj" />
   </ItemGroup>
 </Project>

@@ -12,6 +12,24 @@ public class FieldTests
     }
 
     [Fact]
+    public void A_colour_scale_can_have_colours_of_its_own()
+    {
+        var map = new ColorMap(0, 3, new Rgb(1, 1, 1), new Rgb(2, 2, 2), new Rgb(3, 3, 3));
+        Assert.Equal(3, map.Bands);
+        Assert.Equal(new Rgb(1, 1, 1), map.ColorOf(0.5));
+        Assert.Equal(new Rgb(3, 3, 3), map.ColorOf(99));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ColorMap(0, 1, new Rgb(1, 1, 1)));
+    }
+
+    [Fact]
+    public void Faces_can_be_added_without_lines_round_them()
+    {
+        var mesh = new DisplayMeshBuilder().AddNode(1, 0, 0, 0).AddNode(2, 1, 0, 0).AddNode(3, 1, 1, 0).AddNode(4, 0, 1, 0).AddFace(7, 1, 2, 3, 4).Build();
+        Assert.Equal((2, 0), (mesh.TriangleCount, mesh.EdgeCount));
+        Assert.All(mesh.TriangleElement, e => Assert.Equal((ShellFamily.Quad, 7), DisplayMesh.FromElementKey(e)));
+    }
+
+    [Fact]
     public void Displacements_map_by_node_id_and_missing_nodes_stay_zero()
     {
         var m = Line3();

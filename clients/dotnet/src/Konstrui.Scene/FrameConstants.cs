@@ -95,6 +95,8 @@ public enum DrawMode : uint
     Building = 0,
     Surface = 1,
     Lines = 2,
+    /// <summary>Analysis surface in a colour of its own (<see cref="DrawConstants.Color"/>), to stand out.</summary>
+    Marked = 3,
 }
 
 [StructLayout(LayoutKind.Sequential, Pack = 4)]

@@ -27,6 +27,28 @@ public class ViewerWireTests
         return new ViewerModel("{3D} – Étage 1 ⌂", TimeSpan.FromSeconds(1.5), "2 members, 1 panel", b.Build(), (building ?? new SyntheticBuilding(3, 2, 4, 3)).Mesh, new ViewerView(0.644, 0.3536, true, 0.454057)) { File = "Snowdon.rvt", Around = new SceneBounds(new Vector3(-9, -8, -1), new Vector3(9.5f, 8, 7)), Views = new[] { new NamedView("Elevations", "Süd", 0, 0), new NamedView("Floor Plans", "Level 1", 0.3, Math.PI / 2) } };
     }
 
+    private static FrameInput Frame() => new(
+        new[]
+        {
+            new FrameMember(435058, "C-B4-1", MemberRole.Column, 0, 0, new(22.5, 6, 0), new(22.5, 6, 7.8), new(0, 1, 0)),
+            new FrameMember(435059, "Träger", MemberRole.Beam, 1, 1, new(0, 0, 4.2), new(7.5, 0, 4.2), new(0, 0, 1), Directions.TurnY | Directions.TurnZ, Directions.TurnY, 501),
+        },
+        new[] { new FrameSection("254x254x107UC", SectionShape.I, 0.2667, 0.2588, 0.0128, 0.0205, 0.0127), new FrameSection("PFC", SectionShape.Other, 0, 0, 0, 0, 0, 0.004, 2e-5, 3e-6, 1e-7) },
+        new[] { new FrameMaterial("S355", true, 210000, 0.3, 7850, 355), new FrameMaterial("C30", false, 33000, 0.2, 2500, 0) },
+        new[] { new FrameFloor(7, "Level 2", new[] { new Point3[] { new(0, 0, 4.2), new(30, 0, 4.2), new(30, 18, 4.2) }, new Point3[] { new(1, 1, 4.2), new(2, 1, 4.2), new(2, 2, 4.2) } }, 3.5, new(0, 1, 0)) },
+        new[] { new FrameSupport(new(22.5, 6, 0), Directions.Pinned) },
+        new[] { "2 curved members" })
+    {
+        Cases = new[] { new FrameCase(11, "DL1", LoadNature.Dead), new FrameCase(12, "WIND1", LoadNature.Wind) },
+        Loads = new[]
+        {
+            new FrameLoad(21, 0, LoadKind.Area, new[] { new Point3[] { new(0, 0, 4.2), new(30, 0, 4.2), new(30, 18, 4.2) } }, new Point3[] { new(0, 0, -0.9) }, Array.Empty<Point3>(), true, 7),
+            new FrameLoad(22, 1, LoadKind.Line, new[] { new Point3[] { new(0, 0, 4.2), new(0, 6, 4.2) } }, new Point3[] { new(4.68, 0, 0), new(2, 0, 0) }, new Point3[] { default, new(0, 1, 0) }),
+        },
+        Problems = new[] { "a spring" },
+        Combinations = new[] { new FrameCombination(31, "ULS 1", LimitState.Ultimate, new CasePart[] { new(0, 1.25), new(1, -1.5) }) },
+    };
+
     private static byte[] Bytes(ViewerModel m)
     {
         using var s = new MemoryStream();
@@ -80,6 +102,57 @@ public class ViewerWireTests
         using var s = new MemoryStream(Bytes(m));
         Same(m, ViewerWire.ReadModel(s));
         Assert.Equal(s.Length, s.Position); // nothing left over: the next message starts here
+    }
+
+    private static byte[] Bytes(FrameInput f)
+    {
+        using var s = new MemoryStream();
+        ViewerWire.WriteFrame(s, f);
+        return s.ToArray();
+    }
+
+    [Fact]
+    public void A_frame_comes_out_as_it_went_in()
+    {
+        var a = Frame();
+        using var s = new Dribble(Bytes(a));
+        var b = ViewerWire.ReadFrame(s);
+        Assert.Equal(s.Length, s.Position);
+        Assert.Equal(a.Members, b.Members);
+        Assert.Equal(a.Sections, b.Sections);
+        Assert.Equal(a.Materials, b.Materials);
+        Assert.Equal(a.Supports, b.Supports);
+        Assert.Equal(a.Notes, b.Notes);
+        Assert.Equal(a.Problems, b.Problems);
+        Assert.Equal(a.Floors.Select(f => (f.Element, f.Name, f.Weight, f.Span)), b.Floors.Select(f => (f.Element, f.Name, f.Weight, f.Span)));
+        Assert.Equal(a.Floors.SelectMany(f => f.Loops), b.Floors.SelectMany(f => f.Loops));
+        Assert.Equal(a.Cases, b.Cases);
+        Assert.Equal(a.Loads.Select(l => (l.Element, l.Case, l.Kind, l.Projected, l.Host)), b.Loads.Select(l => (l.Element, l.Case, l.Kind, l.Projected, l.Host)));
+        Assert.Equal(a.Loads.SelectMany(l => l.Where.SelectMany(w => w).Concat(l.Force).Concat(l.Moment)), b.Loads.SelectMany(l => l.Where.SelectMany(w => w).Concat(l.Force).Concat(l.Moment)));
+        Assert.Equal(a.Combinations.Select(c => (c.Element, c.Name, c.State)), b.Combinations.Select(c => (c.Element, c.Name, c.State)));
+        Assert.Equal(a.Combinations.SelectMany(c => c.Parts), b.Combinations.SelectMany(c => c.Parts));
+        Assert.Empty(ViewerWire.ReadFrame(new MemoryStream(Bytes(FrameInput.Empty))).Members);
+    }
+
+    [Fact]
+    public void A_broken_frame_is_an_error_and_never_half_a_frame()
+    {
+        var all = Bytes(Frame());
+        for (var cut = 0; cut < all.Length; cut++) Assert.Throws<EndOfStreamException>(() => ViewerWire.ReadFrame(new MemoryStream(all, 0, cut)));
+        var r = new Random(5);
+        for (var i = 0; i < 2000; i++)
+        {
+            var bad = (byte[])all.Clone();
+            for (var k = 0; k < 3; k++) bad[r.Next(bad.Length)] = (byte)r.Next(256);
+            try
+            {
+                // What can be read must hang together: every number in it names something that is there.
+                var f = ViewerWire.ReadFrame(new MemoryStream(bad));
+                Assert.All(f.Members, m => Assert.True(m.Section < f.Sections.Count && m.Material < f.Materials.Count));
+                Assert.All(f.Loads, l => Assert.True(l.Case < f.Cases.Count));
+            }
+            catch (Exception ex) when (ex is EndOfStreamException or InvalidDataException or OverflowException or ArgumentException) { }
+        }
     }
 
     [Fact]

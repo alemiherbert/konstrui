@@ -17,6 +17,10 @@ jobs:
           dotnet-version: "8.0.x"
       - name: Scene tests
         run: dotnet test clients/dotnet/tests/Konstrui.Scene.Tests -c Release
+      - name: Build the engine for frame and viewer tests
+        run: cargo build --locked --release -p konstrui-engine-host
+      - name: Frame analysis tests
+        run: dotnet test clients/dotnet/tests/Konstrui.Analysis.Tests -c Release
       - name: Drawing tests on WARP
         run: dotnet test clients/dotnet/tests/Konstrui.Render.Tests -c Release --logger "console;verbosity=normal"
       - name: The window's program, broken on purpose

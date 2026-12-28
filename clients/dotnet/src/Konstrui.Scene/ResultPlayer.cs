@@ -42,7 +42,7 @@ public sealed class ResultPlayer
     public bool AnimateStatic { get; set; }
 
     /// <summary>Whether the picture changes with time (so the window keeps drawing).</summary>
-    public bool IsAnimated => Set.Kind != ShapeKind.Static || AnimateStatic;
+    public bool IsAnimated => Set.Kind is ShapeKind.Mode or ShapeKind.TimeHistory || Set.Kind == ShapeKind.Static && AnimateStatic;
 
     public ShapeFrame At(double seconds)
     {
@@ -52,6 +52,7 @@ public sealed class ResultPlayer
         {
             case ShapeKind.Static:
             case ShapeKind.Mode:
+            case ShapeKind.Values:
             {
                 var shape = Set.FirstShape + Math.Clamp(ShapeInSet, 0, Set.ShapeCount - 1);
                 var off = _layer.ShapeOffset(shape);
@@ -59,7 +60,7 @@ public sealed class ResultPlayer
                 var phase = (seconds % period + period) % period / period;
                 float f = Set.Kind == ShapeKind.Mode
                     ? (float)Math.Sin(2 * Math.PI * phase)
-                    : AnimateStatic ? (float)(0.5 - 0.5 * Math.Cos(2 * Math.PI * phase)) : 1f;
+                    : AnimateStatic && Set.Kind == ShapeKind.Static ? (float)(0.5 - 0.5 * Math.Cos(2 * Math.PI * phase)) : 1f;
                 return new ShapeFrame(off, off, 0f, scale * f, true);
             }
             default:

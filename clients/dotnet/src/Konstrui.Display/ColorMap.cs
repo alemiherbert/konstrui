@@ -29,6 +29,9 @@ public sealed class ColorMap
         for (var i = 0; i < bands; i++) _bandColors[i] = Smooth((double)i / (bands - 1));
     }
 
+    /// <summary>A scale with colours of its own, one for each equal band from the lowest up.</summary>
+    public ColorMap(double min, double max, params Rgb[] colours) : this(min, max, colours.Length) => colours.CopyTo(_bandColors, 0);
+
     public double Min { get; }
     public double Max { get; }
     public int Bands { get; }

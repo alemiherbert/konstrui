@@ -6,6 +6,20 @@ namespace Konstrui.Scene.Tests;
 
 public class AnalysisTests
 {
+    [Fact]
+    public void Values_colour_the_model_and_do_not_move_it()
+    {
+        var mesh = new DisplayMeshBuilder().AddNode(1, 0, 0, 0).AddNode(2, 5, 0, 0).AddMember(1, 1, 2).Build();
+        var layer = AnalysisLayer.Build(mesh, SceneOrigin.Zero, new[] { new ShapeSetInput("Use", ShapeKind.Values, new[] { new NodalField(new[] { 0.4f, 0, 0, 1.2f, 0, 0 }) }) });
+        var player = new ResultPlayer(layer, 0);
+        Assert.False(player.IsAnimated);
+        Assert.Equal(1.2f, layer.Sets[0].MaxMagnitude);
+        var c = new FrameConstants();
+        c.SetShape(player.At(0.7));
+        for (uint i = 0; i < 2; i++) Assert.Equal(layer.Vertices[i].Position, ShaderMirror.Position(layer, i, c)); // stays where it is
+        Assert.Equal(1.2f, ShaderMirror.Movement(layer, 1, c).Length()); // what the shader colours by
+    }
+
     private static NodalField Field(int n, Func<int, Vector3> f)
     {
         var v = new float[3 * n];

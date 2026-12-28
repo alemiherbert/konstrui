@@ -23,7 +23,13 @@
     <!-- Revit's side of the link, which needs nothing of Revit. -->
     <Compile Include="../../../revit/Konstrui.Revit.Window/ViewerProgram.cs" Link="ViewerProgram.cs" />
     <Compile Include="../../../revit/Konstrui.Revit.Window/WindowShortcuts.cs" Link="WindowShortcuts.cs" />
+    <Compile Include="../../../revit/Konstrui.Revit.Window/AnalysisRun.cs" Link="AnalysisRun.cs" />
+    <Compile Include="../../../revit/Konstrui.Revit.Window/AnalysisState.cs" Link="AnalysisState.cs" />
+    <Compile Include="../../../revit/Konstrui.Revit.Window/AnalysisPane.cs" Link="AnalysisPane.cs" />
     <Compile Include="../../src/Konstrui.Engine/JobObject.cs" Link="JobObject.cs" />
+    <!-- Frames to analyse, and the test that needs the engine. -->
+    <Compile Include="../Konstrui.Analysis.Tests/Buildings.cs" Link="Buildings.cs" />
+    <Compile Include="../Konstrui.Analysis.Tests/TestEngine.cs" Link="TestEngine.cs" />
   </ItemGroup>
   <ItemGroup>
     <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">

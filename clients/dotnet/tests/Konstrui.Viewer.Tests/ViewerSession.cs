@@ -27,7 +27,7 @@ public abstract class ViewerSession : IDisposable
     public virtual void Dispose()
     {
         _program?.Stop("test over");
-        _ended.Task.Wait(5000);
+        if (_program != null) _ended.Task.Wait(5000);
         try { Directory.Delete(_data, true); } catch (IOException) { }
     }
 
@@ -42,10 +42,17 @@ public abstract class ViewerSession : IDisposable
         p.Send(Building(2, 2, 3, 3));
         Assert.Contains("Basic Render", Wait(FromViewer.Card));
         Assert.Matches(@"counts=[1-9][\d,.\s]* triangles", Tell("status"));
-        // Drawn at least once: some things on the graphics card are made with the first frame.
-        var since = Stopwatch.StartNew();
-        while (Tell("status").StartsWith("drawn=0|", StringComparison.Ordinal)) { Assert.True(since.Elapsed.TotalSeconds < 10, "nothing was drawn"); Thread.Sleep(20); }
+        NextFrame(0); // some things on the graphics card are made with the first one
         return p;
+    }
+
+    /// <summary>Waits until it has drawn again.</summary>
+    protected void NextFrame(long? after = null)
+    {
+        long Drawn() => long.Parse(Tell("status").Split('|')[0]["drawn=".Length..]);
+        var since = Stopwatch.StartNew();
+        var before = after ?? Drawn();
+        while (Drawn() <= before) { Assert.True(since.Elapsed.TotalSeconds < 10, "nothing was drawn"); Thread.Sleep(20); }
     }
 
     private protected string Wait(FromViewer kind, int seconds = 30)
@@ -53,6 +60,7 @@ public abstract class ViewerSession : IDisposable
         var until = Stopwatch.StartNew();
         while (_heard.TryTake(out var m, Math.Max(0, seconds * 1000 - (int)until.ElapsedMilliseconds)))
             if (m.Kind == kind) return m.Text;
+            else if (m.Kind == FromViewer.Key && kind == FromViewer.DrawLoads) Assert.Fail($"the key {m.Text} was sent to Revit");
         throw new TimeoutException($"The window did not send {kind} in {seconds} s.");
     }
 

@@ -5,9 +5,7 @@ using Konstrui.Engine;
 namespace Konstrui.Viewer;
 
 /// <summary>
-/// Runs Konstrui's engine for the mode shapes of a generated test building. Revit models are not
-/// sent to the engine yet (there is no mesher), so this shows real engine results on a model the
-/// engine can take today. Runs off every UI thread.
+/// Runs the shell mode demonstration on a generated building. Analyse uses the active Revit frame.
 /// </summary>
 internal static class EngineTest
 {

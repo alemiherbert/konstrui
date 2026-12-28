@@ -28,7 +28,11 @@ public enum ToViewer : byte
     Model,
     /// <summary>Are you still answering? (a number to send back)</summary>
     Ping,
+    /// <summary>The structure as it is in Revit now, to work out (<see cref="FrameInput"/>).</summary>
+    Frame,
     Close,
+    /// <summary>The Revit file changed since the frame was read.</summary>
+    Stale,
     /// <summary>Tests only (<see cref="ViewerWire.TestHooksVariable"/>): a command, answered with <see cref="FromViewer.TestReply"/>.</summary>
     Test = 200,
 }
@@ -56,6 +60,14 @@ public enum FromViewer : byte
     Pong,
     /// <summary>A key pressed in it, named as Revit names keys ("W", "Ctrl+Shift+Tab"): it may be part of a shortcut.</summary>
     Key,
+    /// <summary>The user wants the frame worked out: send it as it is now (<see cref="ToViewer.Frame"/>).</summary>
+    Analyse,
+    /// <summary>Draw these loads and combinations in the Revit file (<see cref="FrameLoadings"/>), then send the frame again.</summary>
+    DrawLoads,
+    /// <summary>Elements the user picked, to select in Revit too: their numbers, with commas between.</summary>
+    Select,
+    /// <summary>Open one of Revit's own dialogs or tools: "Loads", "LoadCombinations" or "BoundaryConditions".</summary>
+    Open,
     TestReply = 200,
 }
 
@@ -108,7 +120,7 @@ public sealed record ViewerLook(byte R, byte G, byte B, bool Dark)
 /// </summary>
 public static class ViewerWire
 {
-    public const int Version = 2;
+    public const int Version = 3;
 
     /// <summary>With this set to 1, tests can make the window crash, freeze and report on itself.</summary>
     public const string TestHooksVariable = "KONSTRUI_VIEWER_TEST_HOOKS";
@@ -155,6 +167,199 @@ public static class ViewerWire
         WriteArray(s, a.TriangleElement);
         WriteLong(s, a.NotDrawn.Count);
         foreach (var n in a.NotDrawn) WriteText(s, n);
+    }
+
+    public static void WriteFrame(Stream s, FrameInput f)
+    {
+        WriteLong(s, f.Sections.Count);
+        foreach (var x in f.Sections)
+        {
+            WriteText(s, x.Name);
+            WriteArray(s, new[] { (double)x.Shape, x.Depth, x.Width, x.Web, x.Flange, x.Radius, x.Area, x.Strong, x.Weak, x.Torsion });
+        }
+        WriteLong(s, f.Materials.Count);
+        foreach (var x in f.Materials)
+        {
+            WriteText(s, x.Name);
+            WriteArray(s, new[] { x.Steel ? 1.0 : 0, x.E, x.Poisson, x.Density, x.Yield });
+        }
+        WriteLong(s, f.Members.Count);
+        foreach (var x in f.Members)
+        {
+            WriteText(s, x.Name);
+            WriteArray(s, new[] { x.Element, (long)x.Role, x.Section, x.Material, (long)x.StartFree, (long)x.EndFree, x.Physical });
+            WriteArray(s, new[] { x.Start, x.End, x.Web });
+        }
+        WriteLong(s, f.Floors.Count);
+        foreach (var x in f.Floors)
+        {
+            WriteText(s, x.Name);
+            WriteLong(s, x.Element);
+            WriteArray(s, new[] { x.Weight, x.Span.X, x.Span.Y, x.Span.Z });
+            WriteLong(s, x.Loops.Count);
+            foreach (var l in x.Loops) WriteArray(s, l);
+        }
+        WriteLong(s, f.Supports.Count);
+        foreach (var x in f.Supports)
+        {
+            WriteArray(s, new[] { x.At });
+            WriteLong(s, (long)x.Held);
+        }
+        WriteLong(s, f.Notes.Count);
+        foreach (var x in f.Notes) WriteText(s, x);
+        WriteLong(s, f.Problems.Count);
+        foreach (var x in f.Problems) WriteText(s, x);
+        WriteLoading(s, new FrameLoadings(f.Cases, f.Loads, f.Combinations));
+    }
+
+    /// <summary>Load cases, loads and combinations: part of a frame, and what the window asks Revit to draw.</summary>
+    public static void WriteLoading(Stream s, FrameLoadings l)
+    {
+        WriteLong(s, l.Cases.Count);
+        foreach (var x in l.Cases)
+        {
+            WriteText(s, x.Name);
+            WriteArray(s, new[] { x.Element, (long)x.Nature });
+        }
+        WriteLong(s, l.Loads.Count);
+        foreach (var x in l.Loads)
+        {
+            WriteArray(s, new[] { x.Element, x.Case, (long)x.Kind, x.Projected ? 1 : 0, x.Host });
+            WriteLong(s, x.Where.Count);
+            foreach (var w in x.Where) WriteArray(s, w);
+            WriteArray(s, x.Force);
+            WriteArray(s, x.Moment);
+        }
+        WriteLong(s, l.Combinations.Count);
+        foreach (var x in l.Combinations)
+        {
+            WriteText(s, x.Name);
+            WriteArray(s, new[] { x.Element, (long)x.State });
+            WriteArray(s, x.Parts.Select(p => (long)p.Case).ToArray());
+            WriteArray(s, x.Parts.Select(p => p.Factor).ToArray());
+        }
+    }
+
+    public static FrameLoadings ReadLoading(Stream s)
+    {
+        var cases = Many(s, () => { var name = ReadText(s); var v = ReadArray<long>(s, exactly: 2); return new FrameCase(v[0], name, Known<LoadNature>(v[1])); });
+        int Case(long v) => v >= 0 && v < cases.Count ? (int)v : throw new InvalidDataException("A load of no known case.");
+        var loads = Many(s, () =>
+        {
+            var v = ReadArray<long>(s, exactly: 5);
+            var (kind, where) = (Known<LoadKind>(v[2]), Many(s, () => Points(s)));
+            var (force, moment) = (Points(s), Points(s));
+            var whole = kind switch
+            {
+                LoadKind.Point => where.Count == 1 && where[0].Length == 1 && force.Length == 1 && moment.Length <= 1,
+                LoadKind.Line => where.Count == 1 && where[0].Length == 2 && force.Length == 2 && moment.Length is 0 or 2,
+                _ => where.Count > 0 && where.All(w => w.Length > 2) && force.Length == 1 && moment.Length == 0,
+            };
+            return whole ? new FrameLoad(v[0], Case(v[1]), kind, where, force, moment, v[3] != 0, v[4]) : throw new InvalidDataException("A load that is not whole.");
+        });
+        var combinations = Many(s, () =>
+        {
+            var name = ReadText(s);
+            var v = ReadArray<long>(s, exactly: 2);
+            var of = ReadArray<long>(s);
+            var factors = Numbers(s, of.Length);
+            return new FrameCombination(v[0], name, Known<LimitState>(v[1]), of.Select((c, i) => new CasePart(Case(c), factors[i])).ToArray());
+        });
+        return new FrameLoadings(cases, loads, combinations);
+    }
+
+    // Lists grow as their items arrive, so a wrong count cannot claim memory for what never comes.
+    private static List<T> Many<T>(Stream s, Func<T> one)
+    {
+        var list = new List<T>();
+        for (var left = ReadCount(s); left > 0; left--) list.Add(one());
+        return list;
+    }
+
+    private static T Known<T>(double v) where T : struct, Enum =>
+        v is >= 0 and < 256 && Enum.IsDefined((T)Enum.ToObject(typeof(T), (byte)v)) ? (T)Enum.ToObject(typeof(T), (byte)v) : throw new InvalidDataException($"{v} is no {typeof(T).Name}.");
+
+    private static double[] Numbers(Stream s, int n) => ReadArray<double>(s, exactly: n) is var a && a.All(double.IsFinite) ? a : throw new InvalidDataException("A size that is no number.");
+
+    private static Point3[] Points(Stream s, int exactly = -1) => ReadArray<Point3>(s, exactly) is var a && a.All(p => p.IsFinite) ? a : throw new InvalidDataException("A point that is nowhere.");
+
+    public static FrameInput ReadFrame(Stream s)
+    {
+        List<T> Many<T>(Func<T> one) => ViewerWire.Many(s, one);
+        double[] Numbers(int n) => ViewerWire.Numbers(s, n);
+        Point3[] Points(int exactly = -1) => ViewerWire.Points(s, exactly);
+        static Directions Free(long v) => v is >= 0 and <= (long)Directions.All ? (Directions)v : throw new InvalidDataException($"{v} are no directions.");
+
+        var sections = Many(() => { var name = ReadText(s); var v = Numbers(10); return new FrameSection(name, Known<SectionShape>(v[0]), v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9]); });
+        var materials = Many(() => { var name = ReadText(s); var v = Numbers(5); return new FrameMaterial(name, v[0] != 0, v[1], v[2], v[3], v[4]); });
+        var members = Many(() =>
+        {
+            var name = ReadText(s);
+            var v = ReadArray<long>(s, exactly: 7);
+            var p = Points(3);
+            if (v[2] < 0 || v[2] >= sections.Count || v[3] < 0 || v[3] >= materials.Count) throw new InvalidDataException("A member of no known section or material.");
+            return new FrameMember(v[0], name, Known<MemberRole>(v[1]), (int)v[2], (int)v[3], p[0], p[1], p[2], Free(v[4]), Free(v[5]), v[6]);
+        });
+        var floors = Many(() => { var name = ReadText(s); var id = ReadLong(s); var v = Numbers(4); return new FrameFloor(id, name, Many(() => Points()), v[0], new(v[1], v[2], v[3])); });
+        var supports = Many(() => { var at = Points(1)[0]; return new FrameSupport(at, Free(ReadLong(s))); });
+        List<string> notes = Many(() => ReadText(s)), problems = Many(() => ReadText(s));
+        var loading = ReadLoading(s);
+        return new FrameInput(members, sections, materials, floors, supports, notes) { Cases = loading.Cases, Loads = loading.Loads, Combinations = loading.Combinations, Problems = problems };
+    }
+
+    public static void WriteReport(Stream s, FrameReport r)
+    {
+        WriteText(s, r.Headline);
+        WriteText(s, r.Acts);
+        WriteLong(s, (long)r.State);
+        WriteArray(s, new[] { r.Seconds });
+        foreach (var list in new[] { r.Facts, r.Problems, r.Notes, r.Lacks })
+        {
+            WriteLong(s, list.Count);
+            foreach (var x in list) WriteText(s, x);
+        }
+        WriteLong(s, r.Members.Count);
+        foreach (var m in r.Members)
+        {
+            WriteArray(s, new[] { m.Use });
+            foreach (var x in new[] { m.Check, m.Forces, m.Combination, m.NotChecked }) WriteText(s, x);
+        }
+        WriteLong(s, r.Forces.Count);
+        foreach (var f in r.Forces)
+        {
+            WriteText(s, f.Name);
+            WriteArray(s, new[] { f.Element, f.WithOwnWeight ? 1L : 0L });
+            WriteArray(s, f.Along.Select(a => a.Length).ToArray());
+            WriteArray(s, f.Along.SelectMany(a => a).ToArray());
+        }
+    }
+
+    public static FrameReport ReadReport(Stream s)
+    {
+        string headline = ReadText(s), acts = ReadText(s);
+        var state = Known<ReportState>(ReadLong(s));
+        var seconds = Numbers(s, 1)[0];
+        List<string> Words() => Many(s, () => ReadText(s));
+        List<string> facts = Words(), problems = Words(), notes = Words(), lacks = Words();
+        var members = Many(s, () => { var use = ReadArray<double>(s, exactly: 1)[0]; return new MemberReport(use, ReadText(s), ReadText(s), ReadText(s), ReadText(s)); });
+        var forces = Many(s, () =>
+        {
+            var name = ReadText(s);
+            var v = ReadArray<long>(s, exactly: 2);
+            var lengths = ReadArray<int>(s, exactly: members.Count);
+            var all = ReadArray<float>(s);
+            var along = new float[lengths.Length][];
+            var at = 0;
+            for (var i = 0; i < lengths.Length; i++)
+            {
+                var n = lengths[i];
+                if (n < 0 || n % ForcesUnder.Numbers != 0 || n > all.Length - at) throw new InvalidDataException("Forces that are not whole.");
+                along[i] = n == 0 ? Array.Empty<float>() : all[at..(at + n)];
+                at += n;
+            }
+            return at == all.Length && all.All(float.IsFinite) ? new ForcesUnder(v[0], name, v[1] != 0, along) : throw new InvalidDataException("Forces that are not whole.");
+        });
+        return new FrameReport(headline, state, seconds, acts, facts, problems, notes, lacks, members, forces);
     }
 
     public static ViewerModel ReadModel(Stream s)

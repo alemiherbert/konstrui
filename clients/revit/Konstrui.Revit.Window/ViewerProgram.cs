@@ -85,6 +85,9 @@ internal sealed class ViewerProgram
 
     private volatile bool _insideRevit;
 
+    /// <summary>Told of loads and combinations the user wants drawn in the Revit file, on a background thread; <see cref="FromViewer.DrawLoads"/> is then heard too.</summary>
+    public Action<FrameLoadings>? DrawLoads { get; set; }
+
     public void Send(ToViewer kind, Action<Stream>? body = null)
     {
         // Put together first, so a message goes out whole.
@@ -112,6 +115,9 @@ internal sealed class ViewerProgram
             if (big) GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
         });
     }
+
+    /// <summary>Hands over a frame to work out.</summary>
+    public void Send(FrameInput frame) => Send(ToViewer.Frame, s => ViewerWire.WriteFrame(s, frame));
 
     /// <summary>Asks it to close, and ends it if it has not within 2 seconds. Does not wait.</summary>
     public void Close()
@@ -203,8 +209,13 @@ internal sealed class ViewerProgram
                         if (!_closing) _patience = busy ? PatienceWhenBusy : Patience;
                         Interlocked.Exchange(ref _unanswered, 0);
                         break;
-                    case FromViewer.Card or FromViewer.NotInside or FromViewer.Key or FromViewer.TestReply: _heard((FromViewer)kind, ViewerWire.ReadText(_pipe)); break;
-                    case FromViewer.Left or FromViewer.SwitchPlace or FromViewer.Reload or FromViewer.Help: _heard((FromViewer)kind, ""); break;
+                    case FromViewer.Card or FromViewer.NotInside or FromViewer.Key or FromViewer.Select or FromViewer.Open or FromViewer.TestReply: _heard((FromViewer)kind, ViewerWire.ReadText(_pipe)); break;
+                    case FromViewer.DrawLoads:
+                        var loads = ViewerWire.ReadLoading(_pipe);
+                        DrawLoads?.Invoke(loads);
+                        _heard(FromViewer.DrawLoads, "");
+                        break;
+                    case FromViewer.Left or FromViewer.SwitchPlace or FromViewer.Reload or FromViewer.Help or FromViewer.Analyse: _heard((FromViewer)kind, ""); break;
                     default: throw new InvalidDataException($"message {kind} is not known");
                 }
             }
@@ -239,7 +250,7 @@ internal sealed class ViewerProgram
     /// Starts the program without handing it Revit's open files: .NET's own Process.Start lets a new
     /// program inherit every inheritable handle, and this one can stay open for hours, keeping them locked.
     /// </summary>
-    private static SafeProcessHandle Launch(string exe, string arguments, out int id)
+    internal static SafeProcessHandle Launch(string exe, string arguments, out int id)
     {
         const uint suspended = 0x4, defaultErrorMode = 0x04000000;
         var start = new StartupInfo { Size = Marshal.SizeOf<StartupInfo>() };
@@ -253,7 +264,7 @@ internal sealed class ViewerProgram
         return new SafeProcessHandle(p.Process, ownsHandle: true);
     }
 
-    private sealed class ProcessEnd : WaitHandle
+    internal sealed class ProcessEnd : WaitHandle
     {
         public ProcessEnd(SafeProcessHandle process) => SafeWaitHandle = new SafeWaitHandle(process.DangerousGetHandle(), ownsHandle: false);
     }
@@ -276,8 +287,8 @@ internal sealed class ViewerProgram
 
     [DllImport("kernel32.dll")] private static extern uint ResumeThread(IntPtr thread);
     [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);
-    [DllImport("kernel32.dll")] private static extern bool TerminateProcess(SafeProcessHandle process, uint code);
-    [DllImport("kernel32.dll")] private static extern bool GetExitCodeProcess(SafeProcessHandle process, out uint code);
+    [DllImport("kernel32.dll")] internal static extern bool TerminateProcess(SafeProcessHandle process, uint code);
+    [DllImport("kernel32.dll")] internal static extern bool GetExitCodeProcess(SafeProcessHandle process, out uint code);
 }
 
 /// <summary>
