@@ -43,6 +43,24 @@ public class MemberPaneTests
         Assert.Empty(pane.Checks);
     });
 
+    /// <summary>A beam bends, and hardly anything else: a sum that is all bending, and bending sideways of nothing, would only fill the table.</summary>
+    [Fact]
+    public void Checks_that_tell_nothing_new_are_left_out() => AnalysisPaneTests.OnScreenThread((_, state, done) =>
+    {
+        CheckReport Row(string name, string unit, double part) => new(name, "6.2", 100 * part, unit.Length > 0 ? 100 : 0, unit, part, "ULS 1", default);
+        var report = AnalysisPaneTests.Report(_ => 0.4);
+        var members = report.Members.ToArray();
+        members[0] = members[0] with { Use = 0.96, Checks = new[] { Row("Axial and bending", "", 0.96), Row("Bending", "kNm", 0.955), Row("Shear", "kN", 0.26), Row("Minor-axis bending", "kNm", 0.001) } };
+        members[1] = members[1] with { Use = 0.9, Checks = new[] { Row("Axial and bending, buckling", "", 0.9), Row("Flexural buckling", "kN", 0.7) } };
+        var pane = new MemberPane();
+        pane.Follow(state);
+        state.Analyse(Building);
+        done(report with { Members = members }, "");
+        Assert.Equal(new[] { "Bending", "Shear" }, pane.Checks.Select(c => c.Name));
+        pane.Show(1, 0);
+        Assert.Equal(new[] { "Axial and bending, buckling", "Flexural buckling" }, pane.Checks.Select(c => c.Name));
+    });
+
     [Fact]
     public void Another_section_is_tried_and_applied_to_one_or_to_all_like_it() => With((pane, state, asked) =>
     {

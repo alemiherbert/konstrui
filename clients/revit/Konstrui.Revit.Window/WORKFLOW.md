@@ -1,6 +1,6 @@
 # Structural analysis inside Revit
 
-Keep the project in Revit. An engineer should be able to change a load once, run **Analyse**, pick
+Keep the project in Revit. An engineer should be able to change a load once, press **Run Analysis**, pick
 the governing member and inspect its Revit properties. Revit owns the inputs, the project history, the
 diagrams, the stored results and the drawings. Konstrui owns the computation, the pane that says what came out, and
 a 3D window for what Revit can't show.
@@ -14,14 +14,14 @@ a 3D window for what Revit can't show.
 | Define supports | Point, line and area boundary conditions, restraints and springs | Reads point restraints, reports limitations and can infer pinned feet. **Supports** opens the native command. | Preview inferred supports. Require review before publishing results. Add spring and distributed support models with benchmark cases. |
 | Apply actions | Hosted point, line and area loads, cases, natures, orientations and display settings | Reads native loads. **Add to Revit** can create missing example actions on analytical hosts, as one step to undo. | Preview proposed hosts, magnitudes and totals by level. Support project-specific wind and occupancy rules. |
 | Combine actions | [Cases, combinations, envelopes and limit states](https://help.autodesk.com/cloudhelp/2025/ENU/Revit-StructEng/files/GUID-83CC4548-F220-4C5B-A50B-82D42CE03460.htm) | Uses readable combinations. Generates a starting set if absent. Flags loaded cases absent from strength combinations. | Preserve envelope membership, validate nested factors and support each version's serviceability states. Require the engineer's choice of national annex. |
-| Inspect behaviour | Selection, properties, view filters and [Results Explorer](https://help.autodesk.com/cloudhelp/2027/ENU/Revit-StructEng/files/GUID-6306DBB0-C496-4C97-8D7F-56B33A356214.htm) | The pane lists every member, and selecting goes both ways. **Show** draws utilisation, moments, shear, axial force and movement in the Revit view in front. **Keep results** fills Results Explorer. The 3D window shows sway and modes. | Reactions in the results package. Values at the cursor. |
-| Detail and document | Member end forces, tags, schedules, connection tools and shared parameters | **Keep results** writes utilisation, governing check and combination to the analytical members, a schedule of them and a coloured 3D view. | Offer approved end forces for detailing. Add the run date and a stale mark to what is kept. A calculation report. |
+| Inspect behaviour | Selection, properties, view filters and [Results Explorer](https://help.autodesk.com/cloudhelp/2027/ENU/Revit-StructEng/files/GUID-6306DBB0-C496-4C97-8D7F-56B33A356214.htm) | The pane lists every member, and selecting goes both ways. **Show** draws utilisation, moments, shear, axial force and movement in the Revit view in front. **Store Results** fills Results Explorer. The 3D window shows sway and modes. | Reactions in the results package. Values at the cursor. |
+| Detail and document | Member end forces, tags, schedules, connection tools and shared parameters | **Store Results** writes utilisation, governing check and combination to the analytical members, a schedule of them and a coloured 3D view. | Offer approved end forces for detailing. Add the run date and a stale mark to what is kept. A calculation report. |
 
 ## A change from start to finish
 
 1. The engineer changes the live load in Revit. Konstrui reads the frame again when Revit is free and compares it with the one it
    analysed. If it differs the pane says "Out of date" and the diagram leaves the view. An edit that leaves the frame alone changes nothing.
-2. **Analyse** reads a fresh frame and gives it to a program of its own, which runs the solver as another. Revit goes on meanwhile.
+2. **Run Analysis** reads a fresh frame and gives it to a program of its own, which runs the solver as another. Revit goes on meanwhile.
    The pane shows missing inputs, assumptions and unsupported features with the member list.
 3. The engineer picks the governing member. Revit selects the physical element where linked, otherwise
    the analytical member. Change its type or releases in Revit, coordinate the analytical model and rerun.
@@ -34,18 +34,23 @@ a 3D window for what Revit can't show.
 **1. Built: analyse, inspect, show and keep.** Keep the [first-check limitations](README.md#reading-the-first-check)
 visible. A write must target only the originating active document.
 
-**2. Next: other engines.** One box to choose the engine. The built-in one stays the default. OpenSeesPy comes as
-the user's own download, because redistributing it commercially needs a licence. ETABS and SAP2000 run through the user's own licensed copy. The
-analysis contract covers linear, P-Delta, modal and buckling. Load combinations should come from Revit, for every engine.
+**2. Built: a tab of its own, and the design loop.** The ribbon in the order of the work, one box for every load, lights for what still holds,
+Analysis Settings saved in the project. Member Detail with every check and its clause, every size in Revit's catalogues with an estimate, Apply to Model, reactions
+and storey drift.
 
-**3. Then: what Revit can't show.** In the 3D window: load paths, a column taken away, push to failure, collapse.
-These need the contract's second version (steps, hinges, removed members).
+**3. Next: fast drawing in Revit's views.** Real member shapes, deflected shape and animation, drawn on the graphics card from inside Revit (DirectContext3D).
+It does not print, so sheets stay with Revit's own diagrams, views and schedules.
 
-**4. Extend detailing and review.** Let engineers choose which combination populates member end
-forces. Show a preview before changing existing data. Mark kept results as stale after a change, including one in a linked file.
-Write a calculation report.
-Then offer section trials, with a comparison of utilisation, mass and deflection before applying a
-type change. Rerun after every accepted change.
+**4. Then: simulations.** Natural modes, buckling modes, column removal, key elements, load paths, support settlement and wind from any side come first: the
+engine has what they need. After them the response spectrum, time history, blast and impact, construction stages and fire, then pushover and collapse.
+
+**5. Report and detailing.** Sheets and a calculation report. Let engineers choose which combination populates member end
+forces. Show a preview before changing existing data. Mark stored results as stale after a change, including one in a linked file.
+
+**6. Plug-ins, for specialised work.** Everyday analysis and checks stay on the built-in engine. A plug-in brings another engine and its own buttons, and nothing of it
+shows until it is added. OpenSeesPy, for severe earthquakes and a second answer, comes as the user's own download, because redistributing it commercially needs a licence.
+ETABS and SAP2000 run through the user's own licensed copy. OpenCourant, for members that break, debris and demolition, is a download as well and still has to be tried.
+The analysis contract covers linear, P-Delta, modal and buckling; the rest needs its second version (steps, hinges, removed members). Load combinations come from Revit, for every engine.
 
 ## What Revit does with results (measured in Revit 2025.4)
 
@@ -56,7 +61,7 @@ type change. Rerun after every accepted change.
   reads a package once: close and open it to see newer results.
 - The Explorer is slow with text. With the values of all nine kinds of result written at 275 members, one redraw took 1.5 to 1.9 s in a test. In real use,
   full screen, redraws of up to 34 s were logged. Without the text it takes 0.1 s or less. It draws with the styles `Diagram forces`, `Diagram moments` and `Diagram displacements`,
-  makes them if they are missing and leaves existing ones alone, so **Keep results** puts them there without text.
+  makes them if they are missing and leaves existing ones alone, so **Store Results** puts them there without text.
 - The first time in a view it also takes 1 to 1.5 s for each kind of result. Storing fewer points, or zeros, makes no difference. Leaving out results
   makes it show an error.
 - An updated package keeps what the update says nothing about. Results of a load case without loads must be written over with zeros.
@@ -65,6 +70,9 @@ type change. Rerun after every accepted change.
   Creating its display style does need one, and a transaction after an undo empties the redo list. So a diagram that comes back by itself never creates a style.
   Revit renews the legend only in a transaction. One that is rolled back, after `Regenerate`, does it, takes 0.02 s and leaves the undo and redo lists as they were.
 - A dockable pane can be registered only while no file is open.
+- A pane docked below the views gets no height, whatever minimum it asks for. Its place is an AvalonDock group, whose `DockHeight` can be set. Panes at the sides are given the width they ask for.
+- The first reading of a frame in a fresh Revit takes several times longer than the next (0.48 s, then 0.06 s for 275 members). One slow reading says nothing about the size of a file.
+- `Document.LoadFamilySymbol` takes one size out of a family in the library into a project that has the family. What each column of the type catalogue beside it holds is found by comparing it with a size that is loaded.
 
 ## Compared with Tekla Structural Designer
 

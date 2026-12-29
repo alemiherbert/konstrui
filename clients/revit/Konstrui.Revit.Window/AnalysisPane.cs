@@ -172,7 +172,7 @@ internal sealed class AnalysisPane : UserControl
         const string bar = """<Border Background="#33808080" CornerRadius="3"/><Border Background="{Binding Colour}" CornerRadius="3" HorizontalAlignment="Stretch" RenderTransformOrigin="0,0.5"><Border.RenderTransform><ScaleTransform ScaleX="{Binding Bar}"/></Border.RenderTransform></Border>""";
         _list.ItemTemplate = (DataTemplate)XamlReader.Parse($$$"""
             <DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><Grid Margin="4,3,6,3">
-              <Grid.ColumnDefinitions><ColumnDefinition Width="4*"/><ColumnDefinition Width="6*"/><ColumnDefinition Width="2*"/><ColumnDefinition Width="62"/></Grid.ColumnDefinitions>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="3.7*"/><ColumnDefinition Width="6.6*"/><ColumnDefinition Width="1.6*"/><ColumnDefinition Width="58"/></Grid.ColumnDefinitions>
               <TextBlock Text="{Binding Name}" Foreground="{Binding Ink}" TextTrimming="CharacterEllipsis"/>
               <TextBlock Grid.Column="1" Text="{Binding Section}" ToolTip="{Binding Section}" Foreground="{Binding Ink}" Opacity="0.75" TextTrimming="CharacterEllipsis" Margin="4,0,4,0"/>
               <Grid Grid.Column="2" Height="7" VerticalAlignment="Center">{{{bar}}}</Grid>

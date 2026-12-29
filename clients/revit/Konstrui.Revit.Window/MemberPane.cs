@@ -225,6 +225,8 @@ internal sealed class MemberPane : UserControl
         _tableHeading.Text = "Design checks, EN 1993-1-1, UK annex";
         foreach (var c in checks.Checks)
         {
+            // What rounds to nothing, and a sum of parts that is no more than the largest of them, tell nothing new.
+            if (c.Part < 0.005 || c.Unit.Length == 0 && checks.Checks.Any(o => o.Unit.Length > 0 && o.Part >= 0.98 * c.Part)) continue;
             var row = _table.RowDefinitions.Count;
             _table.RowDefinitions.Add(new() { Height = GridLength.Auto });
             var sizes = c.Unit.Length > 0 ? $"{AnalysisPane.Size(c.Demand)} / {AnalysisPane.Size(c.Capacity)} {c.Unit}" : "";
