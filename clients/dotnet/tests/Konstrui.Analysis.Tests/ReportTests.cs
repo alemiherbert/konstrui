@@ -19,15 +19,15 @@ public class ReportTests
         Assert.Equal(2.5, p.Seconds);
         Assert.Equal(275, p.Members.Count);
         Assert.All(p.Forces, f => Assert.Equal(275, f.Along.Count));
-        Assert.Contains("own weight", p.Acts);
-        Assert.Contains(p.Facts, f => f.Contains("sway factor"));
+        Assert.Contains("self-weight", p.Acts);
+        Assert.Contains(p.Facts, f => f.Contains("Critical load factor"));
         Assert.Empty(p.Lacks);
         var hardest = p.Members.MaxBy(m => m.Use)!;
         Assert.Equal(r.Hardest!.Use!.Value, hardest.Use);
         Assert.True(hardest.Checked);
 
         // Revit adds load cases up by itself, and knows nothing of the frame's own weight: the first dead case brings it.
-        Assert.Equal(new[] { "DL1", "LL1", "LR1", "WIND1", "WIND2" }, p.Forces.Skip(1).Select(f => f.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(new[] { "DL1", "LL1", "LR1", "WIND1", "WIND2" }, p.Forces.Where(f => f.Kind == UnderKind.Case).Select(f => f.Name).Order(StringComparer.Ordinal));
         Assert.Equal(new[] { "DL1" }, p.Forces.Where(f => f.WithOwnWeight).Select(f => f.Name));
         var column = Array.FindIndex(r.Structure.Input.Members.ToArray(), m => m.Name == "C-B4-1");
         var dead = r.Structure.Input.Cases.Single(c => c.Name == "DL1");
@@ -37,7 +37,7 @@ public class ReportTests
         // And the forces each member was checked with, second-order effects and all.
         var worst = p.Forces[0];
         Assert.Equal(-2321, Column(worst.Along[column], 1).Min(), 1.0);
-        Assert.Contains("combination", worst.Name);
+        Assert.Equal(FrameReports.Governing, worst.Name);
     }
 
     /// <summary>The check on sag is for live loads, as the UK rules have it. How far a beam sags in all is for the engineer to judge, who has to be told.</summary>
@@ -56,7 +56,7 @@ public class ReportTests
 
         var live = r.Along(most.Member, cases.Where(c => c.Nature is LoadNature.Live or LoadNature.RoofLive).ToArray())!;
         Assert.True(down > 1.5 * live.At.Select((x, i) => live.Uz[0] + (live.Uz[^1] - live.Uz[0]) * x / live.At[^1] - live.Uz[i]).Max());
-        Assert.Contains(FormattableString.Invariant($"{r.NameOf(most)} sags most in all: {down * 1000:0} mm in 7.5 m (its length / {length / down:0}), with dead and live loads and no factors. Only the live part is checked."), FrameReports.Facts(r));
+        Assert.Contains(FormattableString.Invariant($"Largest total deflection: {r.NameOf(most)}, {down * 1000:0} mm in 7.5 m (L / {length / down:0}), under dead and live load without factors. Only the live part is checked."), FrameReports.Facts(r));
         Assert.All(r.Members.Where(m => r.Structure.Roles[m.Member] != MemberRole.Beam), m => Assert.Null(m.Sags));
     }
 

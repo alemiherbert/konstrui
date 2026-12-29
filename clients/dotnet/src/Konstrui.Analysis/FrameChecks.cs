@@ -4,14 +4,14 @@ using Konstrui.Scene;
 
 namespace Konstrui.Analysis;
 
-/// <summary>A first check of every steel member, stretch by stretch between the joints that hold it, under every combination.</summary>
+/// <summary>Checks every steel member, stretch by stretch between the joints that hold it, under every combination.</summary>
 internal static class FrameChecks
 {
     /// <summary>How far from a column's face a pinned beam is taken to rest on it, metres (simple construction, SCI P362).</summary>
     private const double Seat = 0.1;
 
     /// <summary>What a member's sag is measured under.</summary>
-    public const string LiveAlone = "live loads alone";
+    public const string LiveAlone = "Live load, unfactored", DeadAndLive = "Dead and live load, unfactored";
 
     /// <param name="sagAt">How far up a node moves under the live loads.</param>
     /// <param name="allAt">The same under dead and live loads together.</param>
@@ -52,9 +52,19 @@ internal static class FrameChecks
             var beam = s.Roles[m] == MemberRole.Beam;
             // A beam runs from column to column (or from its ends); in between, other members and the slab hold it sideways only.
             var spans = beam ? joints.Where(j => j == 0 || j == chain.Length - 1 || onColumn.ContainsKey(chain[j])).ToArray() : joints;
-            var slab = beam && loading.UnderSlab.Contains(m);
+            var slab = beam && s.Input.Settings.SlabRestrains && loading.UnderSlab.Contains(m);
 
-            var best = new MemberResult(m, 0, "nothing acts on it", "", "");
+            var best = new MemberResult(m, 0, "Nothing acts on it", "", "");
+            var rows = new List<CheckRow>();
+            var hardest = new List<CheckReport>(); // of each check, by its name
+            void Keep(CheckRow r, string under, Demand of)
+            {
+                var at = hardest.FindIndex(h => h.Name == r.Name);
+                if (at >= 0 && hardest[at].Part >= r.Part) return;
+                var made = new CheckReport(r.Name, r.Clause, r.Demand, r.Capacity, r.Unit, r.Part, under, of);
+                if (at >= 0) hardest[at] = made;
+                else hardest.Add(made);
+            }
             foreach (var run in runs)
                 for (var j = 1; j < joints.Length; j++)
                 {
@@ -74,10 +84,13 @@ internal static class FrameChecks
                     var free = along[to] - along[from];
                     var span = spans.Where(x => x >= to).Min() is var next && spans.Where(x => x <= from).Max() is var before ? along[next] - along[before] : free;
                     var f = new Forces(Math.Max(0, -n.Min()), Math.Max(0, n.Max()), Most(e => e.VzStart, e => e.VzEnd), my, mz, start, end);
-                    if (SteelCheck.Of(section, v, material, f, span, slab ? 0 : free) is not { } use) return Not($"{section.Name} is too slender for these checks (Class 4) under {run.Name}");
+                    rows.Clear();
+                    if (!SteelCheck.All(section, v, material, f, span, slab ? 0 : free, rows)) return Not($"{section.Name} is too slender for these checks (Class 4) under {run.Name}");
+                    var use = SteelCheck.Hardest(rows);
+                    foreach (var r in rows) Keep(r, run.Name, new(f.Compression, f.Tension, f.Shear, f.My, f.Mz, f.MyStart, f.MyEnd, span, slab ? 0 : free));
                     if (use.Part > best.Use) best = new(m, use.Part, use.Check, Words(f), run.Name);
                 }
-            if (!beam) return best;
+            if (!beam) return Told();
             (double Down, double Length) all = (0, 1);
             for (var j = 1; j < spans.Length; j++)
             {
@@ -86,10 +99,24 @@ internal static class FrameChecks
                 var loose = Hangs(m, part[0]) || Hangs(m, part[^1]);
                 var sag = Sag(s, part, sagAt, loose);
                 if (Sag(s, part, allAt, loose) is var down && down / length > all.Down / all.Length) all = (down, length);
-                var most = length / (loose ? 180 : 360); // UK NA to BS EN 1993-1-1, 7.2.1
-                if (sag / most > best.Use) best = new(m, sag / most, "sag under live load", string.Create(CultureInfo.InvariantCulture, $"{sag * 1000:0.0} mm in {length:0.0} m"), LiveAlone);
+                var set = s.Input.Settings;
+                void Limit(string name, string clause, double moved, double limit, string under)
+                {
+                    var most = length / (loose ? limit / 2 : limit); // half the span counts for a cantilever, as in the UK annex
+                    if (moved <= 0) return;
+                    Keep(new(name, clause, moved * 1000, most * 1000, "mm", moved / most), under, default);
+                    if (moved / most > best.Use) best = new(m, moved / most, name, string.Create(CultureInfo.InvariantCulture, $"{moved * 1000:0.0} mm in {length:0.0} m"), under);
+                }
+                Limit("Live load deflection", "NA 2.23", sag, set.LiveDeflection, LiveAlone);
+                if (set.TotalDeflection > 0) Limit("Total deflection", "7.2.1", Sag(s, part, allAt, loose), set.TotalDeflection, DeadAndLive);
             }
-            return best with { Sags = all.Down > 0 ? all : null };
+            return Told() with { Sags = all.Down > 0 ? all : null };
+
+            MemberResult Told()
+            {
+                hardest.Sort((a, b) => b.Part.CompareTo(a.Part));
+                return best with { Checks = hardest };
+            }
         }
 
         // An end that nothing else touches: a cantilever's.
@@ -129,7 +156,7 @@ internal static class FrameChecks
         if (f.Compression >= f.Tension) Say(f.Compression, "compression", "kN");
         else Say(f.Tension, "tension", "kN");
         Say(f.My, "moment", "kNm");
-        Say(f.Mz, "side moment", "kNm");
+        Say(f.Mz, "minor-axis moment", "kNm");
         Say(f.Shear, "shear", "kN");
         return string.Join(", ", words);
     }

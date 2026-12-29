@@ -9,7 +9,7 @@ public readonly record struct Forces(double Compression, double Tension, double 
 public readonly record struct Use(double Part, string Check);
 
 /// <summary>
-/// First checks of a steel member to EN 1993-1-1 with the UK National Annex values (both factors 1.0).
+/// Checks of a steel member to EN 1993-1-1 with the UK National Annex values (both factors 1.0).
 /// Unknown shapes and Class 4 sections are not covered: they give null, never a pass.
 /// </summary>
 public static class SteelCheck
@@ -119,32 +119,61 @@ public static class SteelCheck
     /// <param name="lz">The same about the weak axis, and to twist; 0 when a slab holds it.</param>
     public static Use? Of(FrameSection s, SectionValues v, FrameMaterial m, Forces f, double ly, double lz)
     {
-        if (!m.Steel || m.Yield <= 0 || s.Shape == SectionShape.Other) return null;
+        var rows = new List<CheckRow>();
+        return All(s, v, m, f, ly, lz, rows) ? Hardest(rows) : null;
+    }
+
+    public static Use Hardest(List<CheckRow> rows)
+    {
+        var worst = new Use(0, "");
+        foreach (var r in rows) if (r.Part > worst.Part * (1 + 1e-9)) worst = new(r.Part, r.Mostly ?? r.Name);
+        return worst;
+    }
+
+    /// <summary>Every check on a stretch of a member, added to a list. False when the section is not covered: unknown, or Class 4.</summary>
+    public static bool All(FrameSection s, SectionValues v, FrameMaterial m, Forces f, double ly, double lz, List<CheckRow> rows)
+    {
+        if (!m.Steel || m.Yield <= 0 || s.Shape == SectionShape.Other) return false;
         var fy = Yield(m.Yield, s.Shape switch { SectionShape.I => Math.Max(s.Flange, s.Web), SectionShape.Bar => Math.Min(s.Depth, s.Width), SectionShape.Rod => s.Depth, _ => s.Web });
         var kind = Class(s, v, fy, f.Compression);
-        if (kind == 4) return null;
+        if (kind == 4) return false;
         var (wy, wz) = kind <= 2 ? (v.PlasticY, v.PlasticZ) : (v.ElasticY, v.ElasticZ);
-        var shear = f.Shear / (v.ShearZ * fy * 1000 / Math.Sqrt(3));
+        var vc = v.ShearZ * fy * 1000 / Math.Sqrt(3);
+        var shear = f.Shear / vc;
         var left = shear > 0.5 ? Math.Max(1 - Math.Pow(2 * shear - 1, 2), 0.01) : 1; // 6.2.8, taken on the whole section
         double my = wy * fy * 1000 * left, mz = wz * fy * 1000 * left, n = v.Area * fy * 1000;
+        void Row(string name, string clause, double demand, double capacity, string unit) { if (demand > 0) rows.Add(new(name, clause, demand, capacity, unit, demand / capacity)); }
+        void Sum(string name, string clause, double part, string? mostly) => rows.Add(new(name, clause, 0, 0, "", part, mostly));
 
-        // The cross-section itself: 6.2.1(7), adding the parts up.
-        var bent = f.My / my + f.Mz / mz;
-        var axial = Math.Max(f.Compression, f.Tension) / n;
-        var worst = new Use(axial + bent, bent < 0.02 * axial ? f.Compression > f.Tension ? "compression" : "tension" : axial < 0.02 * bent ? "bending" : "axial force and bending");
-        void Try(double part, string check) { if (part > worst.Part * (1 + 1e-9)) worst = new(part, check); }
-        Try(shear, "shear");
+        // The cross-section itself.
+        var bending = left < 1 ? "6.2.8" : "6.2.5";
+        Row("Compression", "6.2.4", f.Compression, n, "kN");
+        Row("Tension", "6.2.3", f.Tension, n, "kN");
+        Row("Bending", bending, f.My, my, "kNm");
+        Row("Minor-axis bending", bending, f.Mz, mz, "kNm");
+        Row("Shear", "6.2.6", f.Shear, vc, "kN");
+        double bent = f.My / my + f.Mz / mz, axial = Math.Max(f.Compression, f.Tension) / n;
+        if (axial > 0 && bent > 0 || f.My > 0 && f.Mz > 0) // the parts added up
+            Sum("Axial and bending", "6.2.1(7)", axial + bent, bent < 0.02 * axial ? f.Compression > f.Tension ? "Compression" : "Tension" : axial < 0.02 * bent ? "Bending" : null);
 
         // Bent and free to twist.
         var atEnd = f.My <= 1.02 * Math.Max(Math.Abs(f.MyStart), Math.Abs(f.MyEnd));
         var mb = SideBuckling(s, v, fy, m.E, lz, atEnd ? MomentShape(f.MyStart, f.MyEnd) : 1, wy) * left;
-        Try(f.My / mb + f.Mz / mz, "side buckling");
+        const string twist = "Lateral torsional buckling";
+        if (mb < my * (1 - 1e-9))
+        {
+            Row(twist, "6.3.2", f.My, mb, "kNm");
+            if (f.My > 0 && f.Mz > 0) Sum("Bending about both axes, buckling", "6.3.3", f.My / mb + f.Mz / mz, f.Mz / mz < 0.1 * f.My / mb ? twist : null);
+        }
 
         // Squeezed: 6.3.3 with Annex B, and 0.9 for the moment's shape, as for a frame that sways.
         if (f.Compression > 0)
         {
             const double cm = 0.9;
-            var (ny, nz) = Buckling(s, v, fy, m.E, ly, lz) is var r ? (f.Compression / r.Y, f.Compression / r.Z) : default;
+            var r = Buckling(s, v, fy, m.E, ly, lz);
+            var (ny, nz) = (f.Compression / r.Y, f.Compression / r.Z);
+            Row("Flexural buckling", "6.3.1", f.Compression, Math.Min(r.Y, r.Z), "kN");
+            if (bent == 0) return true;
             var (y, z) = Slenderness(v, fy, m.E, ly, lz);
             var open = s.Shape is SectionShape.I or SectionShape.Bar; // can twist: Table B.2, else B.1
             double kyy, kzz, kyz, kzy;
@@ -162,10 +191,37 @@ public static class SteelCheck
                 kyz = kzz;
                 kzy = open ? 1 - 0.05 * Math.Min(z, 1) * nz / (cm - 0.25) : 0.8 * kyy;
             }
-            var bends = f.My / mb + f.Mz / mz;
             var one = ny + kyy * f.My / mb + kyz * f.Mz / mz;
             var two = nz + kzy * f.My / mb + kzz * f.Mz / mz;
-            Try(Math.Max(one, two), bends < 0.02 * Math.Max(ny, nz) ? "buckling" : "axial force and bending");
+            Sum("Axial and bending, buckling", "6.3.3", Math.Max(one, two), f.My / mb + f.Mz / mz < 0.02 * Math.Max(ny, nz) ? "Flexural buckling" : null);
+        }
+        return true;
+    }
+}
+
+/// <summary>One check of one stretch: the names are the standard's. A check that adds several parts up has no demand or capacity of its own, and says when it is nearly all one of them.</summary>
+public readonly record struct CheckRow(string Name, string Clause, double Demand, double Capacity, string Unit, double Part, string? Mostly = null);
+
+/// <summary>What another section would do for a member, with the forces it has now. An estimate: stiffer members draw more, so only a new analysis settles it.</summary>
+public static class SectionTrial
+{
+    /// <summary>The part used of its hardest check, and which. Null when the member was not checked or the section can't be.</summary>
+    public static Use? Of(MemberReport member, FrameSection now, FrameSection next, FrameMaterial material)
+    {
+        if (!member.Checked || SectionValues.Of(next) is not { } v || SectionValues.Of(now) is not { } was) return null;
+        var worst = new Use(0, member.Check);
+        var rows = new List<CheckRow>();
+        foreach (var c in member.Checks)
+        {
+            var use = new Use(c.Part * was.Iy / v.Iy, c.Name); // a deflection goes with the stiffness
+            if (c.Of != default)
+            {
+                rows.Clear();
+                var d = c.Of;
+                if (!SteelCheck.All(next, v, material, new(d.Compression, d.Tension, d.Shear, d.My, d.Mz, d.MyStart, d.MyEnd), d.Strong, d.Weak, rows)) return null;
+                use = SteelCheck.Hardest(rows);
+            }
+            if (use.Part > worst.Part) worst = use;
         }
         return worst;
     }

@@ -17,7 +17,7 @@ public sealed record RigidFloor(double Height, int Master, int[] Others, int[] P
 /// <summary>The frame ready for the engine.</summary>
 public sealed class FrameStructure
 {
-    /// <summary>Ends this near each other are one joint, metres.</summary>
+    /// <summary>Things this near each other touch, metres.</summary>
     public const double Together = 0.02;
 
     public FrameInput Input { get; private init; } = FrameInput.Empty;
@@ -59,8 +59,9 @@ public sealed class FrameStructure
             if (input.Materials[m.Material] is { E: <= 0 } none) throw new FrameProblemException($"The material \"{none.Name}\" has no stiffness in Revit. Give it physical properties in Revit's Material Browser.");
         var roles = input.Members.Select(RoleOf).ToArray();
 
+        var join = input.Settings.JoinWithin;
         // Joints: the ends first, then whatever ends on a member's length.
-        var nodes = new NodeSet(Together);
+        var nodes = new NodeSet(join);
         var ends = input.Members.Select(m => (I: nodes.At(m.Start), J: nodes.At(m.End))).ToArray();
         var joints = nodes.Count;
         var storeys = input.Floors.Any(IsLevel);
@@ -68,7 +69,7 @@ public sealed class FrameStructure
         for (var k = 0; k < cuts.Length; k++)
         {
             var (i, j) = ends[k];
-            if (i == j) { cuts[k] = new(); notes.Add($"{input.Members[k].Name} is shorter than {Together * 1000:0} mm and was left out."); continue; }
+            if (i == j) { cuts[k] = new(); notes.Add($"{input.Members[k].Name} is shorter than {join * 1000:0} mm and was left out."); continue; }
             var (a, b) = (nodes[i], nodes[j]);
             var length = (b - a).Length;
             var x = (b - a).Unit();
@@ -77,7 +78,7 @@ public sealed class FrameStructure
             {
                 if (n == i || n == j) continue;
                 var at = (nodes[n] - a).Dot(x);
-                if (at > Together && at < length - Together && (nodes[n] - a - at * x).Length < Together) on.Add((at, n));
+                if (at > join && at < length - join && (nodes[n] - a - at * x).Length < join) on.Add((at, n));
             }
             on.Add((length, j));
             on.Sort((p, q) => p.At.CompareTo(q.At));
@@ -127,14 +128,14 @@ public sealed class FrameStructure
 
         var inUse = new bool[nodes.Count];
         foreach (var p in pieces) inUse[p.I] = inUse[p.J] = true;
-        var panels = input.Floors.Select(f => IsLevel(f) ? Within(f, nodes, inUse) : Array.Empty<int>()).ToArray();
+        var panels = input.Floors.Select(f => IsLevel(f) ? Within(f, nodes, inUse, join) : Array.Empty<int>()).ToArray();
         var slopes = input.Floors.Count(f => !IsLevel(f));
         if (slopes > 0) notes.Add($"{Count(slopes, "sloping or upright panel")} {(slopes == 1 ? "is" : "are")} taken as cladding: {(slopes == 1 ? "it brings its" : "they bring their")} load to the members but {(slopes == 1 ? "does" : "do")} not stiffen the frame.");
         return new FrameStructure
         {
             Input = input, Nodes = nodes.All, Pieces = pieces.ToArray(), PiecesOf = of, JointsOf = joined, Roles = roles, Sections = sections,
             Supports = supports.Where(s => inUse[s.Key]).ToDictionary(s => s.Key, s => s.Value), NodesOfPanel = panels, Notes = notes, Problems = problems,
-            Floors = Tied(input, panels, supports, pieces, roles),
+            Floors = input.Settings.RigidFloors ? Tied(input, panels, supports, pieces, roles) : Array.Empty<RigidFloor>(),
         };
     }
 
@@ -191,8 +192,8 @@ public sealed class FrameStructure
         return Enumerable.Range(0, count).Select(n => stand.Contains(sets.Of(n))).ToArray();
     }
 
-    private static int[] Within(FrameFloor f, NodeSet nodes, bool[] inUse) =>
-        Enumerable.Range(0, nodes.Count).Where(n => inUse[n] && Math.Abs(nodes[n].Z - f.Loops[0][0].Z) < Together && Outline.Covers(f.Loops[0], nodes[n], new(0, 0, 1), Slabs.Edge)).ToArray();
+    private static int[] Within(FrameFloor f, NodeSet nodes, bool[] inUse, double near) =>
+        Enumerable.Range(0, nodes.Count).Where(n => inUse[n] && Math.Abs(nodes[n].Z - f.Loops[0][0].Z) < Math.Max(Together, near) && Outline.Covers(f.Loops[0], nodes[n], new(0, 0, 1), Slabs.Edge)).ToArray();
 
     /// <summary>Panels at one height that share a node make one floor. One that rests on supports needs no tying.</summary>
     private static List<RigidFloor> Tied(FrameInput input, int[][] panels, Dictionary<int, Directions> supports, List<FramePiece> pieces, MemberRole[] roles)

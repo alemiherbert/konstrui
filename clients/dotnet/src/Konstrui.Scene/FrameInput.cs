@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace Konstrui.Scene;
 
 /// <summary>A point or direction, metres.</summary>
@@ -83,6 +85,55 @@ public sealed record FrameCombination(long Element, string Name, LimitState Stat
 /// <summary>Load cases, the loads in them, and how they combine. Loads and combinations name a case by its place in the list; one with element 0 is not in Revit yet.</summary>
 public sealed record FrameLoadings(IReadOnlyList<FrameCase> Cases, IReadOnlyList<FrameLoad> Loads, IReadOnlyList<FrameCombination> Combinations);
 
+/// <summary>What the engineer sets about the analysis and the checks. The values here are the ones used when nothing is set.</summary>
+public sealed record AnalysisSettings
+{
+    /// <summary>Member ends this near each other are one joint, metres.</summary>
+    public double JoinWithin { get; init; } = 0.02;
+    /// <summary>Level floors keep their shape in plan.</summary>
+    public bool RigidFloors { get; init; } = true;
+    /// <summary>Strength combinations with second-order effects (P-Delta), or first order.</summary>
+    public bool SecondOrder { get; init; } = true;
+    /// <summary>The frame is out of plumb by one in this many.</summary>
+    public double Imperfection { get; init; } = 200;
+    public int Iterations { get; init; } = 20;
+    public double Tolerance { get; init; } = 1e-6;
+    /// <summary>How many natural modes to work out.</summary>
+    public int Modes { get; init; } = 3;
+    /// <summary>The share of the floors' live load that moves with the frame.</summary>
+    public double LiveInMass { get; init; } = 0.3;
+    /// <summary>A beam's deflection under live load may be its length over this.</summary>
+    public double LiveDeflection { get; init; } = 360;
+    /// <summary>The same under dead and live load together. 0: told, not checked.</summary>
+    public double TotalDeflection { get; init; }
+    /// <summary>A storey's drift may be its height over this.</summary>
+    public double DriftLimit { get; init; } = 300;
+    /// <summary>Slabs hold the beams under them sideways.</summary>
+    public bool SlabRestrains { get; init; } = true;
+
+    // How results look, and when they are asked for. No part of what is analysed: these stay on Revit's side.
+    /// <summary>Utilisation from here up to 1 is shown as a warning.</summary>
+    public double Warning { get; init; } = 0.9;
+    /// <summary>Analyse again by itself when the frame has changed.</summary>
+    public bool RunAfterChange { get; init; }
+
+    /// <summary>Whether every value makes sense. A count from outside must not keep the engine busy for ever.</summary>
+    public bool IsSound => JoinWithin is >= 0.001 and <= 0.5 && Imperfection is >= 50 and <= 10_000 && Iterations is >= 1 and <= 1000 && Tolerance is >= 1e-12 and <= 0.1 && Modes is >= 1 and <= 100
+        && LiveInMass is >= 0 and <= 1 && LiveDeflection is >= 50 and <= 10_000 && (TotalDeflection == 0 || TotalDeflection is >= 50 and <= 10_000) && DriftLimit is >= 50 and <= 10_000 && Warning is >= 0.1 and <= 1;
+
+    /// <summary>As text, to keep in a file.</summary>
+    public string Write() => JsonSerializer.Serialize(this, AsText);
+
+    /// <summary>From text. What another version wrote and this one does not know is passed over; what is missing or makes no sense is as usual.</summary>
+    public static AnalysisSettings Read(string text)
+    {
+        try { return JsonSerializer.Deserialize<AnalysisSettings>(text, AsText) is { IsSound: true } s ? s : new(); }
+        catch (JsonException) { return new(); }
+    }
+
+    private static readonly JsonSerializerOptions AsText = new() { IgnoreReadOnlyProperties = true };
+}
+
 /// <summary>The structure as Revit's analytical model has it, for the analysis. Metres, kN, MPa.</summary>
 public sealed record FrameInput(IReadOnlyList<FrameMember> Members, IReadOnlyList<FrameSection> Sections, IReadOnlyList<FrameMaterial> Materials,
     IReadOnlyList<FrameFloor> Floors, IReadOnlyList<FrameSupport> Supports, IReadOnlyList<string> Notes)
@@ -90,6 +141,7 @@ public sealed record FrameInput(IReadOnlyList<FrameMember> Members, IReadOnlyLis
     public IReadOnlyList<FrameCase> Cases { get; init; } = Array.Empty<FrameCase>();
     public IReadOnlyList<FrameLoad> Loads { get; init; } = Array.Empty<FrameLoad>();
     public IReadOnlyList<FrameCombination> Combinations { get; init; } = Array.Empty<FrameCombination>();
+    public AnalysisSettings Settings { get; init; } = new();
     /// <summary>What is in the file but could not be read or used as it is. With any of these the frame is not called checked.</summary>
     public IReadOnlyList<string> Problems { get; init; } = Array.Empty<string>();
 

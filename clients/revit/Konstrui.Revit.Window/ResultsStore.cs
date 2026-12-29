@@ -62,7 +62,7 @@ internal sealed class ResultsStore
         var written = new HashSet<(long Member, long Load)>();
         foreach (var under in report.Forces)
         {
-            if (under.Element == 0 || doc.GetElement(new ElementId(under.Element)) is not LoadCase load) continue;
+            if (under.Kind != UnderKind.Case || under.Element == 0 || doc.GetElement(new ElementId(under.Element)) is not LoadCase load) continue;
             foreach (var m in members)
             {
                 if (doc.GetElement(new ElementId(m.Key)) is not AnalyticalMember a) continue;
@@ -133,18 +133,5 @@ internal sealed class ResultsStore
             System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
             throw;
         }
-    }
-}
-
-/// <summary>A frame member's own directions, as the analysis takes them: z the way its web runs, y across.</summary>
-internal static class MemberAxes
-{
-    public static (Point3 Y, Point3 Z) Of(FrameMember m)
-    {
-        var x = (m.End - m.Start).Unit();
-        var z = m.Web - m.Web.Dot(x) * x;
-        if (z.Length < 1e-3) z = Math.Abs(x.Z) < 0.9 ? new Point3(0, 0, 1) - x.Z * x : new Point3(0, 1, 0) - x.Y * x;
-        z = z.Unit();
-        return (z.Cross(x), z);
     }
 }

@@ -81,7 +81,7 @@ public class AnalysisTests
         var r = await Run(input with { Loads = input.Loads.Append(astray).ToArray() });
         Assert.False(r.Complete);
         Assert.Equal(0, r.Failing);
-        Assert.StartsWith("Not complete", r.Headline);
+        Assert.StartsWith("Design is not complete", r.Headline);
         Assert.DoesNotContain("pass", r.Headline);
     }
 

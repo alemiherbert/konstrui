@@ -26,11 +26,17 @@ public sealed class CaseLoads
     public double[] Down { get; private set; } = Array.Empty<double>();
     /// <summary>For each piece, the moment its own loads would put in its middle if it only rested on its ends, kNm, by the direction they push in: along its web, and across.</summary>
     internal (double Web, double Across)[] Middle { get; private set; } = Array.Empty<(double, double)>();
+    /// <summary>The loads on each piece that has any: a diagram asks for one piece's, thousands of times.</summary>
+    internal ILookup<int, PieceLoad> AlongOf => _alongOf ??= Along.ToLookup(l => l.Piece);
+    internal ILookup<int, PiecePoint> PointsOf => _pointsOf ??= Points.ToLookup(l => l.Piece);
+    private ILookup<int, PieceLoad>? _alongOf;
+    private ILookup<int, PiecePoint>? _pointsOf;
     public bool IsEmpty => Along.Count + Points.Count + Nodes.Count == 0;
 
     /// <summary>Adds everything up, once all of it is in.</summary>
     internal void AddUp(FrameStructure s)
     {
+        (_alongOf, _pointsOf) = (null, null);
         Down = new double[s.Nodes.Length];
         Total = default;
         void At(int piece, double from, Point3 force)

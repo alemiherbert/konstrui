@@ -45,7 +45,7 @@ internal sealed class FrameExport
         var loads = Each<LoadBase>("loads", l => Load(l, caseAt)).SelectMany(l => l).ToArray();
         var combinations = Each<LoadCombination>("load combinations", c => Combination(c, caseAt)).OfType<FrameCombination>().ToArray();
         foreach (var (what, n) in _unread) _problems.Add($"{n:N0} of the {what} could not be read from Revit. The reason is in Konstrui's log.");
-        return new FrameInput(members, _sections, _materials, floors, supports, _notes) { Cases = cases, Loads = loads, Combinations = combinations, Problems = _problems };
+        return new FrameInput(members, _sections, _materials, floors, supports, _notes) { Cases = cases, Loads = loads, Combinations = combinations, Problems = _problems, Settings = SettingsStore.Read(_doc) };
     }
 
     /// <summary>Everything of a kind that is in the model proper: not in another design option. One that fails is counted, and the rest go on.</summary>
@@ -131,14 +131,17 @@ internal sealed class FrameExport
         return _sectionAt[id] = _sections.Count - 1;
     }
 
-    private static FrameSection Sizes(FamilySymbol type)
+    /// <summary>A type's sizes, when its family gives them for a shape that Konstrui knows. Quick: nothing is measured.</summary>
+    public static FrameSection? Known(FamilySymbol type) => Known(type, out _);
+
+    private static FrameSection? Known(FamilySymbol type, out StructuralSection? s)
     {
-        StructuralSection? s = null;
+        s = null;
         try { s = type.GetStructuralSection(); }
         catch (Autodesk.Revit.Exceptions.ApplicationException) { /* a family without one: measured below */ }
         FrameSection? Good(SectionShape shape, double depth, double width, double web, double flange, double radius) =>
             depth > 0 && width > 0 && (shape == SectionShape.Bar || web > 0 && flange > 0) ? new(type.Name, shape, depth * Metres, width * Metres, web * Metres, flange * Metres, radius * Metres) : null;
-        var known = s switch
+        return s switch
         {
             StructuralSectionGeneralI i => Good(SectionShape.I, i.Height, i.Width, i.WebThickness, i.FlangeThickness, i.WebFillet),
             StructuralSectionGeneralH h => Good(SectionShape.Tube, h.Height, h.Width, Wall(h.WallDesignThickness, h.WallNominalThickness), Wall(h.WallDesignThickness, h.WallNominalThickness), h.OuterFillet),
@@ -149,16 +152,20 @@ internal sealed class FrameExport
             StructuralSectionConcreteRound { Diameter: > 0 } c => new(type.Name, SectionShape.Rod, c.Diameter * Metres, c.Diameter * Metres, 0, 0, 0),
             _ => null,
         };
-        if (known != null) return known;
+
+        // The thinner one is what the strength is worked out with, when the family says.
+        static double Wall(double design, double nominal) => design > 0 ? design : nominal;
+    }
+
+    private static FrameSection Sizes(FamilySymbol type)
+    {
+        if (Known(type, out var s) is { } known) return known;
         if (Measured(type) is { } m) return m;
         // Revit's own numbers, when the family has them.
         double two = Metres * Metres, four = two * two;
         return s is { SectionArea: > 0, MomentOfInertiaStrongAxis: > 0, MomentOfInertiaWeakAxis: > 0 }
             ? new(type.Name, SectionShape.Other, 0, 0, 0, 0, 0, s.SectionArea * two, s.MomentOfInertiaStrongAxis * four, s.MomentOfInertiaWeakAxis * four, s.TorsionalMomentOfInertia * four)
             : new(type.Name, SectionShape.Other, 0, 0, 0, 0, 0);
-
-        // The thinner one is what the strength is worked out with, when the family says.
-        static double Wall(double design, double nominal) => design > 0 ? design : nominal;
     }
 
     /// <summary>From the family's real shape: the end face of its solid. Recognised as an I section or a tube when its corners say so.</summary>

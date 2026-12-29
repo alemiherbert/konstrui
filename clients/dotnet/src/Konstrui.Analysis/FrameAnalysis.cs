@@ -4,14 +4,12 @@ using Konstrui.Scene;
 
 namespace Konstrui.Analysis;
 
-/// <summary>Runs a frame through Konstrui's engine: each load case, the way it sways, and every combination with second-order effects, then a first check of each steel member.</summary>
+/// <summary>Runs a frame through Konstrui's engine: each load case, the way it sways, and every combination with second-order effects, then the checks of each steel member.</summary>
 public static class FrameAnalysis
 {
-    /// <summary>EN 1993-1-1 5.3.2: a frame is never quite plumb. Taken as 1 in 200, without the reductions for height and number of columns.</summary>
+    /// <summary>What the frame is leant by to find how stiff it is. How much it is taken to be out of plumb is a setting (EN 1993-1-1 5.3.2: 1 in 200, without the reductions for height and number of columns).</summary>
     private const double Plumb = 200;
     private const double Gravity = 9.81;
-    /// <summary>A frame that stands settles in a handful of rounds; one that has not by now does not stand.</summary>
-    private const int Tries = 20;
 
     /// <param name="input">The frame from Revit, with its loads and combinations.</param>
     /// <param name="engine">Konstrui's engine program.</param>
@@ -20,6 +18,7 @@ public static class FrameAnalysis
     public static async Task<FrameResults> RunAsync(FrameInput input, string engine, IProgress<string>? progress = null, CancellationToken cancel = default)
     {
         progress?.Report("Joining the frame together…");
+        var set = input.Settings;
         var s = await Task.Run(() => FrameStructure.Build(input), cancel).ConfigureAwait(false);
         var loading = await Task.Run(() => FrameLoading.Of(s), cancel).ConfigureAwait(false);
         var notes = s.Notes.Concat(loading.Notes).ToList();
@@ -63,7 +62,16 @@ public static class FrameAnalysis
             progress?.Report("Working out how it sways…");
             var sways = Modes();
             var heaviest = strong.Select(c => Down(c)).MaxBy(d => d.Sum());
-            var leaning = heaviest == null ? Array.Empty<LinearResults3D>() : await Task.WhenAll(new Point3[] { new(1, 0, 0), new(0, 1, 0) }.Select(w => pool.RunAsync(e => e.Linear3dAsync(frame.With(Array.Empty<(CaseLoads, double)>(), heaviest, w), cancel), cancel))).ConfigureAwait(false);
+            var leaning = heaviest == null ? Array.Empty<LinearResults3D>() : await Task.WhenAll(new Point3[] { new(1, 0, 0), new(0, 1, 0) }.Select(w => pool.RunAsync(e => e.Linear3dAsync(frame.With(Array.Empty<(CaseLoads, double)>(), heaviest, w, Plumb), cancel), cancel))).ConfigureAwait(false);
+
+            // Under 1 it buckles before the load is on. The engine finds that too, but goes on trying for minutes in a big frame; well under, there is no doubt.
+            var stiffness = Stiffness(leaning.Select(frame.Moves).ToArray());
+            if (stiffness < 0.8)
+            {
+                var why = GivesWay(strong.MaxBy(c => Down(c).Sum())!.Name);
+                if (set.SecondOrder) throw new FrameProblemException(why);
+                problems.Add(why);
+            }
 
             // Every combination for strength, with second-order effects, the frame leaning the way that hurts.
             var todo = strong.SelectMany(c => Leans(c).Select(l => (Combination: c, l.Way, l.Name))).ToArray();
@@ -75,22 +83,25 @@ public static class FrameAnalysis
             {
                 runs = await Task.WhenAll(todo.Select(t => pool.RunAsync(async e =>
                 {
-                    var r = await e.PDelta3dAsync(frame.With(Parts(t.Combination), Down(t.Combination), t.Way), Tries, ct: enough.Token).ConfigureAwait(false);
-                    if (!r.Converged || !r.IsStable)
+                    var model = frame.With(Parts(t.Combination), Down(t.Combination), t.Way, set.Imperfection);
+                    // A frame that stands settles in a handful of rounds; one that has not after all of them does not stand.
+                    var second = set.SecondOrder ? await e.PDelta3dAsync(model, set.Iterations, set.Tolerance, enough.Token).ConfigureAwait(false) : null;
+                    var r = second?.Results ?? await e.Linear3dAsync(model, enough.Token).ConfigureAwait(false);
+                    if (second is { } p && (!p.Converged || !p.IsStable))
                     {
                         Interlocked.CompareExchange(ref gaveWay, t.Combination, null);
                         enough.Cancel(); // one is enough: the others would only take their time
                         enough.Token.ThrowIfCancellationRequested();
                     }
                     progress?.Report($"Combination {Interlocked.Increment(ref done)} of {todo.Length}…");
-                    var run = new FrameRun(t.Combination.Name, t.Name, new ElementForces3D[s.Pieces.Length], r.Results.Reactions, Parts(t.Combination), frame.Moves(r.Results));
-                    foreach (var f in r.Results.ElementForces) run.Forces[f.ElementId - 1] = f;
+                    var run = new FrameRun(t.Combination.Name, t.Name, new ElementForces3D[s.Pieces.Length], r.Reactions, Parts(t.Combination), frame.Moves(r));
+                    foreach (var f in r.ElementForces) run.Forces[f.ElementId - 1] = f;
                     return run;
                 }, enough.Token))).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (gaveWay != null && !cancel.IsCancellationRequested)
             {
-                throw new FrameProblemException($"Under \"{gaveWay.Name}\" the frame gives way: it goes on moving further and further, or a member buckles. It needs more bracing, or stiffer members.");
+                throw new FrameProblemException(GivesWay(gaveWay.Name));
             }
 
             progress?.Report("Checking the members…");
@@ -105,9 +116,9 @@ public static class FrameAnalysis
             shapes.AddRange(await sways.ConfigureAwait(false));
             return new FrameResults
             {
-                Structure = s, Loading = loading, Combinations = combinations, CombinationsFromRevit = fromRevit, Members = members, Shapes = shapes, MovesOf = moves, Runs = runs, CaseRuns = acting.Select((c, i) => new CaseRun(c, ByPiece(single[i]), moves[i].Moves)).ToArray(),
+                Structure = s, Loading = loading, Combinations = combinations, CombinationsFromRevit = fromRevit, Members = members, Shapes = shapes, MovesOf = moves, Runs = runs, CaseRuns = acting.Select((c, i) => new CaseRun(c, ByPiece(single[i]), moves[i].Moves, single[i].Reactions)).ToArray(), Storeys = Storeys().Select(l => l.Height).ToArray(), PartsOf = Parts,
                 Sway = moves.Where(m => m.Case.Nature == LoadNature.Wind).Select(m => Top(m.Case, m.Moves)).ToArray(),
-                SwayFactor = Stiffness(leaning.Select(frame.Moves).ToArray()), Feet = (pushed.Max(), Math.Max(0, -pushed.Min())), Problems = problems, Notes = notes,
+                SwayFactor = stiffness, Feet = (pushed.Max(), Math.Max(0, -pushed.Min())), Problems = problems, Notes = notes,
             };
         }
         catch (EngineException ex)
@@ -117,6 +128,8 @@ public static class FrameAnalysis
                 ? "The frame, or a part of it, can move freely, so it cannot stand. Look for missing bracing, or for member ends that are free where they should be fixed (Releases in Revit's properties)."
                 : $"Konstrui's engine could not work this frame out: {ex.EngineMessage}");
         }
+
+        static string GivesWay(string under) => $"Under \"{under}\" the frame gives way: it goes on moving further and further, or a member buckles. It needs more bracing, or stiffer members.";
 
         ElementForces3D[] ByPiece(LinearResults3D r)
         {
@@ -145,7 +158,7 @@ public static class FrameAnalysis
         {
             var push = Parts(c).Aggregate(default(Point3), (t, p) => t + p.Item2 * p.Item1.Total);
             push = new(push.X, push.Y, 0);
-            return push.Length > Down(c).Sum() / Plumb && push.Length > 1e-6 ? new[] { (push.Unit(), "") } : new[] { (new Point3(1, 0, 0), "+x"), (new(-1, 0, 0), "-x"), (new(0, 1, 0), "+y"), (new(0, -1, 0), "-y") };
+            return push.Length > Down(c).Sum() / set.Imperfection && push.Length > 1e-6 ? new[] { (push.Unit(), "") } : new[] { (new Point3(1, 0, 0), "+x"), (new(-1, 0, 0), "-x"), (new(0, 1, 0), "+y"), (new(0, -1, 0), "-y") };
         }
 
         async Task<FrameShape[]> Modes()
@@ -153,11 +166,11 @@ public static class FrameAnalysis
             var mass = new double[s.Nodes.Length];
             foreach (var c in loading.Cases.Append(loading.Own))
                 if (c.Case.Nature is LoadNature.Dead or LoadNature.Live)
-                    for (var n = 0; n < mass.Length; n++) mass[n] += (c.Case.Nature == LoadNature.Dead ? 1 : 0.3) * c.Down[n] / Gravity; // EN 1998-1: part of the live load is always there
+                    for (var n = 0; n < mass.Length; n++) mass[n] += (c.Case.Nature == LoadNature.Dead ? 1 : set.LiveInMass) * c.Down[n] / Gravity; // EN 1998-1: part of the live load is always there
             try
             {
-                var r = await pool.RunAsync(e => e.Modal3dAsync(frame.Swaying(mass), 3, cancel), cancel).ConfigureAwait(false);
-                return r.Modes.Where(m => m.Period > 0 && double.IsFinite(m.Period)).Select((m, i) => new FrameShape($"Sways by itself {i + 1}", ShapeKind.Mode, frame.Moves(m.Displacements), m.Period)).ToArray();
+                var r = await pool.RunAsync(e => e.Modal3dAsync(frame.Swaying(mass), set.Modes, cancel), cancel).ConfigureAwait(false);
+                return r.Modes.Where(m => m.Period > 0 && double.IsFinite(m.Period)).Select((m, i) => new FrameShape($"Mode {i + 1}", ShapeKind.Mode, frame.Moves(m.Displacements), m.Period)).ToArray();
             }
             catch (EngineException ex) { lock (notes) notes.Add($"How it sways by itself could not be worked out: {ex.EngineMessage}"); return Array.Empty<FrameShape>(); }
         }
@@ -179,7 +192,8 @@ public static class FrameAnalysis
                 double below = ground, moved = 0;
                 foreach (var (height, nodes) in Storeys())
                 {
-                    var here = nodes.Average(n => lean[way][6 * n + way]);
+                    // Floors move as one. Without them each line of columns stands by itself, and the softest gives way first.
+                    var here = s.Floors.Count > 0 ? nodes.Average(n => lean[way][6 * n + way]) : nodes.Max(n => lean[way][6 * n + way]);
                     // Its own lean is 1/200 of the load above it, so EN 1993-1-1 (5.2), (H/V)(h/δ), has 1/200 for H/V.
                     if (height - below > 0.5 && here - moved > 1e-9 && (height - below) / (here - moved) / Plumb is var f && !(f > least)) least = f;
                     (below, moved) = (height, here);
@@ -249,7 +263,7 @@ internal sealed class EngineFrame
     private FrameModel3D Copy() => new() { Nodes = _bare.Nodes, Materials = _bare.Materials, Sections = _bare.Sections, Elements = _bare.Elements, Supports = _bare.Supports, Constraints = _bare.Constraints };
 
     /// <summary>The frame under some cases with their factors, leaning one way: each node pushed by a share of what it takes down.</summary>
-    public FrameModel3D With(IReadOnlyList<(CaseLoads Case, double Factor)> parts, double[]? down = null, Point3 lean = default)
+    public FrameModel3D With(IReadOnlyList<(CaseLoads Case, double Factor)> parts, double[]? down = null, Point3 lean = default, double plumb = 200)
     {
         var m = Copy();
         foreach (var (c, by) in parts)
@@ -276,7 +290,7 @@ internal sealed class EngineFrame
         }
         if (down != null)
             for (var n = 0; n < down.Length; n++)
-                if (down[n] / 200 is var push && Math.Abs(push) > 1e-9 && !_s.Supports.ContainsKey(n)) m.AddNodalLoad(n + 1, push * lean.X, push * lean.Y);
+                if (down[n] / plumb is var push && Math.Abs(push) > 1e-9 && !_s.Supports.ContainsKey(n)) m.AddNodalLoad(n + 1, push * lean.X, push * lean.Y);
         return m;
     }
 

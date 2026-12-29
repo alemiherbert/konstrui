@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Reflection;
 using Autodesk.Revit.Attributes;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Events;
@@ -9,7 +8,7 @@ using Konstrui.Scene;
 namespace Konstrui.Revit.Window;
 
 /// <summary>
-/// The add-in: its buttons on Revit's Analyze tab, and the 3D windows. Each open Revit file has a 3D window of its
+/// The add-in: its tab on the ribbon (<see cref="Ribbon"/>), and the 3D windows. Each open Revit file has a 3D window of its
 /// own, as it has views of its own. The analysis is in <see cref="Analyses"/>. Everything here runs on Revit's thread.
 /// </summary>
 public sealed class App : IExternalApplication
@@ -22,7 +21,7 @@ public sealed class App : IExternalApplication
 
     public Result OnStartup(UIControlledApplication application)
     {
-        Buttons(application);
+        Ribbon.Make(application);
         Analyses.Start(application);
         StartRequests();
         application.ControlledApplication.DocumentChanged += (_, e) => Guard.Run("model changed", () => { if (WindowOf(e.GetDocument()) is { CanAddLoads: true } h) LookFor(h); });
@@ -39,29 +38,6 @@ public sealed class App : IExternalApplication
         });
         application.ControlledApplication.DocumentClosing += (_, e) => Guard.Run("file closing", () => Analyses.Forget(e.Document));
         return Result.Succeeded;
-    }
-
-    /// <summary>One group on Revit's own Analyze tab, beside Revit's loads, supports and Results Explorer.</summary>
-    private static void Buttons(UIControlledApplication application)
-    {
-        var panel = application.CreateRibbonPanel(Tab.Analyze, "Konstrui");
-        var dll = Assembly.GetExecutingAssembly().Location;
-        PushButtonData Button<T>(string text, string tip) where T : IExternalCommand => new("Konstrui" + typeof(T).Name, text, dll, typeof(T).FullName) { ToolTip = tip };
-        void Picture(RibbonButton? b, string name) { if (b != null) (b.LargeImage, b.Image) = (Pictures.Of(name, 32), Pictures.Of(name, 16)); }
-        Picture(panel.AddItem(Button<AnalyseCommand>("Analyse", "Reads the steel frame, its loads and combinations from Revit, works out the forces and checks every member. The answer is in the Konstrui pane, beside Properties.")) as RibbonButton, "analyse");
-        var show = (PulldownButton)panel.AddItem(new PulldownButtonData("KonstruiShow", "Show") { ToolTip = "Draws the results in the Revit view in front. The first time in a file this adds the look of its drawings, as one step to undo. After that it changes nothing." });
-        Picture(show, "show");
-        foreach (var one in new[]
-        {
-            Button<ShowUse>("How hard each member works", "How much of its strength each member uses, in per cent."), Button<ShowBending>("Bending moment", "On the side it pulls."), Button<ShowShear>("Shear force", ""),
-            Button<ShowAxial>("Axial force", "Tension red, compression blue."), Button<ShowSideBending>("Sideways bending moment", ""), Button<ShowMovement>("Movement down", "How far everything moves down."),
-        }) show.AddPushButton(one);
-        show.AddSeparator();
-        show.AddPushButton(Button<ShowNothing>("Clear", "Takes the results off the view."));
-        foreach (var item in panel.AddStackedItems(Button<KeepCommand>("Keep results", "Writes the results into the file: Revit's Results Explorer draws them, and a schedule and a coloured 3D view list them. One step to undo."),
-            Button<PaneCommand>("Konstrui pane", "Shows the pane with the results, beside Properties.")))
-            Picture(item as RibbonButton, item.Name.Contains("Keep") ? "keep" : "pane");
-        Picture(panel.AddItem(Button<OpenWindowCommand>("3D window", "Opens Konstrui's own 3D window, for what Revit cannot show: how the building moves and sways.")) as RibbonButton, "window");
     }
 
     /// <summary>Makes Revit's shortcuts for its window commands work while the 3D window has the keyboard.</summary>
@@ -142,7 +118,7 @@ public sealed class App : IExternalApplication
 
     private static bool IsStill(ViewerHost host, Document file)
     {
-        if (host.FrameReadIn > Analyses.Quick) return false; // too big to look after every edit
+        if (host.Reading.TooLong) return false; // too big to look after every edit
         try { return AnalysisState.PrintOf(ReadFrame(host, file)) == host.FrameGiven; }
         catch (Exception ex) { ViewerLog.Write($"looking at the frame for the 3D window: {ex}"); return false; } // what can't be read is not what was analysed
     }
@@ -151,7 +127,7 @@ public sealed class App : IExternalApplication
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
         try { return FrameExport.Run(file); }
-        finally { host.FrameReadIn = clock.Elapsed; }
+        finally { host.Reading.Took(clock.Elapsed); }
     }
 
     private static readonly HashSet<ViewerHost> Looking = new();
@@ -182,7 +158,7 @@ public sealed class App : IExternalApplication
                     case FromViewer.DrawLoads:
                         if (!host.CanAddLoads || loads == null)
                         {
-                            host.AnalysisFailed("The model changed. Press Analyse again before adding loads.");
+                            host.AnalysisFailed("The model changed. Run the analysis again before adding loads.");
                             break;
                         }
                         host.CanAddLoads = false;
@@ -282,34 +258,6 @@ public sealed class OpenWindowCommand : IExternalCommand
         return c is { IsValid: true } ? new ViewerLook(c.Red, c.Green, c.Blue, dark) : ViewerLook.Default with { Dark = dark };
     }
 }
-
-/// <summary>A button on the ribbon that has the analysis do something. What goes wrong is said in the pane or, before there is one, by Revit.</summary>
-public abstract class AnalysisCommand : IExternalCommand
-{
-    internal abstract void Do(UIApplication ui);
-
-    public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
-    {
-        try { Do(commandData.Application); return Result.Succeeded; }
-        catch (Exception ex)
-        {
-            if (ex is not InvalidOperationException) ViewerLog.Write(GetType().Name + ": " + ex);
-            message = ex.Message;
-            return Result.Failed;
-        }
-    }
-}
-
-[Transaction(TransactionMode.Manual)] public sealed class AnalyseCommand : AnalysisCommand { internal override void Do(UIApplication ui) => Analyses.Analyse(ui); }
-[Transaction(TransactionMode.Manual)] public sealed class KeepCommand : AnalysisCommand { internal override void Do(UIApplication ui) => Analyses.Keep(ui); }
-[Transaction(TransactionMode.Manual)] public sealed class PaneCommand : AnalysisCommand { internal override void Do(UIApplication ui) => Analyses.ShowPane(ui); }
-[Transaction(TransactionMode.Manual)] public sealed class ShowUse : AnalysisCommand { internal override void Do(UIApplication ui) => Analyses.Show(ui, Shown.Use); }
-[Transaction(TransactionMode.Manual)] public sealed class ShowBending : AnalysisCommand { internal override void Do(UIApplication ui) => Analyses.Show(ui, Shown.Bending); }
-[Transaction(TransactionMode.Manual)] public sealed class ShowShear : AnalysisCommand { internal override void Do(UIApplication ui) => Analyses.Show(ui, Shown.Shear); }
-[Transaction(TransactionMode.Manual)] public sealed class ShowAxial : AnalysisCommand { internal override void Do(UIApplication ui) => Analyses.Show(ui, Shown.Axial); }
-[Transaction(TransactionMode.Manual)] public sealed class ShowSideBending : AnalysisCommand { internal override void Do(UIApplication ui) => Analyses.Show(ui, Shown.SideBending); }
-[Transaction(TransactionMode.Manual)] public sealed class ShowMovement : AnalysisCommand { internal override void Do(UIApplication ui) => Analyses.Show(ui, Shown.Movement); }
-[Transaction(TransactionMode.Manual)] public sealed class ShowNothing : AnalysisCommand { internal override void Do(UIApplication ui) => Analyses.Show(ui, null); }
 
 /// <summary>Reads the model into the window when Revit is free: after it opens, and on "Reload from Revit".</summary>
 internal sealed class ReadHandler : IExternalEventHandler

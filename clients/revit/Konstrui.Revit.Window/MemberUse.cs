@@ -6,18 +6,19 @@ using Konstrui.Scene;
 namespace Konstrui.Revit.Window;
 
 /// <summary>
-/// Keeps how each member does as properties of its analytical member, so Revit's own schedules, tags and view filters
+/// Keeps the utilisation of each member as properties of its analytical member, so Revit's own schedules, tags and view filters
 /// can use it, and makes a schedule and a coloured 3D view to begin with. They are Revit's like any other: they go on
 /// sheets, can be changed, and are left alone once made. Nothing is written on the real beams and columns.
 /// </summary>
 internal static class MemberUse
 {
-    public const string View = "Konstrui - how hard members work", Schedule = "Konstrui - member checks";
+    public const string View = "Konstrui - utilisation", Schedule = "Konstrui - member checks";
+    private const string ViewBefore = "Konstrui - how hard members work";
     private static readonly (string Name, ForgeTypeId Type, Guid Id, string About)[] Wanted =
     {
         ("Konstrui member", SpecTypeId.String.Text, new("7B0A4C1E-52D3-4B0B-9A54-0D1C51F0A101"), "The mark of the beam, column or brace, as the analysis names it."),
-        ("Konstrui use %", SpecTypeId.Number, new("7B0A4C1E-52D3-4B0B-9A54-0D1C51F0A102"), "The part of its hardest check that is used up. Over 100 does not pass."),
-        ("Konstrui check", SpecTypeId.String.Text, new("7B0A4C1E-52D3-4B0B-9A54-0D1C51F0A103"), "The check that is hardest on it, or why it was not checked."),
+        ("Konstrui utilisation %", SpecTypeId.Number, new("7B0A4C1E-52D3-4B0B-9A54-0D1C51F0A102"), "The part of its hardest check that is used up. Over 100 does not pass."),
+        ("Konstrui governing check", SpecTypeId.String.Text, new("7B0A4C1E-52D3-4B0B-9A54-0D1C51F0A103"), "The check that is hardest on it, or why it was not checked."),
         ("Konstrui combination", SpecTypeId.String.Text, new("7B0A4C1E-52D3-4B0B-9A54-0D1C51F0A104"), "The load combination that check is under."),
     };
 
@@ -42,7 +43,7 @@ internal static class MemberUse
         }
         // Made once. From then on they are the user's.
         if (!Has<ViewSchedule>(doc, Schedule)) MakeSchedule(doc);
-        if (!Has<View3D>(doc, View)) MakeView(doc);
+        if (!Has<View3D>(doc, View) && !Has<View3D>(doc, ViewBefore)) MakeView(doc);
         return left;
     }
 
@@ -95,11 +96,11 @@ internal static class MemberUse
         }
         Add(Of(doc, 0), "Member", 28);
         Add(new ElementId(BuiltInParameter.ANALYTICAL_MEMBER_SECTION_TYPE), "Section", 38);
-        var use = Add(Of(doc, 1), "Used, %", 18)!;
+        var use = Add(Of(doc, 1), "Utilisation, %", 24)!;
         use.HorizontalAlignment = ScheduleHorizontalAlignment.Right;
         use.SetFormatOptions(new FormatOptions(UnitTypeId.Fixed) { Accuracy = 0.1 });
-        Add(Of(doc, 2), "Hardest check", 105);
-        Add(Of(doc, 3), "Under", 60);
+        Add(Of(doc, 2), "Governing check", 105);
+        Add(Of(doc, 3), "Combination", 60);
         d.AddSortGroupField(new ScheduleSortGroupField(use.FieldId, ScheduleSortOrder.Descending));
         d.AddSortGroupField(new ScheduleSortGroupField(d.GetField(0).FieldId, ScheduleSortOrder.Ascending));
     }
