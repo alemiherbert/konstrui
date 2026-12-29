@@ -17,7 +17,7 @@ public static class FrameReports
         ForcesUnder All(UnderKind kind, long element, string name, Func<int, float[]> rows, float[] reactions, double[]? moves = null)
         {
             var along = new float[count][];
-            Parallel.For(0, count, m => along[m] = rows(m));
+            Parallel.For(0, count, m => along[m] = r.Structure.InWall[m] ? Array.Empty<float>() : rows(m)); // what a beam in a wall carries is the wall's own business
             return new(element, name, false, along) { Kind = kind, Reactions = reactions, Drift = moves == null ? Array.Empty<float>() : r.DriftOf(moves).SelectMany(d => new[] { (float)d.Move, (float)d.Height }).ToArray() };
         }
 
@@ -103,8 +103,9 @@ public static class FrameReports
         if (r.WorstDrift is { Move: > 1e-6 } d) yield return N($"Storey drift up to h / {d.Height / d.Move:N0}, in the storey below level {d.Level:0.0##} m, under {d.Under}. Limit h / {set.DriftLimit:0}.");
         if (r.Members.Where(m => m.Sags != null).MaxBy(m => m.Sags!.Value.Down / m.Sags!.Value.Length) is { Sags: var (down, length) } b && r.Loaded)
             yield return N($"Largest total deflection: {r.NameOf(b)}, {down * 1000:0} mm in {length:0.#} m (L / {length / down:N0}), under dead and live load without factors.{(set.TotalDeflection > 0 ? "" : " Only the live part is checked.")}");
-        if (r.SwayFactor is { } f) yield return f >= 10 ? N($"Critical load factor for sway {f:0.#}, above 10: second-order effects are small (EN 1993-1-1, 5.2.1).")
-            : N($"Critical load factor for sway {f:0.#}, below 10: second-order effects matter (EN 1993-1-1, 5.2.1){(set.SecondOrder ? " and are included" : ", but the analysis is first order")}.");
+        var rule = r.Structure.Input.Members.Any(m => r.Structure.Input.Materials[m.Material].Steel) ? "EN 1993-1-1, 5.2.1" : "as EN 1992-1-1, 5.8.2";
+        if (r.SwayFactor is { } f) yield return f >= 10 ? N($"Critical load factor for sway {f:0.#}, above 10: second-order effects are small ({rule}).")
+            : N($"Critical load factor for sway {f:0.#}, below 10: second-order effects matter ({rule}){(set.SecondOrder ? " and are included" : ", but the analysis is first order")}.");
         if (r.Shapes.FirstOrDefault(s => s.Kind == ShapeKind.Mode) is { } m) yield return N($"First natural period {m.Period:0.00} s.");
         if (r.Feet.Down > 0) yield return N($"Column base reactions up to {r.Feet.Down:N0} kN{(r.Feet.Up > 1 ? N($", with uplift up to {r.Feet.Up:N0} kN") : "")}.");
     }

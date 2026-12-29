@@ -85,6 +85,18 @@ public class DrawingTests
         Assert.Contains(d.Layers, l => l.Lines);
     }
 
+    /// <summary>A core wall carries many times what a beam does. On one scale there would be nothing left of the beam's diagram.</summary>
+    [Fact]
+    public void Walls_have_a_scale_of_their_own_and_the_legend_says_so()
+    {
+        var frame = Frame with { Members = Frame.Members.Select((m, i) => i == 1 ? m with { Role = MemberRole.Wall } : m).ToArray() };
+        var under = Under(t => 400 * t * (1 - t));
+        for (var r = 0; r < under.Along[1].Length; r += ForcesUnder.Numbers) under.Along[1][r + 5] = 20_000;
+        var d = Drawing.Of(frame, Report(under), under, Shown.Bending, new(false, 1, null));
+        Assert.InRange(3 - Corners(d.Layers.Single(l => !l.Lines)).Where(p => p.X > 1).Min(p => p.Z), 0.5, 2.5); // the beam's is as deep as without the wall
+        Assert.Equal(new[] { "Up to 100 kNm", "Walls up to 20,000 kNm, on a scale of their own" }, d.Legend.Select(l => l.Words));
+    }
+
     /// <summary>From one side of the member to the other the diagram goes through the line itself, not across in a bow.</summary>
     [Fact]
     public void A_force_that_changes_sign_crosses_the_member_where_it_is_nothing()
@@ -146,7 +158,7 @@ public class DrawingTests
     public void Results_can_be_drawn_where_the_real_members_are()
     {
         var under = Under(t => 400 * t * (1 - t), moves: t => new(0, 0, -0.02 * Math.Sin(Math.PI * t)));
-        foreach (var what in new[] { Shown.Status, Shown.Bending, Shown.Deflection })
+        foreach (var what in new[] { Shown.Status, Shown.Deflection })
         {
             Drawing At(Func<int, Point3>? place) => Drawing.Of(Frame, Report(under), under, what, new(false, 1, null), null, place);
             var (line, real) = (At(null), At(m => m == 0 ? new(0, 0, -0.34) : default));
@@ -155,11 +167,36 @@ public class DrawingTests
                 var moved = Corners(line.Layers[l]).Zip(Corners(real.Layers[l])).Select(p => p.Second - p.First).ToArray();
                 Assert.All(moved, d => Assert.True(d.Length < 1e-5 || (d - new Point3(0, 0, -0.34)).Length < 1e-5));
                 Assert.Contains(moved, d => d.Length > 0.3);
-                if (what != Shown.Bending) Assert.Contains(moved, d => d.Length < 1e-5); // the others stay; only the beam has a diagram
+                Assert.Contains(moved, d => d.Length < 1e-5); // the others stay
             }
             double Highest(Drawing d) => d.Labels.Where(x => Math.Abs(x.At.X - 4) < 0.01).Max(x => x.At.Z); // the beam's, in its middle
             Assert.Equal(Highest(line) - 0.34, Highest(real), 1e-5);
         }
+    }
+
+    /// <summary>A concrete beam is so deep that a diagram from its middle would be inside it.</summary>
+    [Fact]
+    public void Among_real_members_a_diagram_starts_at_their_face()
+    {
+        var under = Under(t => 400 * t * (1 - t) - 40); // hogs at its ends, sags between
+        Drawing At(Func<int, Point3>? place) => Drawing.Of(Frame, Report(under), under, Shown.Bending, new(false, 1, null), null, place);
+        double[] Heights(Drawing d) => Corners(d.Layers.Single(l => !l.Lines)).Select(p => p.Z - 3).ToArray();
+        var (line, real) = (Heights(At(null)), Heights(At(_ => default)));
+        var half = Buildings.Secondary.Depth / 2;
+        Assert.Contains(line, z => Math.Abs(z) < 0.01);
+        Assert.All(real, z => Assert.True(Math.Abs(z) >= half)); // none of it inside
+        Assert.Equal(line.Min() - half, real.Min(), 0.01);
+        Assert.Equal(line.Max() + half, real.Max(), 0.01);
+    }
+
+    /// <summary>A beam inside a wall has nothing of its own to tell. It must not stay behind when the building moves.</summary>
+    [Fact]
+    public void What_has_no_movement_of_its_own_is_not_drawn_standing_still()
+    {
+        var under = Under(_ => 0, moves: t => new(0, 0, -0.02 * Math.Sin(Math.PI * t)), kind: UnderKind.Serviceability);
+        var without = under with { Along = under.Along.Select((a, i) => i == 1 ? Array.Empty<float>() : a).ToArray() };
+        Assert.True(Draw(Shown.Deflection, without).Layers.Sum(l => l.Indices.Length) < Draw(Shown.Deflection, under).Layers.Sum(l => l.Indices.Length));
+        Assert.DoesNotContain(Corners(Draw(Shown.Deflection, without).Layers.Single(l => l.Moves != null)), p => Math.Abs(p.X) < 0.2 && p.Z is > 0.5 and < 2.5 && Math.Abs(p.Z - 3.0 / 8 * p.X) > 0.4);
     }
 
     [Fact]

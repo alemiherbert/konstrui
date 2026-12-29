@@ -31,7 +31,8 @@ public enum SectionShape : byte
     Rod,
 }
 
-public enum MemberRole : byte { Other, Beam, Column, Brace }
+/// <summary>A wall is one upright member with the wall's length as its depth.</summary>
+public enum MemberRole : byte { Other, Beam, Column, Brace, Wall }
 
 /// <summary>Directions a member's end is free in, or a support holds: movement along x, y, z and turning about them.</summary>
 [Flags]
@@ -45,7 +46,12 @@ public sealed record FrameSection(string Name, SectionShape Shape, double Depth,
     double Area = 0, double Strong = 0, double Weak = 0, double Torsion = 0);
 
 /// <summary>A material: E and yield strength in MPa (yield 0 when not known), density in kg/m³.</summary>
-public sealed record FrameMaterial(string Name, bool Steel, double E, double Poisson, double Density, double Yield);
+public sealed record FrameMaterial(string Name, bool Steel, double E, double Poisson, double Density, double Yield)
+{
+    public bool Concrete { get; init; }
+    /// <summary>The strength of a concrete cylinder, MPa: the first number of C40/50. 0 when not known.</summary>
+    public double Cylinder { get; init; }
+}
 
 /// <summary>One member of the analytical model. <paramref name="Web"/> is the direction its depth runs in; the ends' free directions are in its own axes (x along it). <paramref name="Physical"/> is the real beam or column it stands for, or 0.</summary>
 public sealed record FrameMember(long Element, string Name, MemberRole Role, int Section, int Material, Point3 Start, Point3 End, Point3 Web, Directions StartFree = 0, Directions EndFree = 0, long Physical = 0);
@@ -54,7 +60,13 @@ public sealed record FrameMember(long Element, string Name, MemberRole Role, int
 /// A floor, roof or wall panel: its outline, then any openings, and its own weight in kN/m². The span is the
 /// way a one-way slab carries its load, when Revit says (a metal deck has a direction); zero when not known.
 /// </summary>
-public sealed record FrameFloor(long Element, string Name, IReadOnlyList<Point3[]> Loops, double Weight, Point3 Span = default);
+public sealed record FrameFloor(long Element, string Name, IReadOnlyList<Point3[]> Loops, double Weight, Point3 Span = default)
+{
+    /// <summary>The slab carries to the beams all round it, not one way.</summary>
+    public bool TwoWay { get; init; }
+    /// <summary>A wall that stands in the frame as a member as well, with its weight there. Here it only takes what is drawn on it.</summary>
+    public bool Stiffens { get; init; }
+}
 
 /// <summary>A support drawn in Revit, and what it holds (in the building's directions).</summary>
 public sealed record FrameSupport(Point3 At, Directions Held);
@@ -108,6 +120,8 @@ public sealed record AnalysisSettings
     public double TotalDeflection { get; init; }
     /// <summary>A storey's drift may be its height over this.</summary>
     public double DriftLimit { get; init; } = 300;
+    /// <summary>The share of its uncracked stiffness that concrete is taken to have, for cracking and creep.</summary>
+    public double ConcreteStiffness { get; init; } = 0.5;
     /// <summary>Slabs hold the beams under them sideways.</summary>
     public bool SlabRestrains { get; init; } = true;
 
@@ -119,7 +133,7 @@ public sealed record AnalysisSettings
 
     /// <summary>Whether every value makes sense. A count from outside must not keep the engine busy for ever.</summary>
     public bool IsSound => JoinWithin is >= 0.001 and <= 0.5 && Imperfection is >= 50 and <= 10_000 && Iterations is >= 1 and <= 1000 && Tolerance is >= 1e-12 and <= 0.1 && Modes is >= 1 and <= 100
-        && LiveInMass is >= 0 and <= 1 && LiveDeflection is >= 50 and <= 10_000 && (TotalDeflection == 0 || TotalDeflection is >= 50 and <= 10_000) && DriftLimit is >= 50 and <= 10_000 && Warning is >= 0.1 and <= 1;
+        && LiveInMass is >= 0 and <= 1 && LiveDeflection is >= 50 and <= 10_000 && (TotalDeflection == 0 || TotalDeflection is >= 50 and <= 10_000) && DriftLimit is >= 50 and <= 10_000 && Warning is >= 0.1 and <= 1 && ConcreteStiffness is >= 0.1 and <= 1;
 
     /// <summary>As text, to keep in a file.</summary>
     public string Write() => JsonSerializer.Serialize(this, AsText);

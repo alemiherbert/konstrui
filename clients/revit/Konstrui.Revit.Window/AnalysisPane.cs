@@ -479,7 +479,7 @@ internal sealed class AnalysisPane : UserControl
             return new(name, m.Length, double.IsNaN(worst) ? "\u2013" : Percent(worst), double.IsNaN(worst) ? _look.Soft : _look.For(worst, Warning), _look.Ink, m);
         }
         var kinds = new List<Kind> { Of(Every, all), Of($"Utilisation over {Warning * 100:0.#}%", all.Where(i => report.Members[i].Use >= Warning)) };
-        foreach (var (name, role) in new[] { ("Beams", MemberRole.Beam), ("Columns", MemberRole.Column), ("Braces", MemberRole.Brace), ("Other members", MemberRole.Other) })
+        foreach (var (name, role) in new[] { ("Beams", MemberRole.Beam), ("Columns", MemberRole.Column), ("Walls", MemberRole.Wall), ("Braces", MemberRole.Brace), ("Other members", MemberRole.Other) })
             if (all.Where(i => frame.Members[i].Role == role).ToArray() is { Length: > 0 } of) kinds.Add(Of(name, of));
         _filters.ItemsSource = kinds;
         _filters.SelectedItem = kinds.FirstOrDefault(k => k.Name == was) ?? kinds[0];

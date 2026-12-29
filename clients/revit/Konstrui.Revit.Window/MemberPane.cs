@@ -216,7 +216,7 @@ internal sealed class MemberPane : UserControl
         }
         var (m, checks) = (frame.Members[_member], report.Members[_member]);
         _title.Inlines.Add(new Bold(new Run(m.Name)));
-        _title.Inlines.Add(new Run($"  {m.Role switch { MemberRole.Column => "Column", MemberRole.Beam => "Beam", MemberRole.Brace => "Brace", _ => "Member" }}, {(m.End - m.Start).Length.ToString("0.0#", CultureInfo.CurrentCulture)} m  ") { Foreground = _look.Soft });
+        _title.Inlines.Add(new Run($"  {m.Role switch { MemberRole.Column => "Column", MemberRole.Beam => "Beam", MemberRole.Brace => "Brace", MemberRole.Wall => "Wall", _ => "Member" }}, {(m.End - m.Start).Length.ToString("0.0#", CultureInfo.CurrentCulture)} m  ") { Foreground = _look.Soft });
         _title.Inlines.Add(checks.Checked ? new Run(AnalysisPane.Percent(checks.Use)) { Foreground = _look.For(checks.Use, Warning), FontWeight = FontWeights.SemiBold } : new Run($"Not checked: {checks.NotChecked}") { Foreground = _look.Soft });
         Opacity = _state!.Stage == Stage.OutOfDate ? 0.55 : 1;
 

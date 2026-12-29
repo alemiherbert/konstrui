@@ -181,7 +181,7 @@ public static class ViewerWire
         foreach (var x in f.Materials)
         {
             WriteText(s, x.Name);
-            WriteArray(s, new[] { x.Steel ? 1.0 : 0, x.E, x.Poisson, x.Density, x.Yield });
+            WriteArray(s, new[] { x.Steel ? 1.0 : 0, x.E, x.Poisson, x.Density, x.Yield, x.Concrete ? 1 : 0, x.Cylinder });
         }
         WriteLong(s, f.Members.Count);
         foreach (var x in f.Members)
@@ -195,7 +195,7 @@ public static class ViewerWire
         {
             WriteText(s, x.Name);
             WriteLong(s, x.Element);
-            WriteArray(s, new[] { x.Weight, x.Span.X, x.Span.Y, x.Span.Z });
+            WriteArray(s, new[] { x.Weight, x.Span.X, x.Span.Y, x.Span.Z, x.TwoWay ? 1 : 0, x.Stiffens ? 1 : 0 });
             WriteLong(s, x.Loops.Count);
             foreach (var l in x.Loops) WriteArray(s, l);
         }
@@ -211,7 +211,7 @@ public static class ViewerWire
         foreach (var x in f.Problems) WriteText(s, x);
         WriteLoading(s, new FrameLoadings(f.Cases, f.Loads, f.Combinations));
         var set = f.Settings;
-        WriteArray(s, new[] { set.JoinWithin, set.RigidFloors ? 1 : 0, set.SecondOrder ? 1 : 0, set.Imperfection, set.Iterations, set.Tolerance, set.Modes, set.LiveInMass, set.LiveDeflection, set.TotalDeflection, set.DriftLimit, set.SlabRestrains ? 1 : 0 });
+        WriteArray(s, new[] { set.JoinWithin, set.RigidFloors ? 1 : 0, set.SecondOrder ? 1 : 0, set.Imperfection, set.Iterations, set.Tolerance, set.Modes, set.LiveInMass, set.LiveDeflection, set.TotalDeflection, set.DriftLimit, set.SlabRestrains ? 1 : 0, set.ConcreteStiffness });
     }
 
     /// <summary>Load cases, loads and combinations: part of a frame, and what the window asks Revit to draw.</summary>
@@ -293,7 +293,7 @@ public static class ViewerWire
         static Directions Free(long v) => v is >= 0 and <= (long)Directions.All ? (Directions)v : throw new InvalidDataException($"{v} are no directions.");
 
         var sections = Many(() => { var name = ReadText(s); var v = Numbers(10); return new FrameSection(name, Known<SectionShape>(v[0]), v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9]); });
-        var materials = Many(() => { var name = ReadText(s); var v = Numbers(5); return new FrameMaterial(name, v[0] != 0, v[1], v[2], v[3], v[4]); });
+        var materials = Many(() => { var name = ReadText(s); var v = Numbers(7); return new FrameMaterial(name, v[0] != 0, v[1], v[2], v[3], v[4]) { Concrete = v[5] != 0, Cylinder = v[6] }; });
         var members = Many(() =>
         {
             var name = ReadText(s);
@@ -302,12 +302,12 @@ public static class ViewerWire
             if (v[2] < 0 || v[2] >= sections.Count || v[3] < 0 || v[3] >= materials.Count) throw new InvalidDataException("A member of no known section or material.");
             return new FrameMember(v[0], name, Known<MemberRole>(v[1]), (int)v[2], (int)v[3], p[0], p[1], p[2], Free(v[4]), Free(v[5]), v[6]);
         });
-        var floors = Many(() => { var name = ReadText(s); var id = ReadLong(s); var v = Numbers(4); return new FrameFloor(id, name, Many(() => Points()), v[0], new(v[1], v[2], v[3])); });
+        var floors = Many(() => { var name = ReadText(s); var id = ReadLong(s); var v = Numbers(6); return new FrameFloor(id, name, Many(() => Points()), v[0], new(v[1], v[2], v[3])) { TwoWay = v[4] != 0, Stiffens = v[5] != 0 }; });
         var supports = Many(() => { var at = Points(1)[0]; return new FrameSupport(at, Free(ReadLong(s))); });
         List<string> notes = Many(() => ReadText(s)), problems = Many(() => ReadText(s));
         var loading = ReadLoading(s);
-        var set = Numbers(12);
-        var settings = new AnalysisSettings { JoinWithin = set[0], RigidFloors = set[1] != 0, SecondOrder = set[2] != 0, Imperfection = set[3], Iterations = (int)Math.Clamp(set[4], 0, 1e6), Tolerance = set[5], Modes = (int)Math.Clamp(set[6], 0, 1e6), LiveInMass = set[7], LiveDeflection = set[8], TotalDeflection = set[9], DriftLimit = set[10], SlabRestrains = set[11] != 0 };
+        var set = Numbers(13);
+        var settings = new AnalysisSettings { JoinWithin = set[0], RigidFloors = set[1] != 0, SecondOrder = set[2] != 0, Imperfection = set[3], Iterations = (int)Math.Clamp(set[4], 0, 1e6), Tolerance = set[5], Modes = (int)Math.Clamp(set[6], 0, 1e6), LiveInMass = set[7], LiveDeflection = set[8], TotalDeflection = set[9], DriftLimit = set[10], SlabRestrains = set[11] != 0, ConcreteStiffness = set[12] };
         if (!settings.IsSound) throw new InvalidDataException("Settings that make no sense.");
         return new FrameInput(members, sections, materials, floors, supports, notes)
         {

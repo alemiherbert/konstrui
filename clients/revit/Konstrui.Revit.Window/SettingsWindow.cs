@@ -29,6 +29,7 @@ internal sealed class SettingsWindow : System.Windows.Window
     {
         Number("General", "Joint merge tolerance", "mm", "Member ends closer than this count as one joint.", s => s.JoinWithin * 1000, (s, v) => s with { JoinWithin = v / 1000 }),
         Tick("General", "Rigid floor diaphragms", "Level floors keep their shape in plan and tie the columns together.", s => s.RigidFloors, (s, v) => s with { RigidFloors = v }),
+        Number("General", "Concrete stiffness", "%", "Of the uncracked section, for cracking and creep. 100% is uncracked, 50% is usual for sway and drift.", s => s.ConcreteStiffness * 100, (s, v) => s with { ConcreteStiffness = v / 100 }),
         Choice("General", "Results after model change", "Running again by itself suits small models.", s => s.RunAfterChange, (s, v) => s with { RunAfterChange = v }, "Run again automatically", "Mark out of date"),
 
         Choice("Second-order effects", "Analysis theory", "Used for strength combinations. Load cases and serviceability are always first order.", s => s.SecondOrder, (s, v) => s with { SecondOrder = v }, "P-Delta", "First order (linear)"),
