@@ -10,15 +10,11 @@ public sealed record DrawnFrame(DisplayMesh Mesh, IReadOnlyList<ShapeSetInput> S
 /// <summary>Draws analysed members with their real cross-sections, so they bend with the frame and can be coloured by how hard they work.</summary>
 public static class FrameDrawing
 {
-    private const double Tenth = 0.1;
-
     /// <summary>Grey for a member that was not checked, then a colour for each tenth of a check used up, and red for more than all of it.</summary>
-    public static ColorMap UseColours { get; } = new(0, 1.2,
-        new(150, 150, 150), new(49, 104, 189), new(58, 141, 200), new(72, 176, 190), new(88, 190, 150), new(110, 196, 105),
-        new(160, 205, 80), new(205, 210, 70), new(240, 205, 60), new(246, 170, 50), new(240, 130, 40), new(214, 40, 40));
+    public static ColorMap UseColours => ColorMap.Utilisation;
 
     /// <summary>The value that stands for a part of a check on <see cref="UseColours"/>.</summary>
-    internal static double Shade(double? use) => use is not { } part ? 0.5 * Tenth : part > 1 ? 1.15 : Tenth + Math.Clamp(part, 0, 0.9999);
+    internal static double Shade(double? use) => ColorMap.Shade(use);
 
     public static DrawnFrame Of(FrameResults r)
     {
@@ -35,25 +31,6 @@ public static class FrameDrawing
         return new(mesh, sets, names);
     }
 
-    /// <summary>A section's outline as pairs of y and z, and the corners that close its ends, four at a time.</summary>
-    private static ((double Y, double Z)[] Corners, int[] Ends) Outline(FrameSection s, SectionValues v)
-    {
-        double h = s.Depth / 2, b = s.Width / 2, w = s.Web / 2, f = h - s.Flange;
-        switch (s.Shape)
-        {
-            case SectionShape.I:
-                return (new[] { (-b, -h), (b, -h), (b, -f), (w, -f), (w, f), (b, f), (b, h), (-b, h), (-b, f), (-w, f), (-w, -f), (-b, -f) }, new[] { 0, 1, 2, 11, 10, 3, 4, 9, 8, 5, 6, 7 });
-            case SectionShape.Pipe or SectionShape.Rod:
-                const int sides = 12;
-                return (Enumerable.Range(0, sides).Select(i => (h * Math.Cos(2 * Math.PI * i / sides), h * Math.Sin(2 * Math.PI * i / sides))).ToArray(), new[] { 0, 1, 2, 3, 0, 3, 4, 5, 0, 5, 6, 7, 0, 7, 8, 9, 0, 9, 10, 11 });
-            case SectionShape.Other:
-                // Its sizes are not known: a box about as big as its stiffness says.
-                (h, b) = (1.2 * Math.Sqrt(v.Iy / v.Area), 1.2 * Math.Sqrt(v.Iz / v.Area));
-                break;
-        }
-        return (new[] { (-b, -h), (b, -h), (b, h), (-b, h) }, new[] { 0, 1, 2, 3 });
-    }
-
     /// <summary>The corners of every member: a ring at each of its nodes, square to it.</summary>
     private static IEnumerable<(int Member, int Node, int Before, int After, (double Y, double Z)[] Corners)> Rings(FrameStructure s)
     {
@@ -62,7 +39,7 @@ public static class FrameDrawing
             var pieces = s.PiecesOf[m];
             if (pieces.Length == 0) continue;
             var section = s.Input.Members[m].Section;
-            var corners = Outline(s.Input.Sections[section], s.Sections[section]).Corners;
+            var corners = SectionOutline.Of(s.Input.Sections[section]).Corners;
             for (var k = 0; k <= pieces.Length; k++)
                 yield return (m, k == 0 ? s.Pieces[pieces[0]].I : s.Pieces[pieces[k - 1]].J, pieces[Math.Max(k - 1, 0)], pieces[Math.Min(k, pieces.Length - 1)], corners);
         }
@@ -84,7 +61,7 @@ public static class FrameDrawing
                 of.Add(m);
                 mesh.AddNode(of.Count, at.X, at.Y, at.Z);
             }
-            var ends = Outline(s.Input.Sections[s.Input.Members[m].Section], s.Sections[s.Input.Members[m].Section]).Ends;
+            var ends = SectionOutline.Of(s.Input.Sections[s.Input.Members[m].Section]).Ends;
             void Close(int from) { for (var i = 0; i < ends.Length; i += 4) mesh.AddFace(m, from + ends[i], from + ends[i + 1], from + ends[i + 2], from + ends[i + 3]); }
             if (m != last) Close(first);
             else

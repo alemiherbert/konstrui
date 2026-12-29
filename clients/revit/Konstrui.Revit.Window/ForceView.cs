@@ -6,26 +6,20 @@ namespace Konstrui.Revit.Window;
 
 /// <summary>
 /// Has Revit draw the results in one of its own views, with its own analysis display: diagrams on the members, and
-/// a legend. That display is Revit's scratch paper. It changes nothing in the file, leaves no step to undo, and is
+/// a legend. This is what goes on paper; <see cref="FastView"/> is what is quick on the screen. That display is Revit's scratch paper. It changes nothing in the file, leaves no step to undo, and is
 /// gone when it is cleared or the file is closed. Only the looks it uses are kept in the file, made once.
 /// </summary>
 internal static class ForceView
 {
-    private const string Diagram = "Konstrui diagram", Marks = "Konstrui utilisation", Arrows = "Konstrui reactions";
+    private const string Diagram = "Konstrui diagram", Marks = "Konstrui utilisation", Arrows = "Konstrui reactions", Text = "Konstrui values", Fine = "Konstrui small values";
     private const string MarksBefore = "Konstrui use of members";
     private const double Feet = 1 / 0.3048;
 
     /// <summary>Whether Revit can draw results in this kind of view.</summary>
     public static bool Suits(View? v) => v is { IsTemplate: false } and (View3D { IsPerspective: false } or ViewPlan or ViewSection);
 
-    /// <summary>How to draw it.</summary>
-    /// <param name="Numbers">With the largest value written at each member.</param>
-    /// <param name="Scale">How large diagrams are: 1 is the usual size.</param>
-    /// <param name="Only">The members to mark by utilisation, or null for all.</param>
-    public readonly record struct How(bool Numbers, double Scale, IReadOnlyCollection<int>? Only);
-
     /// <summary>Draws one thing under one load. Not inside a transaction. Returns what is worth saying about it.</summary>
-    public static string Show(View view, FrameInput frame, FrameReport report, ForcesUnder under, Shown what, How how)
+    public static string Show(View view, FrameInput frame, FrameReport report, ForcesUnder under, Shown what, Drawing.How how)
     {
         if (!HasLook(view.Document, what)) MakeLooks(view.Document, frame.Settings.Warning);
         return Draw(view, frame, report, under, what, how, StyleOf(view.Document, what)!);
@@ -35,31 +29,67 @@ internal static class ForceView
     public static bool HasLook(Document doc, Shown what) => StyleOf(doc, what) != null;
 
     /// <summary>The same, unasked, after an undo or a redo: it must not touch the file, or Revit would forget what there is to redo. False when it cannot be done without.</summary>
-    public static bool ShowAgain(View view, FrameInput frame, FrameReport report, ForcesUnder under, Shown what, How how)
+    public static bool ShowAgain(View view, FrameInput frame, FrameReport report, ForcesUnder under, Shown what, Drawing.How how)
     {
         if (StyleOf(view.Document, what) is not { } style) { Clear(view); return false; }
         Draw(view, frame, report, under, what, how, style);
         return true;
     }
 
-    private static string Draw(View view, FrameInput frame, FrameReport report, ForcesUnder under, Shown what, How how, ElementId style)
+    /// <summary>Whether the file has the look that values are written with beside the fast drawing.</summary>
+    public static bool HasText(Document doc) => TextStyle(doc, Text) != null && TextStyle(doc, Fine) != null;
+
+    private static ElementId? TextStyle(Document doc, string name) => AnalysisDisplayStyle.FindByName(doc, name) is { } id && id != ElementId.InvalidElementId ? id : null;
+
+    /// <summary>Writes values at their places and draws nothing else: the graphics card has no letters. False when the file lacks the look for it and may not be given it now.</summary>
+    public static bool Write(View view, IReadOnlyList<(Point3 At, double Value)> labels, Shown what, bool mayMake)
+    {
+        var doc = view.Document;
+        if (!HasText(doc))
+        {
+            if (!mayMake) return false;
+            using var t = new Transaction(doc, "Konstrui: look of values in views");
+            t.Start();
+            // Whole numbers, and tenths where all of them are small.
+            foreach (var (name, step) in new[] { (Text, 1.0), (Fine, 0.1) })
+                if (TextStyle(doc, name) == null) AnalysisDisplayStyle.CreateAnalysisDisplayStyle(doc, name, new AnalysisDisplayMarkersAndTextSettings { MarkerType = AnalysisDisplayStyleMarkerType.Circle, MarkerSize = 0.4 / 304.8, Rounding = step, TextLabelType = AnalysisDisplayStyleMarkerTextLabelType.ShowAll },
+                    new AnalysisDisplayColorSettings { MinColor = new Color(40, 40, 40), MaxColor = new Color(40, 40, 40) }, new AnalysisDisplayLegendSettings { ShowLegend = false, NumberOfSteps = 0, Rounding = step });
+            if (t.Commit() != TransactionStatus.Committed) throw new InvalidOperationException("Revit did not take the look of the values.");
+        }
+        var field = FieldOf(view);
+        var schema = new AnalysisResultSchema(ShownValues.Name(what), "") { AnalysisDisplayStyleId = TextStyle(doc, labels.Count > 0 && Math.Abs(labels[0].Value) < 20 ? Fine : Text)! };
+        schema.SetUnits(new List<string> { ShownValues.Unit(what) }, new List<double> { 1 });
+        var result = field.RegisterResult(schema);
+        if (labels.Count > 0) field.UpdateSpatialFieldPrimitive(field.AddSpatialFieldPrimitive(), new FieldDomainPointsByXYZ(labels.Select(l => new XYZ(l.At.X * Feet, l.At.Y * Feet, l.At.Z * Feet)).ToList()),
+            new FieldValues(labels.Select(l => new ValueAtPoint(new List<double> { Math.Round(l.Value, 1) })).ToList()), result);
+        return true;
+    }
+
+    /// <summary>The view's own scratch paper, empty.</summary>
+    private static SpatialFieldManager FieldOf(View view)
     {
         var field = SpatialFieldManager.GetSpatialFieldManager(view);
         if (field != null && field.NumberOfMeasurements != 1) throw new InvalidOperationException("Another program's results are on show in this view. Clear them there first.");
         field ??= SpatialFieldManager.CreateSpatialFieldManager(view, 1);
         field.Clear();
         field.SetMeasurementNames(new List<string> { "Konstrui" });
-        var about = what == Shown.Utilisation ? "Hardest check of all strength and serviceability combinations" : $"{under.Name}{(under.WithOwnWeight && under.Element != 0 ? " with self-weight" : "")}";
+        return field;
+    }
+
+    private static string Draw(View view, FrameInput frame, FrameReport report, ForcesUnder under, Shown what, Drawing.How how, ElementId style)
+    {
+        var field = FieldOf(view);
+        var about = ShownValues.IsDesign(what) ? "Hardest check of all strength and serviceability combinations" : $"{under.Name}{(under.WithOwnWeight && under.Element != 0 ? " with self-weight" : "")}";
         var schema = new AnalysisResultSchema(what == Shown.Axial ? "Axial force, tension positive" : ShownValues.Name(what), about) { AnalysisDisplayStyleId = style };
         schema.SetUnits(new List<string> { ShownValues.Unit(what) }, new List<double> { 1 });
-        var drawn = what switch { Shown.Utilisation => Use(field, frame, report, schema, how), Shown.Reactions => Reactions(field, report, under, schema), _ => Diagrams(field, frame, under, what, schema, how) };
+        var drawn = what switch { Shown.Utilisation or Shown.Status => Use(field, frame, report, schema, how), Shown.Reactions => Reactions(field, report, under, schema), _ => Diagrams(field, frame, under, what, schema, how) };
         RenewLegend(view.Document);
-        return drawn == 0 ? $"There is no {ShownValues.Name(what).ToLowerInvariant()} to show{(what == Shown.Utilisation ? "" : $" under {under.Name}")}." : "";
+        return drawn == 0 ? $"There is no {ShownValues.Name(what).ToLowerInvariant()} to show{(ShownValues.IsDesign(what) ? "" : $" under {under.Name}")}." : "";
     }
 
     public static void Clear(View view)
     {
-        if (SpatialFieldManager.GetSpatialFieldManager(view) is not { } field) return;
+        if (SpatialFieldManager.GetSpatialFieldManager(view) is not { } field || field.GetRegisteredResults().Count == 0) return;
         field.Clear();
         RenewLegend(view.Document);
     }
@@ -78,7 +108,7 @@ internal static class ForceView
     }
 
     /// <summary>A mark in the middle of every member that was checked, coloured by how much of it is used up, and numbered if asked.</summary>
-    private static int Use(SpatialFieldManager field, FrameInput frame, FrameReport report, AnalysisResultSchema schema, How how)
+    private static int Use(SpatialFieldManager field, FrameInput frame, FrameReport report, AnalysisResultSchema schema, Drawing.How how)
     {
         var points = new List<XYZ>();
         var values = new List<ValueAtPoint>();
@@ -117,7 +147,7 @@ internal static class ForceView
         return points.Count;
     }
 
-    private static int Diagrams(SpatialFieldManager field, FrameInput frame, ForcesUnder under, Shown what, AnalysisResultSchema schema, How how)
+    private static int Diagrams(SpatialFieldManager field, FrameInput frame, ForcesUnder under, Shown what, AnalysisResultSchema schema, Drawing.How how)
     {
         // Drift is told by how columns move sideways, each drawn the way it moves most.
         var ways = new Point3[what == Shown.Drift ? frame.Members.Count : 0];
@@ -177,7 +207,7 @@ internal static class ForceView
         return drawn;
     }
 
-    private static string StyleName(Shown what) => what switch { Shown.Utilisation => Marks, Shown.Reactions => Arrows, _ => Diagram };
+    private static string StyleName(Shown what) => what switch { Shown.Utilisation or Shown.Status => Marks, Shown.Reactions => Arrows, _ => Diagram };
 
     private static ElementId? StyleOf(Document doc, Shown what) => AnalysisDisplayStyle.FindByName(doc, StyleName(what)) is { } id && id != ElementId.InvalidElementId ? id : null;
 

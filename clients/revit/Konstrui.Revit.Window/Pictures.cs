@@ -32,6 +32,8 @@ internal static class Pictures
                 case "drift": Line(Steel, 2, 5, 28, 5, 5, 21, 5, 21, 28); Line(Bad, 3, 5, 28, 13, 5, 29, 5, 21, 28); break;
                 case "clear": Line(Steel, 3, 4, 8, 28, 8); Line(Bad, 3.5, 10, 15, 22, 27); Line(Bad, 3.5, 22, 15, 10, 27); break;
                 case "utilisation": Frame(Bad, Good, Warn); break;
+                case "status": Frame(Good, Good, Good); g.DrawEllipse(new SolidColorBrush(Bad), null, new Point(24, 24), 7, 7); break;
+                case "sections": Frame(Blue, Blue, Warn); Line(Good, 3, 6, 27, 26, 17); break;
                 case "store": Shape(Blue, "M5,4 H24 L28,8 V28 H5 Z", 60); Line(Blue, 2.5, 10, 4, 10, 11); Line(Blue, 2.5, 21, 4, 21, 11); Line(Good, 3.5, 11, 20, 15, 24, 23, 16); break;
                 case "pane": Shape(Steel, "M4,5 H28 V28 H4 Z", 25); Line(Warn, 3.5, 9, 11, 23, 11); Line(Good, 3.5, 9, 17, 19, 17); Line(Good, 3.5, 9, 23, 15, 23); break;
                 case "member": Shape(Bad, "M4,10 Q16,30 28,10 Z"); Line(Steel, 3, 4, 10, 28, 10); Line(Steel, 2.5, 4, 27, 28, 27); Line(Blue, 2, 16, 4, 16, 28); break;

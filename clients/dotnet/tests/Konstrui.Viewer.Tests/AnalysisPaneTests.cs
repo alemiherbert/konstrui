@@ -3,6 +3,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Konstrui.Analysis.Tests;
+using Konstrui.Display;
 using Konstrui.Revit.Window;
 using Konstrui.Scene;
 
@@ -264,6 +265,56 @@ public class AnalysisPaneTests
     });
 
     [Fact]
+    public void Status_and_sections_are_ways_to_look_at_the_design() => OnScreenThread((pane, state, done) =>
+    {
+        var shown = new List<Shown>();
+        pane.ShowAsked += (w, _) => shown.Add(w);
+        state.Analyse(Building);
+        done(Report(i => i == 7 ? 0.95 : 0.4), "");
+        pane.Click("Bending moment");
+        pane.Click("Design");
+        pane.Click("Design status");
+        pane.Filter("Columns");
+        pane.Click("Section sizes");
+        Assert.Equal(new[] { Shown.Bending, Shown.Status, Shown.Status, Shown.Sections }, shown);
+        Assert.Equal("Design", pane.Tab);
+        Assert.EndsWith("%", pane.Rows[0].Use);
+    });
+
+    [Fact]
+    public void Animate_moves_what_can_move() => OnScreenThread((pane, state, done) =>
+    {
+        var shown = new List<(Shown, int, bool)>();
+        pane.ShowAsked += (w, l) => shown.Add((w, l, pane.Animate));
+        state.Analyse(Building);
+        done(Report(_ => 0.4), "");
+        pane.Click("Animate"); // nothing is on show: the deflected shape is what one wants to see
+        pane.Click("Storey drift");
+        pane.Click("Animate");
+        Assert.Equal(new[] { (Shown.Deflection, 3, true), (Shown.Drift, 4, true), (Shown.Drift, 4, false) }, shown);
+        pane.Click("Printable"); // paper stands still
+        pane.Click("Animate");
+        Assert.False(pane.Printable);
+        Assert.True(pane.Animate);
+        pane.Click("Printable");
+        Assert.False(pane.Animate);
+        Assert.True(pane.Printable);
+    });
+
+    [Fact]
+    public void The_legend_says_what_the_colours_are_while_something_is_on_show() => OnScreenThread((pane, state, done) =>
+    {
+        state.Analyse(Building);
+        done(Report(_ => 0.4), "");
+        Assert.Empty(pane.LegendWords);
+        pane.Click("Deflection");
+        pane.Explain(new LegendItem[] { new(new(1, 2, 3), "0"), new(new(4, 5, 6), "20 mm") }, "Magnified 17 times");
+        Assert.Equal(new[] { "0", "20 mm", "Magnified 17 times" }, pane.LegendWords);
+        pane.Click("Deflection");
+        Assert.Empty(pane.LegendWords);
+    });
+
+    [Fact]
     public void The_scale_is_drawn_when_the_slider_comes_to_rest() => OnScreenThread((pane, state, done) =>
     {
         var shown = new List<double>();
@@ -304,17 +355,26 @@ public class AnalysisPaneTests
                 using var o = File.Create(Path.Combine(folder, name + ".png"));
                 new PngBitmapEncoder { Frames = { BitmapFrame.Create(b) } }.Save(o);
             }
+            void Explain(Shown what)
+            {
+                var d = Konstrui.Revit.Window.Drawing.Of(frame, report, report.Forces[pane.Load], what, new(false, 1, null));
+                pane.Explain(d.Legend, d.Magnified > 0 ? $"Magnified {d.Magnified:#,0.##} times" : "");
+            }
             state.Analyse(frame);
             done(report, "");
             pane.Choose(0);
+            pane.Press(Shown.Sections);
+            Explain(Shown.Sections);
             Take(pane, "pane-design", 330, 760);
             pane.Dress(true);
-            pane.Press(Shown.Bending);
-            Take(pane, "pane-bending-dark", 330, 760);
+            pane.Press(Shown.Deflection);
+            Explain(Shown.Deflection);
+            Take(pane, "pane-deflection-dark", 330, 760);
             pane.Dress(false);
             pane.Press(Shown.Reactions);
             Take(pane, "pane-reactions", 330, 760);
             pane.Press(Shown.Drift);
+            Explain(Shown.Drift);
             Take(pane, "pane-drift", 330, 760);
             var member = new MemberPane();
             member.Follow(state);

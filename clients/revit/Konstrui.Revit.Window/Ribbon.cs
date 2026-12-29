@@ -37,10 +37,12 @@ internal static class Ribbon
         const string again = " Press again to take it off the view.";
         var results = application.CreateRibbonPanel(Tab, "Results");
         Stack(results, (Button<ShowBending>("Bending Moment", "Major-axis bending moment, on the tension side, in the view in front." + again), "bending"), (Button<ShowShear>("Shear Force", "Shear along the web, in the view in front." + again), "shear"), (Button<ShowAxial>("Axial Force", "Tension positive and red, compression blue, in the view in front." + again), "axial"));
-        Stack(results, (Button<ShowMovement>("Deflection", "How far everything moves down, under a serviceability combination." + again), "deflection"), (Button<ShowReactions>("Reactions", "What each support carries, in the view and in a list." + again), "reactions"), (Button<ShowDrift>("Storey Drift", "How far columns lean between floors, under the combination that drifts most, with the limit." + again), "drift"));
+        Stack(results, (Button<ShowMovement>("Deflection", "The deflected shape, magnified, under a serviceability combination. Animate in the pane moves it." + again), "deflection"), (Button<ShowReactions>("Reactions", "What each support carries, in the view and in a list." + again), "reactions"), (Button<ShowDrift>("Storey Drift", "How far columns lean between floors, under the combination that drifts most, coloured by how much of the limit they use." + again), "drift"));
         Stack(results, (Button<ShowSideBending>("Minor-Axis Bending", "Bending about the minor axis, in the view in front." + again), "minor"), (Button<ShowNothing>("Clear Results", "Takes the results off the view."), "clear"));
 
-        Large(application.CreateRibbonPanel(Tab, "Design"), Button<ShowUse>("Utilisation", "Marks every member by its hardest check: green, amber near the limit, red over it. The Design tab of the pane shows one kind of member at a time." + again), "utilisation");
+        var design = application.CreateRibbonPanel(Tab, "Design");
+        Large(design, Button<ShowUse>("Utilisation", "Colours every member by how much of its hardest check is used up. The Design tab of the pane shows one kind of member at a time." + again), "utilisation");
+        Stack(design, (Button<ShowStatus>("Design Status", "Colours every member by pass, warning and fail." + again), "status"), (Button<ShowSections>("Section Sizes", "Gives each section a colour of its own, with a legend in the pane." + again), "sections"));
         Large(application.CreateRibbonPanel(Tab, "Report"), Button<KeepCommand>("Store\nResults", "Writes the results into the project: for Revit's Results Explorer, a schedule and a coloured 3D view. One step to undo."), "store");
         Stack(application.CreateRibbonPanel(Tab, "Panels"), (Button<PaneCommand>("Results", "The pane with loads, results and the design of every member, beside Properties."), "pane"), (Button<MemberCommand>("Member Detail", "One member: its forces along it, every check with its clause, and other sections to try and apply."), "member"), (Button<OpenWindowCommand>("3D Viewer", "Konstrui's own 3D window, for what Revit can't show: how the building moves and sways."), "window"));
         Dress();
@@ -77,6 +79,8 @@ public abstract class AnalysisCommand : IExternalCommand
 [Transaction(TransactionMode.Manual)] public sealed class PaneCommand : AnalysisCommand { internal override void Do(UIApplication ui) => Analyses.ShowPane(ui); }
 [Transaction(TransactionMode.Manual)] public sealed class MemberCommand : AnalysisCommand { internal override void Do(UIApplication ui) => Analyses.ShowMember(ui); }
 [Transaction(TransactionMode.Manual)] public sealed class ShowUse : AnalysisCommand { internal override void Do(UIApplication ui) => Analyses.Press(ui, Shown.Utilisation); }
+[Transaction(TransactionMode.Manual)] public sealed class ShowStatus : AnalysisCommand { internal override void Do(UIApplication ui) => Analyses.Press(ui, Shown.Status); }
+[Transaction(TransactionMode.Manual)] public sealed class ShowSections : AnalysisCommand { internal override void Do(UIApplication ui) => Analyses.Press(ui, Shown.Sections); }
 [Transaction(TransactionMode.Manual)] public sealed class ShowBending : AnalysisCommand { internal override void Do(UIApplication ui) => Analyses.Press(ui, Shown.Bending); }
 [Transaction(TransactionMode.Manual)] public sealed class ShowShear : AnalysisCommand { internal override void Do(UIApplication ui) => Analyses.Press(ui, Shown.Shear); }
 [Transaction(TransactionMode.Manual)] public sealed class ShowAxial : AnalysisCommand { internal override void Do(UIApplication ui) => Analyses.Press(ui, Shown.Axial); }

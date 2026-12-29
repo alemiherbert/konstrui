@@ -3,18 +3,21 @@ using Konstrui.Scene;
 namespace Konstrui.Revit.Window;
 
 /// <summary>What of an analysis to show in a Revit view.</summary>
-internal enum Shown { Utilisation, Bending, Shear, Axial, MinorBending, Deflection, Reactions, Drift }
+internal enum Shown { Utilisation, Status, Sections, Bending, Shear, Axial, MinorBending, Deflection, Reactions, Drift }
 
 /// <summary>The numbers behind each drawing, the same for the drawing, the lists and the member's diagrams. Knows nothing of Revit's own types.</summary>
 internal static class ShownValues
 {
     public static string Name(Shown what) => what switch
     {
-        Shown.Utilisation => "Utilisation", Shown.Bending => "Bending moment", Shown.MinorBending => "Minor-axis bending", Shown.Shear => "Shear force", Shown.Axial => "Axial force",
+        Shown.Utilisation => "Utilisation", Shown.Status => "Design status", Shown.Sections => "Section sizes", Shown.Bending => "Bending moment", Shown.MinorBending => "Minor-axis bending", Shown.Shear => "Shear force", Shown.Axial => "Axial force",
         Shown.Deflection => "Deflection", Shown.Reactions => "Reactions", _ => "Storey drift",
     };
 
-    public static string Unit(Shown what) => what switch { Shown.Utilisation => "%", Shown.Bending or Shown.MinorBending => "kNm", Shown.Deflection or Shown.Drift => "mm", _ => "kN" };
+    /// <summary>What belongs to a member's design and not to one load.</summary>
+    public static bool IsDesign(Shown what) => what is Shown.Utilisation or Shown.Status or Shown.Sections;
+
+    public static string Unit(Shown what) => what switch { Shown.Utilisation or Shown.Status => "%", Shown.Sections => "", Shown.Bending or Shown.MinorBending => "kNm", Shown.Deflection or Shown.Drift => "mm", _ => "kN" };
 
     /// <summary>The value at one row of a member's numbers, in the unit it is shown in. Deflection is how far down, whichever way the member lies.</summary>
     public static double At(Shown what, FrameMember member, float[] rows, int row)

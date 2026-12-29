@@ -38,10 +38,10 @@ visible. A write must target only the originating active document.
 Analysis Settings saved in the project. Member Detail with every check and its clause, every size in Revit's catalogues with an estimate, Apply to Model, reactions
 and storey drift.
 
-**3. Next: fast drawing in Revit's views.** Real member shapes, deflected shape and animation, drawn on the graphics card from inside Revit (DirectContext3D).
-It does not print, so sheets stay with Revit's own diagrams, views and schedules.
+**3. Built: fast drawing in Revit's views.** Members in their real shape, coloured by utilisation, status or section; diagrams, arrows, the deflected shape and storey
+drift, still or moving. Drawn on the graphics card from inside Revit (DirectContext3D), with no transaction. It does not print, so **Printable** keeps Revit's own diagrams for sheets.
 
-**4. Then: simulations.** Natural modes, buckling modes, column removal, key elements, load paths, support settlement and wind from any side come first: the
+**4. Next: simulations.** Natural modes, buckling modes, column removal, key elements, load paths, support settlement and wind from any side come first: the
 engine has what they need. After them the response spectrum, time history, blast and impact, construction stages and fire, then pushover and collapse.
 
 **5. Report and detailing.** Sheets and a calculation report. Let engineers choose which combination populates member end
@@ -70,6 +70,10 @@ The analysis contract covers linear, P-Delta, modal and buckling; the rest needs
   Creating its display style does need one, and a transaction after an undo empties the redo list. So a diagram that comes back by itself never creates a style.
   Revit renews the legend only in a transaction. One that is rolled back, after `Regenerate`, does it, takes 0.02 s and leaves the undo and redo lists as they were.
 - A dockable pane can be registered only while no file is open.
+- DirectContext3D draws in 3D views (in perspective as well), plans, sections and elevations. It needs no transaction, shows in exported pictures and not in print or PDF, and has no text.
+  It is not cut by a plan's view range or a section box, so what to leave out is worked out before. A million triangles take seconds to load when each is given as an object, and little when
+  the index buffer is written as plain 16-bit numbers.
+- A real beam hangs under its analytical line, by the slab and half its depth. Where is measured on the family's own geometry, once for all of a type that are justified alike.
 - A pane docked below the views gets no height, whatever minimum it asks for. Its place is an AvalonDock group, whose `DockHeight` can be set. Panes at the sides are given the width they ask for.
 - The first reading of a frame in a fresh Revit takes several times longer than the next (0.48 s, then 0.06 s for 275 members). One slow reading says nothing about the size of a file.
 - `Document.LoadFamilySymbol` takes one size out of a family in the library into a project that has the family. What each column of the type catalogue beside it holds is found by comparing it with a size that is loaded.

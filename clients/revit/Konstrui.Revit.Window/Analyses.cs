@@ -26,8 +26,13 @@ internal static class Analyses
         public readonly Document File = file;
         public readonly AnalysisState State = state;
         /// <summary>What is on show in which view, and under which forces.</summary>
-        public (ElementId View, Shown What, (UnderKind Kind, string Name) Under)? Showing;
+        public (ElementId View, Shown What, (UnderKind Kind, string Name) Under, bool OnPaper)? Showing;
         public readonly Sections Sections = new();
+        public readonly FastView Fast = new();
+        /// <summary>Where the real members are, of the frame they were measured for.</summary>
+        public (FrameInput Frame, Point3[] Of)? Places;
+        /// <summary>What the colours on show are.</summary>
+        public (IReadOnlyList<LegendItem> Items, string Note) Legend = (Array.Empty<LegendItem>(), "");
         public readonly ReadingTime Reading = new();
         public AnalysisRun? Loads;
         /// <summary>How many steps Revit can redo: it forgets them at the next change to the file, also at one of ours.</summary>
@@ -40,6 +45,8 @@ internal static class Analyses
     private static ExternalEvent? _free;
     private static AnalysisPane? _pane;
     private static MemberPane? _member;
+    private static bool _idling;
+    private static AnalysisState? _following;
     private static bool _look, _selecting, _broughtOut;
 
     // ---------- Setting up ----------
@@ -61,7 +68,7 @@ internal static class Analyses
             data.VisibleByDefault = false;
         }));
         Begin(_pane, _member);
-        application.ViewActivated += (_, e) => Guard.Run("view changed", () => Follow(e.Document));
+        application.ViewActivated += (_, e) => Guard.Run("view changed", () => Follow(e.Document, e.CurrentActiveView));
         application.SelectionChanged += (_, e) => Guard.Run("selection", () => Selected(e));
         application.ThemeChanged += (_, _) => Guard.Run("theme", Dress);
         application.ControlledApplication.DocumentChanged += (_, e) => Guard.Run("model changed", () => Edited(e.GetDocument(), e.Operation, e.GetTransactionNames().Count));
@@ -168,28 +175,37 @@ internal static class Analyses
 
     private static Held? Front(UIApplication ui) => ui.ActiveUIDocument?.Document is { IsFamilyDocument: false } d ? Of(d) : null;
 
-    private static void Follow(Document? file)
+    /// <summary>The file and the view in front: the panes are about them. A button is down when its result is in this very view, so that pressing it in another one draws it there.</summary>
+    private static void Follow(Document? file, View? view = null)
     {
-        var state = file is { IsValidObject: true, IsFamilyDocument: false } ? Of(file).State : null;
-        _pane?.Follow(state);
-        _member?.Follow(state);
+        var held = file is { IsValidObject: true, IsFamilyDocument: false } ? Of(file) : null;
+        _following = held?.State;
+        _pane?.Follow(held?.State);
+        _member?.Follow(held?.State);
+        if (held != null) view ??= new UIDocument(held.File).ActiveView;
+        var here = held?.Showing is { } s && view != null && s.View == view.Id;
+        _pane?.Showing(here ? held!.Showing!.Value.What : null);
+        if (here) _pane?.Explain(held!.Legend.Items, held.Legend.Note);
     }
 
     /// <summary>A file is closing: its analysis stops.</summary>
     public static void Forget(Document file)
     {
+        var front = false;
         foreach (var h in Files.Where(h => !h.File.IsValidObject || h.File.Equals(file)).ToArray())
         {
             h.State.Stop();
             h.Loads?.Stop();
+            h.Fast.Leave();
+            front |= h.State == _following;
             Files.Remove(h);
         }
-        Follow(null);
+        if (front) Follow(null); // one that closes behind the one in front changes nothing for it
     }
 
     public static void End()
     {
-        foreach (var h in Files) { h.State.Stop(); h.Loads?.Stop(); }
+        foreach (var h in Files) { h.State.Stop(); h.Loads?.Stop(); Guard.Run("drawing", h.Fast.Leave); }
         Files.Clear();
         Waiting.Clear();
         _look = false;
@@ -279,39 +295,127 @@ internal static class Analyses
         if (t.Commit() != TransactionStatus.Committed) throw new InvalidOperationException("Revit did not take the settings.");
     }
 
-    private static ForceView.How How => new(_pane?.Numbers == true, _pane?.Scale ?? 1, _pane?.Only);
+    private static Drawing.How How => new(_pane?.Numbers == true, _pane?.Scale ?? 1, _pane?.Only);
 
     private static void Show(UIApplication ui, Held h, Shown what, ForcesUnder under)
     {
         if (h.State is not { Stage: Stage.Done, Report: { } report, Frame: { } frame }) return;
         var view = ui.ActiveUIDocument.ActiveView;
+        var paper = _pane?.Printable == true && what != Shown.Sections; // Revit's own displays have no such thing
         try
         {
-            if (!ForceView.Suits(view)) throw new InvalidOperationException("Revit draws results in 3D views (not in perspective), plans, sections and elevations. Open one of those, then show them.");
-            if (h.ToRedo > 0 && !h.ToldOfRedo && !ForceView.HasLook(h.File, what))
+            if (paper && !ForceView.Suits(view)) throw new InvalidOperationException("Revit's own diagrams need a 3D view that is not in perspective, a plan, a section or an elevation. Open one of those, or turn Printable off.");
+            if (!FastView.Suits(view)) throw new InvalidOperationException("Results are drawn in 3D views, plans, sections and elevations. Open one of those, then show them.");
+            var text = !paper && _pane?.Numbers == true && what != Shown.Sections;
+            if (h.ToRedo > 0 && !h.ToldOfRedo && (paper && !ForceView.HasLook(h.File, what) || text && !ForceView.HasText(h.File)))
             {
                 h.ToldOfRedo = true;
-                Tell(ui, "Not drawn yet: the first drawing in a file adds Konstrui's look for results to it, and Revit then forgets what it could redo. Redo first if you want that back, or press again to draw.", false);
+                Tell(ui, "Not drawn yet: the first drawing of this kind in a file adds Konstrui's look for results to it, and Revit then forgets what it could redo. Redo first if you want that back, or press again to draw.", false);
                 return;
             }
-            if (h.Showing is { } was && was.View != view.Id) Clear(h);
-            var said = ForceView.Show(view, frame, report, under, what, How);
-            h.Showing = (view.Id, what, (under.Kind, under.Name));
+            if (h.Showing is { } was && (was.View != view.Id || was.OnPaper != paper)) Clear(h);
+            string said;
+            if (paper) said = ForceView.Show(view, frame, report, under, what, How);
+            else said = Paint(h, view, frame, report, under, what, text, mayMake: true);
+            h.Showing = (view.Id, what, (under.Kind, under.Name), paper);
             ui.ActiveUIDocument.RefreshActiveView();
+            KeepMoving(ui, h);
+            if (said.Length == 0 && h.Fast.Problem is { } wrong) said = $"This drawing stopped: {wrong} Turn Printable on to have Revit draw it.";
             if (said.Length > 0) Tell(ui, said, false);
             else _pane?.Say("", false);
         }
-        finally { _pane?.Showing(h.Showing?.What); }
+        finally { _pane?.Showing(h.Showing is { } now && now.View == view.Id ? now.What : null); }
+    }
+
+    /// <summary>Gives the graphics card what to draw in a view, and Revit the values to write. Without <paramref name="mayMake"/> nothing in the file is touched. Returns what is worth saying about it.</summary>
+    private static string Paint(Held h, View view, FrameInput frame, FrameReport report, ForcesUnder under, Shown what, bool text, bool mayMake)
+    {
+        var how = How;
+        Point3[]? places = null;
+        if (RealPlaces.ShowIn(view))
+        {
+            if (h.Places?.Frame != frame) h.Places = (frame, RealPlaces.Of(h.File, frame));
+            places = h.Places!.Value.Of;
+        }
+        var drawing = Drawing.Of(frame, report, under, what, how, InView(view), places == null ? null : m => places[m]);
+        ForceView.Clear(view);
+        if (drawing.IsEmpty)
+        {
+            h.Fast.Clear();
+            Explain(h, Array.Empty<LegendItem>(), "");
+            return $"There is no {ShownValues.Name(what).ToLowerInvariant()} to show{(ShownValues.IsDesign(what) ? "" : $" under {under.Name}")} in this view.";
+        }
+        h.Fast.Show(view, drawing, _pane?.Animate == true);
+        if (text) ForceView.Write(view, drawing.Labels, what, mayMake);
+        Explain(h, drawing.Legend, drawing.Magnified > 0 ? $"Magnified {drawing.Magnified:#,0.##} times" : "");
+        return "";
+    }
+
+    private static void Explain(Held h, IReadOnlyList<LegendItem> legend, string note)
+    {
+        h.Legend = (legend, note);
+        _pane?.Explain(legend, note);
+    }
+
+    /// <summary>Which members a view is about: those of its storey for a plan, those in the box for a 3D view with a section box. Null for all.</summary>
+    private static Func<FrameMember, bool>? InView(View view)
+    {
+        const double metres = 0.3048;
+        if (view is ViewPlan { GenLevel: { } level } plan)
+        {
+            double floor = level.ProjectElevation * metres, cut = floor + Math.Max(0.1, plan.GetViewRange().GetOffset(PlanViewPlane.CutPlane) * metres);
+            return m =>
+            {
+                double low = Math.Min(m.Start.Z, m.End.Z), high = Math.Max(m.Start.Z, m.End.Z);
+                // The beams that carry the floor, a little under it; columns and braces that stand on it.
+                return high - low < 0.5 ? high > floor - 1.5 && low < cut : high > floor + 0.1 && low < cut;
+            };
+        }
+        if (view is View3D { IsSectionBoxActive: true } v && v.GetSectionBox() is { } box)
+        {
+            var into = box.Transform.Inverse;
+            return m =>
+            {
+                var p = into.OfPoint(new XYZ((m.Start.X + m.End.X) / 2 / metres, (m.Start.Y + m.End.Y) / 2 / metres, (m.Start.Z + m.End.Z) / 2 / metres));
+                return p.X >= box.Min.X && p.X <= box.Max.X && p.Y >= box.Min.Y && p.Y <= box.Max.Y && p.Z >= box.Min.Z && p.Z <= box.Max.Z;
+            };
+        }
+        return null;
+    }
+
+    /// <summary>While something moves, Revit is asked for the next moment whenever it has nothing else to do.</summary>
+    private static void KeepMoving(UIApplication ui, Held h)
+    {
+        if (_idling || !h.Fast.IsMoving) return;
+        ui.Idling += Idle;
+        _idling = true;
+    }
+
+    private static void Idle(object? sender, IdlingEventArgs e)
+    {
+        if (sender is not UIApplication ui) return;
+        if (Files.Where(h => h.File.IsValidObject && h.Fast.IsMoving).ToArray() is { Length: > 0 } moving)
+        {
+            Guard.Run("moving", () => { foreach (var h in moving) h.Fast.Idle(ui, e); });
+            return;
+        }
+        ui.Idling -= Idle;
+        _idling = false;
     }
 
     private static void Clear(Held h)
     {
-        if (h.Showing is { } s && h.File.GetElement(s.View) is View v) { ForceView.Clear(v); new UIDocument(h.File).RefreshActiveView(); }
+        if (h.Showing is { } s)
+        {
+            h.Fast.Clear();
+            if (h.File.GetElement(s.View) is View v) { ForceView.Clear(v); new UIDocument(h.File).RefreshActiveView(); }
+        }
         h.Showing = null;
+        h.Legend = (Array.Empty<LegendItem>(), "");
         _pane?.Showing(null);
     }
 
-    /// <summary>What was on show, of the results as they are now: gone when they are out of date, back when they are not.</summary>
+    /// <summary>What was on show, of the results as they are now: gone when they are out of date, back when they are not. Nothing in the file is touched, so what there is to redo stays.</summary>
     private static void Again(Held h)
     {
         // The first results of the session bring Member Detail out, with the critical member. Closed, it stays closed.
@@ -319,9 +423,14 @@ internal static class Analyses
         if (h.Showing is not { } s) return;
         Ask("showing results again", ui =>
         {
-            if (h.File.GetElement(s.View) is not View v) { h.Showing = null; return; }
-            if (h.State is not { Stage: Stage.Done, Report: { } r, Frame: { } f }) ForceView.Clear(v);
-            else if (!ForceView.ShowAgain(v, f, r, r.Forces.FirstOrDefault(x => (x.Kind, x.Name) == s.Under) ?? r.Forces[0], s.What, How)) { h.Showing = null; _pane?.Showing(null); }
+            if (h.File.GetElement(s.View) is not View v) { h.Fast.Clear(); h.Showing = null; _pane?.Showing(null); return; }
+            if (h.State is not { Stage: Stage.Done, Report: { } r, Frame: { } f }) { h.Fast.Clear(); ForceView.Clear(v); Explain(h, Array.Empty<LegendItem>(), ""); }
+            else
+            {
+                var under = r.Forces.FirstOrDefault(x => (x.Kind, x.Name) == s.Under) ?? r.Forces[0];
+                if (!s.OnPaper) { Paint(h, v, f, r, under, s.What, _pane?.Numbers == true && s.What != Shown.Sections, mayMake: false); KeepMoving(ui, h); }
+                else if (!ForceView.ShowAgain(v, f, r, under, s.What, How)) { h.Showing = null; _pane?.Showing(null); }
+            }
             ui.ActiveUIDocument?.RefreshActiveView();
         });
     }
@@ -404,6 +513,7 @@ internal static class Analyses
         h.ToRedo = how switch { UndoOperation.TransactionUndone => h.ToRedo + steps, UndoOperation.TransactionRedone => Math.Max(0, h.ToRedo - steps), UndoOperation.TransactionCommitted => 0, _ => h.ToRedo };
         h.ToldOfRedo = false;
         h.Sections.Forget();
+        h.Places = null; // the real ones can be moved without the lines
         if (how != UndoOperation.TransactionCommitted) _pane?.Say("", false); // such as "Results stored", when that is what was undone
         if (h.State.Stage == Stage.Nothing) return;
         _look = true;
@@ -421,7 +531,7 @@ internal static class Analyses
                 try { h.State.FileIs(Read(h)); }
                 catch (Exception ex) { ViewerLog.Write($"looking at the frame: {ex}"); h.State.FileMayHaveChanged(); } // what can't be read is not what was analysed
             if (h.State is { Stage: Stage.OutOfDate, Settings.RunAfterChange: true } && !h.Reading.TooLong) { Analyse(ui, h); continue; }
-            if (was != (h.State.Stage, h.State.Report) || h is { State.Stage: Stage.Done, Showing: { } s } && !ForceView.HasLook(h.File, s.What)) Again(h); // an undo can take the look out as well
+            if (was != (h.State.Stage, h.State.Report) || h is { State.Stage: Stage.Done, Showing: { OnPaper: true } s } && !ForceView.HasLook(h.File, s.What)) Again(h); // an undo can take the look out as well
         }
     }
 }

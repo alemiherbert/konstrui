@@ -12,7 +12,8 @@ namespace Konstrui.Viewer.Tests;
 /// <summary>
 /// Does what people do with the 3D window again and again, and checks that nothing is left behind.
 /// Something that fills once (a cache, a graphics driver's threads) is fine. Something that is higher
-/// after the second set of rounds and higher again after the third is a leak.
+/// after the second set of rounds and higher again after the third is a leak. So close to the limit that it could be chance (a
+/// thread more, a file still open), it has to be higher after a fourth as well: a real leak always is.
 /// To watch a real Revit instead, use watch-memory.ps1 in the add-in's folder.
 /// </summary>
 [Collection("The window's program")]
@@ -21,6 +22,12 @@ public sealed class MemoryTests : ViewerSession
     /// <summary>What may be left behind per round, both times. Allows for noise: a real leak is far more.</summary>
     private static readonly (string Name, double Most)[] Limits =
         { ("private KB", 300), ("managed KB", 40), ("handles", 0.4), ("threads", 0.4), ("GDI", 0.2), ("USER", 0.2), ("card references", 0.2) };
+
+    /// <summary>
+    /// The same for handles over whole analyses. They keep every processor busy, and .NET then changes its worker threads: 195 analyses in a row left 18
+    /// handles more, all of threads, and none after the first 135. An analysis that left anything of its own behind (a process, a pipe, a file) would leave one each time at least.
+    /// </summary>
+    private const double OnePerAnalysis = 0.9;
 
     private const int Rounds = 12;
     private readonly ITestOutputHelper _say;
@@ -47,7 +54,7 @@ public sealed class MemoryTests : ViewerSession
             Assert.StartsWith("state=done", panel);
             Assert.Contains("rows=275", panel);
             NextFrame(before);
-        }));
+        }, OnePerAnalysis));
     }
 
     [Theory]
@@ -142,7 +149,7 @@ public sealed class MemoryTests : ViewerSession
     }
 
     /// <summary>Runs the steps for a while, then measures three times with rounds in between. Empty if nothing keeps growing.</summary>
-    private string Measure(string[] steps, Action? before = null)
+    private string Measure(string[] steps, Action? before = null, double? handles = null)
     {
         var model = Building(6, 6, 12, 3);
         void Go(int rounds)
@@ -159,16 +166,23 @@ public sealed class MemoryTests : ViewerSession
         Go(Rounds);
         var at = new List<Dictionary<string, double>>();
         var objects = new List<string>();
-        for (var third = 0; third < 3; third++)
+        void Look()
         {
-            if (third > 0) Go(Rounds);
             objects.Add(Objects());
             var status = Tell("status").Split('|').Select(x => x.Split('=', 2)).ToDictionary(x => x[0], x => x[^1]);
-            _say.WriteLine($"GC committed KB after {(third + 1) * Rounds} rounds: {status["committed"]}");
+            _say.WriteLine($"GC committed KB after {objects.Count * Rounds} rounds: {status["committed"]}");
             p.Refresh();
             at.Add(Read(p, double.Parse(status["managed"], CultureInfo.InvariantCulture), double.Parse(status["references"], CultureInfo.InvariantCulture)));
         }
-        var found = Growth(at, Rounds);
+        Look();
+        for (var more = 0; more < 2; more++) { Go(Rounds); Look(); }
+        var found = Growth(at, Rounds, handles);
+        if (found.Length > 0)
+        {
+            Go(Rounds);
+            Look();
+            if (Growth(at.Skip(1).ToList(), Rounds, handles).Length == 0) found = "";
+        }
         // Only what differs, so the message says which kind it is.
         var kinds = objects.Select(o => o.Split(", ")).ToArray();
         return objects[0] == objects[2] ? found : $"{found} graphics objects: {string.Join(", ", kinds[0].Except(kinds[2]))} -> {string.Join(", ", kinds[2].Except(kinds[0]))}";
@@ -176,11 +190,12 @@ public sealed class MemoryTests : ViewerSession
 
     private string Objects() { Tell("collect"); return Tell("objects"); }
 
-    private string Growth(List<Dictionary<string, double>> at, int rounds)
+    private string Growth(List<Dictionary<string, double>> at, int rounds, double? handles = null)
     {
         var found = "";
-        foreach (var (name, most) in Limits)
+        foreach (var (name, usual) in Limits)
         {
+            var most = name == "handles" ? handles ?? usual : usual;
             var each = Math.Min(at[1][name] - at[0][name], at[2][name] - at[1][name]) / rounds;
             var line = $"{name}: {at[0][name]:0}, {at[1][name]:0}, {at[2][name]:0}";
             _say.WriteLine(line);

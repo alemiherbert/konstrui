@@ -37,6 +37,8 @@
     <ProjectReference Include="../../dotnet/src/Konstrui.Viewer/Konstrui.Viewer.csproj" ReferenceOutputAssembly="false" Private="false" />
     <!-- Ties the program to Revit's process, as the engine client does. -->
     <Compile Include="../../dotnet/src/Konstrui.Engine/JobObject.cs" Link="JobObject.cs" />
+    <!-- How Revit lays a corner out in graphics memory, found by the display test. -->
+    <Compile Include="../Konstrui.Revit.DisplayBench/LayoutProbe.cs" Link="LayoutProbe.cs" />
   </ItemGroup>
 
   <ItemGroup>
