@@ -30,6 +30,8 @@
 
   <ItemGroup>
     <ProjectReference Include="../../dotnet/src/Konstrui.Scene/Konstrui.Scene.csproj" />
+    <!-- For trying another section by the forces that are there. Analyses run in a program of their own. -->
+    <ProjectReference Include="../../dotnet/src/Konstrui.Analysis/Konstrui.Analysis.csproj" />
     <!-- The 3D window is a program of its own, so nothing that goes wrong in it can take Revit down.
          It is built first and shipped in viewer\; the add-in uses no code from it. -->
     <ProjectReference Include="../../dotnet/src/Konstrui.Viewer/Konstrui.Viewer.csproj" ReferenceOutputAssembly="false" Private="false" />

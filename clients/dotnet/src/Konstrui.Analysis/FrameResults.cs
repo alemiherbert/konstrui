@@ -9,6 +9,8 @@ public sealed record MemberResult(int Member, double? Use, string Check, string 
 {
     /// <summary>How far a beam sags under its dead and live loads together, without factors, and over what length: of its spans, the one that sags most for its length. Metres.</summary>
     public (double Down, double Length)? Sags { get; init; }
+    /// <summary>Every check that was made, the hardest first.</summary>
+    public IReadOnlyList<CheckReport> Checks { get; init; } = Array.Empty<CheckReport>();
 }
 
 /// <summary>A way the frame moves: six numbers a node (metres, then radians), and for a natural sway its period in seconds.</summary>
@@ -49,40 +51,117 @@ public sealed class FrameResults
     {
         get
         {
-            var worst = Hardest is { } h ? $"the hardest worked is {NameOf(h)} at {Percent(h.Use!.Value)}" : "";
+            var worst = Hardest is { } h ? $"Critical member {NameOf(h)}, {Percent(h.Use!.Value)} utilised." : "";
             var missing = Members.Count - Checked;
-            if (Failing > 0) return $"{Failing:N0} of {Checked:N0} steel members {(Failing == 1 ? "does" : "do")} not pass a first check; {worst}.{(Complete ? "" : " Not everything could be used or checked: see below.")}";
-            if (Complete) return $"All {Checked:N0} steel members pass a first check; {worst}.";
-            if (!Loaded) return $"There are no loads in Revit yet, so only the frame's own weight acts on it.{(worst.Length > 0 ? $" Under that, {worst}." : "")}";
+            var drift = WorstDrift is { Part: > 1 } d ? string.Create(CultureInfo.InvariantCulture, $"Storey drift is over the limit: h / {d.Height / d.Move:0} under {d.Under}, limit h / {Structure.Input.Settings.DriftLimit:0}. ") : "";
+            if (Failing > 0 || drift.Length > 0) return $"{(Failing > 0 ? $"{Failing:N0} of {Checked:N0} steel members {(Failing == 1 ? "fails" : "fail")}. " : "")}{drift}{worst}{(Complete ? "" : " Not everything could be used or checked: see below.")}";
+            if (Complete) return $"All {Checked:N0} steel members pass. {worst}";
+            if (!Loaded) return $"There are no loads in Revit yet, so only self-weight acts.{(worst.Length > 0 ? $" {worst}" : "")}";
             var why = Problems.Count > 0 ? $"{FrameStructure.Count(Problems.Count, "issue")} in the model {(Problems.Count == 1 ? "needs" : "need")} review" : $"{FrameStructure.Count(missing, "member")} could not be checked";
-            return $"Not complete: {why}.{(worst.Length > 0 ? $" Of the {Checked:N0} members checked, {worst}." : "")}";
+            return $"Design is not complete: {why}.{(worst.Length > 0 ? $" {worst}" : "")}";
         }
     }
+
+    /// <summary>How far each storey may lean, and does: of the serviceability combinations, or of the wind cases by themselves when there are none, the storey that uses most of its limit. Metres.</summary>
+    public (double Part, double Move, double Height, double Level, string Under)? WorstDrift
+    {
+        get
+        {
+            var under = Combinations.Where(c => c.State == LimitState.Serviceability).Select(c => (c.Name, Drift: DriftOf(MovesUnder(c)))).ToArray();
+            if (under.Length == 0) under = MovesOf.Where(m => m.Case.Nature == LoadNature.Wind).Select(m => (m.Case.Name, Drift: DriftOf(m.Moves))).ToArray();
+            (double Part, double, double, double, string)? worst = null;
+            foreach (var (name, drift) in under)
+                for (var i = 0; i < drift.Length; i++)
+                    if (drift[i] is { Height: > 0 } d && d.Move * Structure.Input.Settings.DriftLimit / d.Height is var part && !(part <= worst?.Part)) worst = (part, d.Move, d.Height, Storeys[i], name);
+            return worst;
+        }
+    }
+
+    /// <summary>For each storey, how far the column that leans most does so between its floors, and over what height, when the joints move like this.</summary>
+    internal (double Move, double Height)[] DriftOf(double[] moves)
+    {
+        var all = new (double Move, double Height)[Storeys.Count];
+        for (var m = 0; m < Structure.PiecesOf.Length; m++)
+        {
+            if (Structure.Roles[m] != MemberRole.Column || Structure.PiecesOf[m].Length == 0) continue;
+            var joints = Structure.JointsOf[m].Select(j => j == 0 ? Structure.Pieces[Structure.PiecesOf[m][0]].I : Structure.Pieces[Structure.PiecesOf[m][j - 1]].J).ToArray();
+            for (var j = 1; j < joints.Length; j++)
+            {
+                var (a, b) = (joints[j - 1], joints[j]);
+                var height = Math.Abs(Structure.Nodes[b].Z - Structure.Nodes[a].Z);
+                var top = Math.Max(Structure.Nodes[b].Z, Structure.Nodes[a].Z);
+                var storey = Enumerable.Range(0, all.Length).FirstOrDefault(i => top <= Storeys[i] + 0.1, -1);
+                if (storey < 0 || height < 0.5) continue;
+                var move = Math.Sqrt(Math.Pow(moves[6 * b] - moves[6 * a], 2) + Math.Pow(moves[6 * b + 1] - moves[6 * a + 1], 2));
+                if (all[storey].Height == 0 || move / height > all[storey].Move / all[storey].Height) all[storey] = (move, height);
+            }
+        }
+        return all;
+    }
+
+    /// <summary>The load cases of a combination with their factors, the frame's own weight with the dead ones. What acts in none of them is left out.</summary>
+    internal (CaseRun Run, double Factor)[] RunsOf(FrameCombination c)
+    {
+        var parts = PartsOf(c);
+        return CaseRuns.Select(r => (Run: r, Factor: parts.Where(p => p.Case == r.Case).Sum(p => p.Factor))).Where(r => r.Factor != 0).ToArray();
+    }
+
+    internal double[] MovesUnder(FrameCombination c)
+    {
+        var all = new double[6 * Structure.Nodes.Length];
+        foreach (var (run, by) in RunsOf(c)) for (var i = 0; i < all.Length; i++) all[i] += by * run.Moves[i];
+        return all;
+    }
+
+    /// <summary>What each support gives back, six numbers for each of <see cref="Supports"/>.</summary>
+    internal float[] Held(IEnumerable<(IReadOnlyList<Reaction3D> Feet, double Factor)> of)
+    {
+        var all = new double[6 * Supports.Count];
+        var place = Enumerable.Range(0, Supports.Count).ToDictionary(i => Supports[i] + 1);
+        foreach (var (feet, by) in of)
+            foreach (var r in feet)
+                if (place.TryGetValue(r.NodeId, out var i))
+                    foreach (var (v, k) in new[] { r.Fx, r.Fy, r.Fz, r.Mx, r.My, r.Mz }.Select((v, k) => (v, k))) all[6 * i + k] += by * v;
+        return all.Select(v => (float)v).ToArray();
+    }
+
+    /// <summary>The nodes the frame stands on, in a fixed order.</summary>
+    internal IReadOnlyList<int> Supports => _supports ??= Structure.Supports.Keys.Order().ToArray();
+    private int[]? _supports;
+    /// <summary>How high each floor, or where there are none each joint of the columns, is; from the lowest.</summary>
+    public IReadOnlyList<double> Storeys { get; init; } = Array.Empty<double>();
+    internal Func<FrameCombination, IReadOnlyList<(CaseLoads Case, double Factor)>> PartsOf { get; init; } = _ => Array.Empty<(CaseLoads, double)>();
 
     /// <summary>A part as a percentage. Just over the limit reads as over it.</summary>
     public static string Percent(double use) => $"{(use > 1 ? Math.Max(101, Math.Round(use * 100)) : Math.Min(100, Math.Round(use * 100))).ToString("0", CultureInfo.InvariantCulture)}%";
 
     /// <summary>Forces and movement along a member under some load cases together, each once and by first-order sums, or null when nothing acts in them or the member was left out. The frame's own weight is a case of its own (<see cref="FrameLoading.Own"/>).</summary>
-    public MemberDiagram? Along(int member, params FrameCase[] of)
+    public MemberDiagram? Along(int member, params FrameCase[] of) => Along(member, CaseRuns.Where(c => of.Contains(c.Case.Case)).Select(c => (c, 1.0)).ToArray());
+
+    /// <summary>The same with factors, as a serviceability combination has them.</summary>
+    internal MemberDiagram? Along(int member, (CaseRun Run, double Factor)[] runs, double[]? moves = null)
     {
-        var runs = CaseRuns.Where(c => of.Contains(c.Case.Case)).ToArray();
         if (runs.Length == 0) return null;
-        if (runs.Length == 1) return MemberDiagrams.Of(Structure, member, runs[0].Forces, new[] { (runs[0].Case, 1.0) }, runs[0].Moves);
+        if (runs is [(var only, 1.0)]) return MemberDiagrams.Of(Structure, member, only.Forces, new[] { (only.Case, 1.0) }, only.Moves);
         var forces = new Dictionary<int, ElementForces3D>();
         foreach (var p in Structure.PiecesOf[member])
         {
             var sum = new ElementForces3D();
-            foreach (var f in runs.Select(r => r.Forces[p]))
+            foreach (var (run, by) in runs)
             {
-                (sum.NStart, sum.NEnd, sum.VyStart, sum.VyEnd) = (sum.NStart + f.NStart, sum.NEnd + f.NEnd, sum.VyStart + f.VyStart, sum.VyEnd + f.VyEnd);
-                (sum.VzStart, sum.VzEnd, sum.MxStart, sum.MxEnd) = (sum.VzStart + f.VzStart, sum.VzEnd + f.VzEnd, sum.MxStart + f.MxStart, sum.MxEnd + f.MxEnd);
-                (sum.MyStart, sum.MyEnd, sum.MzStart, sum.MzEnd) = (sum.MyStart + f.MyStart, sum.MyEnd + f.MyEnd, sum.MzStart + f.MzStart, sum.MzEnd + f.MzEnd);
+                var f = run.Forces[p];
+                (sum.NStart, sum.NEnd, sum.VyStart, sum.VyEnd) = (sum.NStart + by * f.NStart, sum.NEnd + by * f.NEnd, sum.VyStart + by * f.VyStart, sum.VyEnd + by * f.VyEnd);
+                (sum.VzStart, sum.VzEnd, sum.MxStart, sum.MxEnd) = (sum.VzStart + by * f.VzStart, sum.VzEnd + by * f.VzEnd, sum.MxStart + by * f.MxStart, sum.MxEnd + by * f.MxEnd);
+                (sum.MyStart, sum.MyEnd, sum.MzStart, sum.MzEnd) = (sum.MyStart + by * f.MyStart, sum.MyEnd + by * f.MyEnd, sum.MzStart + by * f.MzStart, sum.MzEnd + by * f.MzEnd);
             }
             forces[p] = sum;
         }
-        var moves = new double[runs[0].Moves.Length];
-        foreach (var r in runs) for (var i = 0; i < moves.Length; i++) moves[i] += r.Moves[i];
-        return MemberDiagrams.Of(Structure, member, p => forces[p], runs.Select(r => (r.Case, 1.0)).ToArray(), moves);
+        if (moves == null)
+        {
+            moves = new double[runs[0].Run.Moves.Length];
+            foreach (var (run, by) in runs) for (var i = 0; i < moves.Length; i++) moves[i] += by * run.Moves[i];
+        }
+        return MemberDiagrams.Of(Structure, member, p => forces[p], runs.Select(r => (r.Run.Case, r.Factor)).ToArray(), moves);
     }
 
     /// <summary>Forces and movement along a member under a combination with second-order effects, the frame leaning the way that is worst for it, and what that run is called.</summary>
@@ -92,7 +171,37 @@ public sealed class FrameResults
     public MemberDiagram? Governing(int member)
     {
         var live = Structure.Input.Cases.Where(c => c.Nature is LoadNature.Live or LoadNature.RoofLive or LoadNature.Snow).ToArray();
-        return Members[member].Combination == FrameChecks.LiveAlone ? Along(member, live) : Worst(member, Runs)?.Diagram;
+        return Members[member].Combination switch
+        {
+            FrameChecks.LiveAlone => Along(member, live),
+            FrameChecks.DeadAndLive => Along(member, live.Concat(Structure.Input.Cases.Where(c => c.Nature == LoadNature.Dead)).Append(Loading.Own.Case).Distinct().ToArray()),
+            _ => Worst(member, Runs)?.Diagram,
+        };
+    }
+
+    /// <summary>At each place along a member the largest of all strength combinations, with its sign, however the frame leans.</summary>
+    internal double[][]? Envelope(int member)
+    {
+        if (Runs.Count == 0 || Structure.PiecesOf[member].Length == 0) return null;
+        var each = Runs.Select(r => MemberDiagrams.Of(Structure, member, r.Forces, r.Parts, r.Moves)!).Select(d => new[] { d.At, d.N, d.Vy, d.Vz, d.T, d.My, d.Mz, d.Ux, d.Uy, d.Uz }).ToArray();
+        var places = each.SelectMany(d => d[0]).Select(x => Math.Round(x, 6)).Distinct().Order().ToArray();
+        var all = new double[each[0].Length][];
+        all[0] = places;
+        for (var c = 1; c < all.Length; c++) all[c] = new double[places.Length];
+        foreach (var d in each)
+        {
+            var row = 0;
+            for (var i = 0; i < places.Length; i++)
+            {
+                while (row < d[0].Length - 1 && d[0][row] < places[i] - 1e-6) row++;
+                void Take(int c, double v) { if (Math.Abs(v) > Math.Abs(all[c][i])) all[c][i] = v; }
+                if (Math.Abs(d[0][row] - places[i]) < 2e-6)
+                    for (var same = row; same < d[0].Length && Math.Abs(d[0][same] - places[i]) < 2e-6; same++) for (var c = 1; c < all.Length; c++) Take(c, d[c][same]);
+                else if (row > 0 && (places[i] - d[0][row - 1]) / (d[0][row] - d[0][row - 1]) is var t) // another combination's place: between two of this one's
+                    for (var c = 1; c < all.Length; c++) Take(c, d[c][row - 1] + t * (d[c][row] - d[c][row - 1]));
+            }
+        }
+        return all;
     }
 
     private (MemberDiagram Diagram, string Name)? Worst(int member, IReadOnlyList<FrameRun> runs)
@@ -133,7 +242,7 @@ public sealed class FrameResults
 }
 
 /// <summary>One load case worked out by itself: the forces in each piece, and how the joints move.</summary>
-internal sealed record CaseRun(CaseLoads Case, ElementForces3D[] Forces, double[] Moves);
+internal sealed record CaseRun(CaseLoads Case, ElementForces3D[] Forces, double[] Moves, IReadOnlyList<Reaction3D> Feet);
 
 /// <summary>One combination worked out with second-order effects, the frame leaning one way out of plumb.</summary>
 internal sealed record FrameRun(string Combination, string Lean, ElementForces3D[] Forces, IReadOnlyList<Reaction3D> Feet, IReadOnlyList<(CaseLoads Case, double Factor)> Parts, double[] Moves)
@@ -147,5 +256,5 @@ internal sealed record FrameRun(string Combination, string Lean, ElementForces3D
         return ((Forces[piece].MyStart + Forces[piece].MyEnd) / 2 - web, (Forces[piece].MzStart + Forces[piece].MzEnd) / 2 + across);
     }
 
-    public string Name => Lean.Length > 0 ? $"{Combination}, leaning {Lean}" : Combination;
+    public string Name => Lean.Length > 0 ? $"{Combination}, imperfection {Lean}" : Combination;
 }

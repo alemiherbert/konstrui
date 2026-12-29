@@ -41,4 +41,4 @@ if (Test-Path $engine) {
     Write-Warning "No engine at $engine. Build it with 'cargo build --release -p konstrui-engine-host' and run this script again to enable Analyse and Engine modes."
 }
 
-Write-Host "Installed to $dest. Start Revit $RevitYear. Everything is in the Konstrui group on the Analyze tab."
+Write-Host "Installed to $dest. Start Revit $RevitYear. Everything is on the Konstrui tab."

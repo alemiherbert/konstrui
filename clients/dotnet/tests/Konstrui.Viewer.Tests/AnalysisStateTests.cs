@@ -7,6 +7,48 @@ namespace Konstrui.Viewer.Tests;
 /// <summary>What Konstrui holds about one Revit file's analysis: never old results as if they were new, and back at once after an undo.</summary>
 public class AnalysisStateTests
 {
+    /// <summary>The first reading in a fresh Revit takes far longer than the ones after. It must not make good results look old.</summary>
+    [Fact]
+    public void One_slow_reading_does_not_make_a_file_too_slow_to_look_at()
+    {
+        var t = new ReadingTime();
+        Assert.False(t.TooLong);
+        t.Took(TimeSpan.FromSeconds(0.5));
+        Assert.False(t.TooLong);
+        t.Took(TimeSpan.FromSeconds(0.06));
+        t.Took(TimeSpan.FromSeconds(0.9)); // Revit was busy
+        Assert.False(t.TooLong);
+        t.Took(TimeSpan.FromSeconds(0.8));
+        Assert.True(t.TooLong);
+        t.Took(TimeSpan.FromSeconds(0.1));
+        Assert.False(t.TooLong);
+    }
+
+    /// <summary>A few steps back are kept, but not when a building is so big that they would fill the memory.</summary>
+    [Fact]
+    public void Earlier_results_of_a_big_building_are_let_go()
+    {
+        var room = AnalysisState.Room;
+        try
+        {
+            foreach (var (limit, there) in new[] { (room, true), (1000L, false) })
+            {
+                AnalysisState.Room = limit;
+                Action<FrameReport?, string>? done = null;
+                var state = new AnalysisState((_, _, d) => { done = d; return () => { }; });
+                FrameInput one = FrameInput.Empty with { Notes = new[] { "one" } }, two = FrameInput.Empty with { Notes = new[] { "two" } };
+                foreach (var f in new[] { one, two })
+                {
+                    state.Analyse(f);
+                    done!(new("", ReportState.Passes, 0, "", Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), Array.Empty<MemberReport>(), new[] { new ForcesUnder(0, "", false, new[] { new float[500] }) }), "");
+                }
+                state.FileIs(one);
+                Assert.Equal(there ? Stage.Done : Stage.OutOfDate, state.Stage);
+            }
+        }
+        finally { AnalysisState.Room = room; }
+    }
+
     private readonly List<(FrameInput Frame, Action<string> Say, Action<FrameReport?, string> Done)> _started = new();
     private int _stopped, _changes;
     private readonly AnalysisState _state;

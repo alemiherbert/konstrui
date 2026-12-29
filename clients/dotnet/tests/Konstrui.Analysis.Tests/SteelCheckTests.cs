@@ -69,7 +69,7 @@ public class SteelCheckTests
     {
         var u = SteelCheck.Of(Secondary, V(Secondary), S355, new(0, 0, 119.9, 224.8, 0, 0, 0), 7.5, 0)!.Value;
         Assert.Equal(224.8 / (V(Secondary).PlasticY * 355_000), u.Part, 6);
-        Assert.Equal("bending", u.Check);
+        Assert.Equal("Bending", u.Check);
     }
 
     [Fact]
@@ -78,7 +78,7 @@ public class SteelCheckTests
         var l = Math.Sqrt(36 + 4.2 * 4.2);
         var u = SteelCheck.Of(Brace, V(Brace), S355, new(657.5, 0, 0, 0, 0, 0, 0), l, l)!.Value;
         Assert.Equal(657.5 / 949, u.Part, 3);
-        Assert.Equal("buckling", u.Check);
+        Assert.Equal("Flexural buckling", u.Check);
         Assert.Equal(657.5 / (V(Brace).Area * 355_000), SteelCheck.Of(Brace, V(Brace), S355, new(0, 657.5, 0, 0, 0, 0, 0), l, l)!.Value.Part, 6); // pulled, it does not buckle
     }
 
@@ -88,7 +88,7 @@ public class SteelCheckTests
         // By hand: N 2316 of 3051 and 4022 kN, My 8 of 464, Mz 2 of 240 kNm, Cm 0.9.
         var u = SteelCheck.Of(Lower, V(Lower), S355, new(2316, 0, 3, 8, 2, 8, 0), 4.2, 4.2)!.Value;
         Assert.InRange(u.Part, 0.780, 0.795);
-        Assert.Equal("axial force and bending", u.Check);
+        Assert.Equal("Axial and bending, buckling", u.Check);
         Assert.True(u.Part > 2316.0 / 3051);
     }
 
@@ -96,7 +96,7 @@ public class SteelCheckTests
     public void Shear_can_be_the_worst()
     {
         var u = SteelCheck.Of(Secondary, V(Secondary), S355, new(0, 0, 500, 10, 0, 0, 0), 2, 0)!.Value;
-        Assert.Equal("shear", u.Check);
+        Assert.Equal("Shear", u.Check);
         Assert.Equal(500 / (V(Secondary).ShearZ * 355_000 / Math.Sqrt(3)), u.Part, 6);
     }
 

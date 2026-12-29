@@ -210,6 +210,8 @@ public static class ViewerWire
         WriteLong(s, f.Problems.Count);
         foreach (var x in f.Problems) WriteText(s, x);
         WriteLoading(s, new FrameLoadings(f.Cases, f.Loads, f.Combinations));
+        var set = f.Settings;
+        WriteArray(s, new[] { set.JoinWithin, set.RigidFloors ? 1 : 0, set.SecondOrder ? 1 : 0, set.Imperfection, set.Iterations, set.Tolerance, set.Modes, set.LiveInMass, set.LiveDeflection, set.TotalDeflection, set.DriftLimit, set.SlabRestrains ? 1 : 0 });
     }
 
     /// <summary>Load cases, loads and combinations: part of a frame, and what the window asks Revit to draw.</summary>
@@ -304,7 +306,14 @@ public static class ViewerWire
         var supports = Many(() => { var at = Points(1)[0]; return new FrameSupport(at, Free(ReadLong(s))); });
         List<string> notes = Many(() => ReadText(s)), problems = Many(() => ReadText(s));
         var loading = ReadLoading(s);
-        return new FrameInput(members, sections, materials, floors, supports, notes) { Cases = loading.Cases, Loads = loading.Loads, Combinations = loading.Combinations, Problems = problems };
+        var set = Numbers(12);
+        var settings = new AnalysisSettings { JoinWithin = set[0], RigidFloors = set[1] != 0, SecondOrder = set[2] != 0, Imperfection = set[3], Iterations = (int)Math.Clamp(set[4], 0, 1e6), Tolerance = set[5], Modes = (int)Math.Clamp(set[6], 0, 1e6), LiveInMass = set[7], LiveDeflection = set[8], TotalDeflection = set[9], DriftLimit = set[10], SlabRestrains = set[11] != 0 };
+        if (!settings.IsSound) throw new InvalidDataException("Settings that make no sense.");
+        return new FrameInput(members, sections, materials, floors, supports, notes)
+        {
+            Cases = loading.Cases, Loads = loading.Loads, Combinations = loading.Combinations, Problems = problems,
+            Settings = settings,
+        };
     }
 
     public static void WriteReport(Stream s, FrameReport r)
@@ -323,15 +332,27 @@ public static class ViewerWire
         {
             WriteArray(s, new[] { m.Use });
             foreach (var x in new[] { m.Check, m.Forces, m.Combination, m.NotChecked }) WriteText(s, x);
+            WriteLong(s, m.Checks.Count);
+            foreach (var c in m.Checks)
+            {
+                foreach (var x in new[] { c.Name, c.Clause, c.Unit, c.Combination }) WriteText(s, x);
+                WriteArray(s, new[] { c.Demand, c.Capacity, c.Part, c.Of.Compression, c.Of.Tension, c.Of.Shear, c.Of.My, c.Of.Mz, c.Of.MyStart, c.Of.MyEnd, c.Of.Strong, c.Of.Weak });
+            }
         }
         WriteLong(s, r.Forces.Count);
         foreach (var f in r.Forces)
         {
             WriteText(s, f.Name);
-            WriteArray(s, new[] { f.Element, f.WithOwnWeight ? 1L : 0L });
+            WriteArray(s, new[] { f.Element, f.WithOwnWeight ? 1L : 0L, (long)f.Kind });
+            WriteArray(s, f.Reactions);
+            WriteArray(s, f.Drift);
             WriteArray(s, f.Along.Select(a => a.Length).ToArray());
             WriteArray(s, f.Along.SelectMany(a => a).ToArray());
         }
+        WriteText(s, r.Engine);
+        WriteLong(s, r.Supports.Count);
+        foreach (var p in r.Supports) { WriteText(s, p.Name); WriteArray(s, new[] { p.At.X, p.At.Y, p.At.Z, p.Most, p.Least }); }
+        WriteArray(s, r.Storeys.ToArray());
     }
 
     public static FrameReport ReadReport(Stream s)
@@ -341,11 +362,19 @@ public static class ViewerWire
         var seconds = Numbers(s, 1)[0];
         List<string> Words() => Many(s, () => ReadText(s));
         List<string> facts = Words(), problems = Words(), notes = Words(), lacks = Words();
-        var members = Many(s, () => { var use = ReadArray<double>(s, exactly: 1)[0]; return new MemberReport(use, ReadText(s), ReadText(s), ReadText(s), ReadText(s)); });
+        var members = Many(s, () => { var use = ReadArray<double>(s, exactly: 1)[0]; return new MemberReport(use, ReadText(s), ReadText(s), ReadText(s), ReadText(s)) { Checks = Many(s, Check) }; });
+        CheckReport Check()
+        {
+            string name = ReadText(s), clause = ReadText(s), unit = ReadText(s), under = ReadText(s);
+            var v = Numbers(s, 12);
+            return new(name, clause, v[0], v[1], unit, v[2], under, new(v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11]));
+        }
         var forces = Many(s, () =>
         {
             var name = ReadText(s);
-            var v = ReadArray<long>(s, exactly: 2);
+            var v = ReadArray<long>(s, exactly: 3);
+            float[] reactions = ReadArray<float>(s), drift = ReadArray<float>(s);
+            if (reactions.Length % 6 != 0 || drift.Length % 2 != 0 || !reactions.All(float.IsFinite) || !drift.All(float.IsFinite)) throw new InvalidDataException("Reactions or drifts that are not whole.");
             var lengths = ReadArray<int>(s, exactly: members.Count);
             var all = ReadArray<float>(s);
             var along = new float[lengths.Length][];
@@ -357,9 +386,11 @@ public static class ViewerWire
                 along[i] = n == 0 ? Array.Empty<float>() : all[at..(at + n)];
                 at += n;
             }
-            return at == all.Length && all.All(float.IsFinite) ? new ForcesUnder(v[0], name, v[1] != 0, along) : throw new InvalidDataException("Forces that are not whole.");
+            return at == all.Length && all.All(float.IsFinite) ? new ForcesUnder(v[0], name, v[1] != 0, along) { Kind = Known<UnderKind>(v[2]), Reactions = reactions, Drift = drift } : throw new InvalidDataException("Forces that are not whole.");
         });
-        return new FrameReport(headline, state, seconds, acts, facts, problems, notes, lacks, members, forces);
+        var engine = ReadText(s);
+        var supports = Many(s, () => { var name = ReadText(s); var v = Numbers(s, 5); return new SupportReport(new(v[0], v[1], v[2]), name, v[3], v[4]); });
+        return new FrameReport(headline, state, seconds, acts, facts, problems, notes, lacks, members, forces) { Engine = engine, Supports = supports, Storeys = ReadArray<double>(s) };
     }
 
     public static ViewerModel ReadModel(Stream s)

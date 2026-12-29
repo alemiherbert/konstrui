@@ -26,6 +26,11 @@
     <Compile Include="../../../revit/Konstrui.Revit.Window/AnalysisRun.cs" Link="AnalysisRun.cs" />
     <Compile Include="../../../revit/Konstrui.Revit.Window/AnalysisState.cs" Link="AnalysisState.cs" />
     <Compile Include="../../../revit/Konstrui.Revit.Window/AnalysisPane.cs" Link="AnalysisPane.cs" />
+    <Compile Include="../../../revit/Konstrui.Revit.Window/PaneLook.cs" Link="PaneLook.cs" />
+    <Compile Include="../../../revit/Konstrui.Revit.Window/Catalogue.cs" Link="Catalogue.cs" />
+    <Compile Include="../../../revit/Konstrui.Revit.Window/ShownValues.cs" Link="ShownValues.cs" />
+    <Compile Include="../../../revit/Konstrui.Revit.Window/MemberPane.cs" Link="MemberPane.cs" />
+    <Compile Include="../../../revit/Konstrui.Revit.Window/SettingsWindow.cs" Link="SettingsWindow.cs" />
     <Compile Include="../../src/Konstrui.Engine/JobObject.cs" Link="JobObject.cs" />
     <!-- Frames to analyse, and the test that needs the engine. -->
     <Compile Include="../Konstrui.Analysis.Tests/Buildings.cs" Link="Buildings.cs" />

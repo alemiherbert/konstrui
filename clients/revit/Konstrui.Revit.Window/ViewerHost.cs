@@ -43,7 +43,7 @@ internal sealed class ViewerHost
     /// <summary>Which frame the window was given last (<see cref="AnalysisState.PrintOf"/>).</summary>
     public string FrameGiven { get; private set; } = "";
     /// <summary>How long Revit was busy reading the frame, the last time.</summary>
-    public TimeSpan FrameReadIn { get; set; }
+    public ReadingTime Reading { get; } = new();
 
     /// <summary>Tests only: the window opened last.</summary>
     internal static ViewerHost? Current => Windows.LastOrDefault();

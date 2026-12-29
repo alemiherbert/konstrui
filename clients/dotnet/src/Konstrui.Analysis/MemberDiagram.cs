@@ -49,8 +49,8 @@ internal static class MemberDiagrams
 
     private static IEnumerable<double[]> Piece(FramePiece p, int index, ElementForces3D f, IReadOnlyList<(CaseLoads Case, double Factor)> loads, double[] moves)
     {
-        var along = loads.SelectMany(l => l.Case.Along.Where(q => q.Piece == index).Select(q => (q.A, B: Math.Min(q.B, p.Length), Qa: l.Factor * q.Qa, Qb: l.Factor * q.Qb))).Where(q => q.B > q.A).ToArray();
-        var points = loads.SelectMany(l => l.Case.Points.Where(q => q.Piece == index).Select(q => (At: Math.Clamp(q.At, 0, p.Length), Force: l.Factor * q.Force))).ToArray();
+        var along = loads.SelectMany(l => l.Case.AlongOf[index].Select(q => (q.A, B: Math.Min(q.B, p.Length), Qa: l.Factor * q.Qa, Qb: l.Factor * q.Qb))).Where(q => q.B > q.A).ToArray();
+        var points = loads.SelectMany(l => l.Case.PointsOf[index].Select(q => (At: Math.Clamp(q.At, 0, p.Length), Force: l.Factor * q.Force))).ToArray();
         var places = Enumerable.Range(0, Parts + 1).Select(k => (X: p.Length * k / Parts, After: k == 0))
             .Concat(along.SelectMany(q => new[] { (X: q.A, After: false), (X: q.B, After: false) }))
             .Concat(points.Where(q => q.At > 1e-9 && q.At < p.Length - 1e-9).SelectMany(q => new[] { (X: q.At, After: false), (X: q.At, After: true) }))

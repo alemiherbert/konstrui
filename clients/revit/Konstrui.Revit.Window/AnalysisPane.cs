@@ -2,27 +2,30 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Markup;
 using System.Windows.Media;
+using System.Windows.Shapes;
+using System.Windows.Threading;
 using Konstrui.Scene;
 
 namespace Konstrui.Revit.Window;
 
-/// <summary>What of an analysis to show in a Revit view.</summary>
-internal enum Shown { Use, Bending, Shear, Axial, SideBending, Movement }
-
 /// <summary>
-/// Konstrui's pane beside Revit's Properties: the answer, every member from the hardest worked, and what to show in
-/// the view. Loads, combinations and supports are Revit's and are changed there; the pane opens Revit's own tools for
-/// them. Only words and buttons: the work is done elsewhere, and this knows nothing of Revit's own types.
+/// Konstrui's pane beside Revit's Properties: what still holds, the answer, and under two tabs the results under one
+/// load at a time and the members by utilisation. Loads, combinations and supports are Revit's and are changed there; the
+/// pane opens Revit's own tools for them. Only words and buttons: the work is done elsewhere, and this knows nothing of
+/// Revit's own types.
 /// </summary>
 internal sealed class AnalysisPane : UserControl
 {
-    /// <summary>The user wants something: "analyse", "stop", "keep", "clear", "explorer", "window", or "Loads", "LoadCombinations" and "BoundaryConditions" for Revit's own tools.</summary>
+    /// <summary>The user wants something: "analyse", "stop", "keep", "clear", "member", "explorer", or "Loads", "LoadCombinations" and "BoundaryConditions" for Revit's own tools.</summary>
     public event Action<string>? Asked;
     /// <summary>Show this under these forces (their place in the report).</summary>
     public event Action<Shown, int>? ShowAsked;
+    /// <summary>Another load was chosen, whether or not anything is on show.</summary>
+    public event Action<int>? LoadChosen;
     /// <summary>A member was picked in the list, by its place in the frame.</summary>
     public event Action<int>? Picked;
     /// <summary>Draw the loads the file lacks, of these sizes.</summary>
@@ -32,27 +35,38 @@ internal sealed class AnalysisPane : UserControl
     {
         ("Finishes and services, kN/m\u00B2", 0.9), ("Live load on floors, kN/m\u00B2", 3.3), ("Live load on the roof, kN/m\u00B2", 1.5), ("Walls along floor edges, kN/m", 3.6), ("Wind, kN/m\u00B2", 1.2),
     };
+    private const string Every = "All members";
 
-    private readonly TextBlock _verdict = Words(15, true), _under = Words(12), _check = Words(12), _facts = Words(12), _notes = Words(11.5), _problems = Words(12), _lacks = Words(12), _said = Words(12);
-    private readonly Button _analyse, _keep, _add;
-    private readonly WrapPanel _show = new() { Margin = new(0, 2, 0, 0) };
-    private readonly ComboBox _load = new() { Margin = new(6, 0, 0, 0), MinWidth = 90, VerticalAlignment = VerticalAlignment.Center };
-    private readonly ListBox _list = new() { BorderThickness = new(0, 1, 0, 1), HorizontalContentAlignment = HorizontalAlignment.Stretch, MinHeight = 90 };
-    private readonly StackPanel _missing = new() { Margin = new(0, 4, 0, 6) }, _showing = new() { Margin = new(0, 6, 0, 0) };
+    private readonly TextBlock _verdict = PaneLook.Words(15, true), _under = PaneLook.Words(12), _check = PaneLook.Words(12), _facts = PaneLook.Words(12), _notes = PaneLook.Words(11.5), _problems = PaneLook.Words(12), _lacks = PaneLook.Words(12), _said = PaneLook.Words(12), _heading = PaneLook.Words(12);
+    private readonly Button _analyse, _keep, _add, _before, _after;
+    private readonly ComboBox _load = new() { VerticalAlignment = VerticalAlignment.Center, DisplayMemberPath = "Name" };
+    private readonly Slider _scale = new() { Minimum = 0.2, Maximum = 3, Value = 1, SmallChange = 0.1, LargeChange = 0.5, VerticalAlignment = VerticalAlignment.Center, ToolTip = "How large diagrams are drawn." };
+    private readonly ListBox _list = new() { BorderThickness = new(0, 1, 0, 1), HorizontalContentAlignment = HorizontalAlignment.Stretch, MinHeight = 90 }, _filters = new() { BorderThickness = new(0, 1, 0, 0), HorizontalContentAlignment = HorizontalAlignment.Stretch };
+    private readonly StackPanel _missing = new() { Margin = new(0, 4, 0, 6) }, _results = new() { Margin = new(10, 6, 10, 4) }, _design = new() { Margin = new(10, 6, 10, 0) };
+    private readonly DockPanel _tabs = new() { Margin = new(10, 2, 10, 0), LastChildFill = false };
     private readonly TextBox[] _amounts = Amounts.Select(a => new TextBox { Text = a.Usual.ToString("0.0", CultureInfo.CurrentCulture), Width = 44, TextAlignment = TextAlignment.Right }).ToArray();
     private readonly Border _card = new() { BorderThickness = new(0, 0, 0, 1), Padding = new(10, 7, 10, 8) };
     private readonly Dictionary<Shown, ToggleButton> _what = new();
-    private readonly ToggleButton _numbers;
+    private readonly Dictionary<string, (Ellipse Dot, Button Button)> _lights = new();
+    private readonly ToggleButton _numbers, _toResults, _toDesign;
     private readonly List<Hyperlink> _links = new();
     private readonly Expander _more;
+    private readonly DispatcherTimer _rest = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private AnalysisState? _state;
     private FrameReport? _listed;
+    private double _warned; // the warning level the list was coloured by
     private Shown? _shown;
-    private bool _telling; // changing the controls ourselves: nobody asked for anything
-    private Brush _ink = Brushes.Black, _soft = Brushes.Gray, _good = Brushes.Green, _warn = Brushes.DarkOrange, _bad = Brushes.Red;
+    private bool _telling, _designing = true; // changing the controls ourselves: nobody asked for anything
+    private int? _own; // the load the user had, when another was taken because it suits better
+    private PaneLook _look = PaneLook.Light;
 
-    /// <summary>A member as the list shows it.</summary>
+    /// <summary>A line of the list: a member, a support or a storey.</summary>
     public sealed record Row(int Member, string Name, string Section, double Bar, string Use, Brush Colour, Brush Ink);
+
+    /// <summary>A kind of member to look at by itself.</summary>
+    public sealed record Kind(string Name, int Count, string Worst, Brush Colour, Brush Ink, IReadOnlyList<int> Members);
+
+    private sealed record LoadItem(int Place, string Name, string Group);
 
     public AnalysisPane()
     {
@@ -63,27 +77,32 @@ internal sealed class AnalysisPane : UserControl
             b.Click += (_, _) => Guard.Run(text, click);
             return b;
         }
-        _analyse = Small("Analyse", "Reads the frame, its loads and combinations from Revit, and checks every steel member.", () => Asked?.Invoke(_state?.Stage == Stage.Working ? "stop" : "analyse"));
-        _keep = Small("Keep results", "Writes these results into the file, for Results Explorer, schedules, tags and view filters. One step to undo.", () => Asked?.Invoke("keep"));
+        ToggleButton Toggle(string text, string tip, Action<ToggleButton> click)
+        {
+            var b = new ToggleButton { Content = text, ToolTip = tip, Padding = new(8, 2, 8, 2), Margin = new(0, 0, 4, 4), MinHeight = 22 };
+            b.Click += (_, _) => Guard.Run(text, () => click(b));
+            return b;
+        }
+        _analyse = Small("Run Analysis", "Reads the frame, its loads and combinations from Revit, and checks every steel member.", () => Asked?.Invoke(_state?.Stage == Stage.Working ? "stop" : "analyse"));
+        _keep = Small("Store Results", "Writes these results into the project, for Results Explorer, schedules, tags and view filters. One step to undo.", () => Asked?.Invoke("keep"));
         _add = Small("Add to Revit", "Draws these as Revit's own loads and combinations. One step to undo.", () => LoadsAsked?.Invoke(_amounts.Select((a, i) => double.TryParse(a.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out var v) && v is >= 0 and <= 1000 ? v : Amounts[i].Usual).ToArray()));
 
-        foreach (var (what, name, tip) in new[]
+        // What still holds, at a glance; pressing one goes to where it is put right.
+        var lights = new UniformGrid { Rows = 1, Margin = new(6, 6, 6, 0) };
+        foreach (var (name, tip, act) in new (string, string, Action)[]
         {
-            (Shown.Use, "Use", "How much of its strength each member uses, in per cent."), (Shown.Bending, "Bending", "Bending moments, on the side they pull."), (Shown.Shear, "Shear", "Shear forces."),
-            (Shown.Axial, "Axial", "Forces along members: tension red, compression blue."), (Shown.SideBending, "Side bending", "Bending moments sideways."), (Shown.Movement, "Sag", "How far everything moves down."),
+            ("Model", "Whether the analytical model could be used as it is. Opens About this check.", () => _more!.IsExpanded = true), ("Loads", "Whether there are loads and combinations. Opens Revit's Loads.", () => Asked?.Invoke("Loads")),
+            ("Analysis", "Whether the results are of the model as it is now. Runs the analysis.", () => Asked?.Invoke("analyse")), ("Design", "Whether every member passes. Opens the Design tab.", () => Turn(true)),
         })
         {
-            var b = new ToggleButton { Content = name, ToolTip = tip, Padding = new(8, 2, 8, 2), Margin = new(0, 0, 4, 4), MinHeight = 22 };
-            b.Click += (_, _) => Guard.Run(name, () => { _shown = b.IsChecked == true ? what : null; Press(); if (_shown == null) Asked?.Invoke("clear"); else ShowAsked?.Invoke(what, Math.Max(_load.SelectedIndex, 0)); });
-            _what[what] = b;
-            _show.Children.Add(b);
+            var dot = new Ellipse { Width = 9, Height = 9, Margin = new(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center };
+            var b = new Button { Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { dot, new TextBlock { Text = name } } }, ToolTip = tip, Background = Brushes.Transparent, BorderThickness = new(0), Padding = new(2, 3, 2, 3), HorizontalContentAlignment = HorizontalAlignment.Left };
+            b.Click += (_, _) => Guard.Run(name, act);
+            _lights[name] = (dot, b);
+            lights.Children.Add(b);
         }
-        _numbers = new ToggleButton { Content = "Numbers", ToolTip = "Writes the largest value at each member. That is a lot of small text in a big building, and slow to draw. Results Explorer follows this at the next Keep results.", Padding = new(8, 2, 8, 2), Margin = new(8, 0, 4, 4), MinHeight = 22 };
-        _numbers.Click += (_, _) => Guard.Run("numbers", () => { if (_shown is { } s) ShowAsked?.Invoke(s, Math.Max(_load.SelectedIndex, 0)); });
-        _show.Children.Add(_numbers);
-        _load.SelectionChanged += (_, _) => Guard.Run("load to show", () => { if (!_telling && _shown is { } s && _load.SelectedIndex >= 0) ShowAsked?.Invoke(s, _load.SelectedIndex); });
 
-        var top = new StackPanel { Margin = new(10, 8, 10, 8) };
+        var top = new StackPanel { Margin = new(10, 4, 10, 6) };
         top.Children.Add(_verdict);
         top.Children.Add(_under);
         top.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new(0, 6, 0, 2), Children = { _analyse, _keep } });
@@ -105,24 +124,78 @@ internal sealed class AnalysisPane : UserControl
         _missing.Children.Add(sizes);
         _missing.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new(0, 4, 0, 0), Children = { _add } });
         top.Children.Add(_missing);
-        _showing.Children.Add(new DockPanel { Margin = new(0, 0, 0, 4), Children = { new TextBlock { Text = "Show in the view, under", VerticalAlignment = VerticalAlignment.Center }, _load } });
-        _showing.Children.Add(_show);
-        top.Children.Add(_showing);
 
-        _list.ItemTemplate = (DataTemplate)XamlReader.Parse("""
+        // Results: one load at a time, and what to draw of it.
+        _toResults = Toggle("Results", "Forces, deflection, reactions and drift under one load.", _ => Turn(false));
+        _toDesign = Toggle("Design", "Members by utilisation, one kind at a time.", _ => Turn(true));
+        foreach (var b in new[] { _toResults, _toDesign }) { b.Padding = new(16, 3, 16, 3); DockPanel.SetDock(b, Dock.Left); _tabs.Children.Add(b); }
+        _before = Small("\u25C0", "The load before.", () => Step(-1));
+        _after = Small("\u25B6", "The next load.", () => Step(1));
+        (_before.Padding, _after.Padding, _after.Margin, _before.Margin) = (new(7, 2, 7, 2), new(7, 2, 7, 2), new(4, 0, 0, 0), new(0, 0, 4, 0));
+        _load.GroupStyle.Add((GroupStyle)XamlReader.Parse("""
+            <GroupStyle xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><GroupStyle.HeaderTemplate><DataTemplate><TextBlock Text="{Binding Name}" FontWeight="SemiBold" Opacity="0.7" Margin="4,5,4,2"/></DataTemplate></GroupStyle.HeaderTemplate></GroupStyle>
+            """));
+        var choose = new DockPanel { Margin = new(0, 0, 0, 5) };
+        DockPanel.SetDock(_before, Dock.Left);
+        DockPanel.SetDock(_after, Dock.Right);
+        foreach (var e in new UIElement[] { _before, _after, _load }) choose.Children.Add(e);
+        _results.Children.Add(choose);
+        var show = new WrapPanel();
+        foreach (var (what, tip) in new[]
+        {
+            (Shown.Bending, "Bending about the major axis, drawn on the tension side."), (Shown.Shear, "Shear along the web."), (Shown.Axial, "Tension positive and red, compression blue."), (Shown.MinorBending, "Bending about the minor axis."),
+            (Shown.Deflection, "How far everything moves down."), (Shown.Reactions, "What each support carries."), (Shown.Drift, "How far columns lean between floors."),
+        }) show.Children.Add(_what[what] = Toggle(ShownValues.Name(what), tip, _ => Press(what)));
+        _results.Children.Add(show);
+        _numbers = Toggle("Value labels", "Writes the largest value at each member. That is a lot of small text in a big building, and slow to draw. Results Explorer follows this at the next Store Results.", _ => { if (_shown is { } s) ShowAsked?.Invoke(s, Load); });
+        var sizing = new DockPanel { Margin = new(0, 1, 0, 0) };
+        DockPanel.SetDock(_numbers, Dock.Right);
+        _numbers.Margin = new(8, 0, 0, 0);
+        var scale = new TextBlock { Text = "Diagram scale", VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 0, 6, 0) };
+        DockPanel.SetDock(scale, Dock.Left);
+        foreach (var e in new UIElement[] { scale, _numbers, _scale }) sizing.Children.Add(e);
+        _results.Children.Add(sizing);
+        // Drawing takes Revit a moment: when the slider comes to rest, not at every step of it.
+        _rest.Tick += (_, _) => { _rest.Stop(); Guard.Run("scale", () => { if (_shown is { } s and not (Shown.Utilisation or Shown.Reactions)) ShowAsked?.Invoke(s, Load); }); };
+        _scale.ValueChanged += (_, _) => { _rest.Stop(); _rest.Start(); };
+        _load.SelectionChanged += (_, _) => Guard.Run("load to show", () =>
+        {
+            if (_telling || _load.SelectedIndex < 0) return;
+            _own = null;
+            Chosen();
+            if (_shown is { } s and not Shown.Utilisation) ShowAsked?.Invoke(s, Load);
+        });
+
+        // Design: which kind of member, and how hard each works.
+        _design.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Children = { (_what[Shown.Utilisation] = Toggle("Utilisation", "Marks every member of the chosen kind in the view: green, amber near the limit, red over it.", _ => Press(Shown.Utilisation))) } });
+        _design.Children.Add(_filters);
+        const string bar = """<Border Background="#33808080" CornerRadius="3"/><Border Background="{Binding Colour}" CornerRadius="3" HorizontalAlignment="Stretch" RenderTransformOrigin="0,0.5"><Border.RenderTransform><ScaleTransform ScaleX="{Binding Bar}"/></Border.RenderTransform></Border>""";
+        _list.ItemTemplate = (DataTemplate)XamlReader.Parse($$$"""
             <DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><Grid Margin="4,3,6,3">
-              <Grid.ColumnDefinitions><ColumnDefinition Width="5*"/><ColumnDefinition Width="6*"/><ColumnDefinition Width="4*"/><ColumnDefinition Width="42"/></Grid.ColumnDefinitions>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="3.7*"/><ColumnDefinition Width="6.6*"/><ColumnDefinition Width="1.6*"/><ColumnDefinition Width="58"/></Grid.ColumnDefinitions>
               <TextBlock Text="{Binding Name}" Foreground="{Binding Ink}" TextTrimming="CharacterEllipsis"/>
-              <TextBlock Grid.Column="1" Text="{Binding Section}" Foreground="{Binding Ink}" Opacity="0.75" TextTrimming="CharacterEllipsis" Margin="4,0,4,0"/>
-              <Grid Grid.Column="2" Height="7" VerticalAlignment="Center"><Border Background="#33808080" CornerRadius="3"/>
-                <Border Background="{Binding Colour}" CornerRadius="3" HorizontalAlignment="Stretch" RenderTransformOrigin="0,0.5"><Border.RenderTransform><ScaleTransform ScaleX="{Binding Bar}"/></Border.RenderTransform></Border></Grid>
+              <TextBlock Grid.Column="1" Text="{Binding Section}" ToolTip="{Binding Section}" Foreground="{Binding Ink}" Opacity="0.75" TextTrimming="CharacterEllipsis" Margin="4,0,4,0"/>
+              <Grid Grid.Column="2" Height="7" VerticalAlignment="Center">{{{bar}}}</Grid>
               <TextBlock Grid.Column="3" Text="{Binding Use}" Foreground="{Binding Colour}" FontWeight="SemiBold" TextAlignment="Right"/>
+            </Grid></DataTemplate>
+            """);
+        _filters.ItemTemplate = (DataTemplate)XamlReader.Parse("""
+            <DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><Grid Margin="4,2,6,2">
+              <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="50"/><ColumnDefinition Width="50"/></Grid.ColumnDefinitions>
+              <TextBlock Text="{Binding Name}" Foreground="{Binding Ink}"/><TextBlock Grid.Column="1" Text="{Binding Count}" Foreground="{Binding Ink}" Opacity="0.75" TextAlignment="Right"/>
+              <TextBlock Grid.Column="2" Text="{Binding Worst}" Foreground="{Binding Colour}" FontWeight="SemiBold" TextAlignment="Right"/>
             </Grid></DataTemplate>
             """);
         VirtualizingPanel.SetIsVirtualizing(_list, true);
         VirtualizingPanel.SetVirtualizationMode(_list, VirtualizationMode.Recycling);
-        ScrollViewer.SetHorizontalScrollBarVisibility(_list, ScrollBarVisibility.Disabled);
-        _list.SelectionChanged += (_, _) => Guard.Run("member picked", () => { if (_list.SelectedItem is Row r) { Card(r.Member); if (!_telling) Picked?.Invoke(r.Member); } });
+        foreach (var l in new[] { _list, _filters }) ScrollViewer.SetHorizontalScrollBarVisibility(l, ScrollBarVisibility.Disabled);
+        _list.SelectionChanged += (_, _) => Guard.Run("member picked", () => { if (_list.SelectedItem is Row { Member: >= 0 } r) { Card(r.Member); if (!_telling) Picked?.Invoke(r.Member); } });
+        _filters.SelectionChanged += (_, _) => Guard.Run("kind of member", () =>
+        {
+            if (_telling) return;
+            List();
+            if (_shown == Shown.Utilisation) ShowAsked?.Invoke(Shown.Utilisation, Load);
+        });
 
         var about = new StackPanel { Margin = new(10, 4, 10, 8) };
         about.Children.Add(_facts);
@@ -131,38 +204,40 @@ internal sealed class AnalysisPane : UserControl
         links.Inlines.Add(new Run("In Revit: "));
         foreach (var (name, ask) in new[] { ("Loads", "Loads"), ("Combinations", "LoadCombinations"), ("Supports", "BoundaryConditions"), ("Results Explorer", "explorer") })
         {
-            var link = new Hyperlink(new Run(name));
-            link.Click += (_, _) => Guard.Run(name, () => Asked?.Invoke(ask));
-            _links.Add(link);
-            links.Inlines.Add(link);
+            links.Inlines.Add(Link(name, ask));
             links.Inlines.Add(new Run("   "));
         }
         _card.Child = _check;
+        _heading.Margin = new(10, 4, 10, 4);
         _more = new Expander { Header = "About this check", Margin = new(6, 4, 6, 0), Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 220, Content = about } };
         // The list takes the room that is left.
         var all = new DockPanel { LastChildFill = true };
-        foreach (var (part, side) in new (UIElement, Dock)[] { (top, Dock.Top), (links, Dock.Bottom), (_more, Dock.Bottom), (_card, Dock.Bottom) }) { DockPanel.SetDock(part, side); all.Children.Add(part); }
+        foreach (var (part, side) in new (UIElement, Dock)[] { (lights, Dock.Top), (top, Dock.Top), (_tabs, Dock.Top), (_results, Dock.Top), (_design, Dock.Top), (_heading, Dock.Top), (links, Dock.Bottom), (_more, Dock.Bottom), (_card, Dock.Bottom) }) { DockPanel.SetDock(part, side); all.Children.Add(part); }
         all.Children.Add(_list);
         Content = all;
         Dress(false);
         Tell();
     }
 
-    private static TextBlock Words(double size, bool strong = false) => new() { FontSize = size, FontWeight = strong ? FontWeights.SemiBold : FontWeights.Normal, TextWrapping = TextWrapping.Wrap, Margin = new(0, 0, 0, 3) };
+    private Hyperlink Link(string name, string ask)
+    {
+        var link = new Hyperlink(new Run(name)) { Foreground = _look.Link };
+        link.Click += (_, _) => Guard.Run(name, () => Asked?.Invoke(ask));
+        _links.Add(link);
+        return link;
+    }
 
     /// <summary>Revit's light or dark look.</summary>
     public void Dress(bool dark)
     {
-        static SolidColorBrush Of(byte r, byte g, byte b) { var x = new SolidColorBrush(Color.FromRgb(r, g, b)); x.Freeze(); return x; }
-        (_ink, _soft) = dark ? (Of(235, 235, 235), Of(185, 190, 200)) : (Of(30, 30, 30), Of(100, 100, 100));
-        (_good, _warn, _bad) = dark ? (Of(105, 205, 140), Of(245, 190, 80), Of(255, 125, 110)) : (Of(38, 128, 76), Of(176, 108, 0), Of(200, 42, 30));
-        Background = dark ? Of(59, 68, 83) : Of(245, 245, 245);
-        Foreground = _ink;
-        _list.Background = _card.Background = dark ? Of(48, 55, 68) : Brushes.White;
-        _list.Foreground = _card.BorderBrush = _list.BorderBrush = dark ? Of(90, 100, 118) : Of(215, 215, 215);
-        TextElement.SetForeground(this, _ink);
-        _more.Foreground = _ink;
-        foreach (var l in _links) l.Foreground = dark ? Of(140, 190, 255) : Of(0, 90, 170);
+        _look = PaneLook.Of(dark);
+        _look.Dress(this);
+        _list.Background = _filters.Background = _card.Background = _look.Field;
+        _list.Foreground = _filters.Foreground = _look.Ink;
+        _list.BorderBrush = _filters.BorderBrush = _card.BorderBrush = _look.Line;
+        _more.Foreground = _look.Ink;
+        foreach (var (_, b) in _lights.Values) b.Foreground = _look.Ink;
+        foreach (var l in _links) l.Foreground = _look.Link;
         _listed = null;
         if (_verdict.Text.Length > 0) Tell();
     }
@@ -170,6 +245,7 @@ internal sealed class AnalysisPane : UserControl
     /// <summary>The file in front changed: show what is held about it (null when no file is open).</summary>
     public void Follow(AnalysisState? state)
     {
+        if (_state == state) return; // another view of the same file
         if (_state != null) _state.Changed -= Tell;
         _state = state;
         if (_state != null) _state.Changed += Tell;
@@ -180,10 +256,11 @@ internal sealed class AnalysisPane : UserControl
     /// <summary>Picks a member that was selected in Revit; -1 for none.</summary>
     public void Pick(int member)
     {
+        if (member >= 0) Card(member);
         _telling = true;
         try
         {
-            _list.SelectedItem = (_list.ItemsSource as IEnumerable<Row>)?.FirstOrDefault(r => r.Member == member);
+            _list.SelectedItem = Rows.FirstOrDefault(r => r.Member == member && member >= 0);
             if (_list.SelectedItem != null) _list.ScrollIntoView(_list.SelectedItem);
         }
         finally { _telling = false; }
@@ -191,12 +268,47 @@ internal sealed class AnalysisPane : UserControl
 
     /// <summary>Whether drawings have their values written on them. Off until asked for.</summary>
     public bool Numbers => _numbers.IsChecked == true;
+    /// <summary>How large diagrams are drawn: 1 is the usual size.</summary>
+    public double Scale => Math.Round(_scale.Value, 2);
+    /// <summary>The load that is chosen, by its place in the report.</summary>
+    public int Load => Math.Max(_load.SelectedIndex, 0);
+    /// <summary>The members to mark by utilisation: those of the chosen kind, or null for all.</summary>
+    public IReadOnlyCollection<int>? Only => _filters.SelectedItem is Kind { Name: not Every } k ? k.Members : null;
+
+    /// <summary>Shows this in the view, or takes it off when it is there: a button of the pane or of the ribbon was pressed.</summary>
+    public void Press(Shown what)
+    {
+        if (_state is not { Stage: Stage.Done, Report: { } report }) { Hold(); return; }
+        if (_shown == what)
+        {
+            _shown = null;
+            Hold();
+            List();
+            Asked?.Invoke("clear");
+            return;
+        }
+        _shown = what;
+        var own = _own ?? Load;
+        var load = ShownValues.Suited(report, what, own);
+        _own = load == own ? null : own;
+        if (load != Load)
+        {
+            _telling = true;
+            try { _load.SelectedIndex = load; }
+            finally { _telling = false; }
+            Chosen();
+        }
+        Turn(what == Shown.Utilisation);
+        ShowAsked?.Invoke(what, load);
+    }
 
     /// <summary>What is on show in the view, when it changed otherwise than by the buttons here.</summary>
     public void Showing(Shown? what)
     {
+        if (_shown == what) { Hold(); return; }
         _shown = what;
-        Press();
+        Hold();
+        List();
     }
 
     internal string Message => _said.Text;
@@ -204,94 +316,231 @@ internal sealed class AnalysisPane : UserControl
     /// <summary>Tells the user something, until the next thing happens.</summary>
     public void Say(string message, bool wrong)
     {
-        (_said.Text, _said.Foreground, _said.Visibility) = (message, wrong ? _bad : _soft, message.Length > 0 ? Visibility.Visible : Visibility.Collapsed);
+        (_said.Text, _said.Foreground, _said.Visibility) = (message, wrong ? _look.Bad : _look.Soft, message.Length > 0 ? Visibility.Visible : Visibility.Collapsed);
     }
 
-    private void Press() { foreach (var (what, b) in _what) b.IsChecked = what == _shown; }
+    private void Hold()
+    {
+        foreach (var (what, b) in _what) b.IsChecked = what == _shown;
+        (_toResults.IsChecked, _toDesign.IsChecked) = (!_designing, _designing);
+    }
+
+    private void Turn(bool design)
+    {
+        _designing = design;
+        Hold();
+        Room();
+        List();
+    }
+
+    private void Step(int by)
+    {
+        if (_load.Items.Count > 0) _load.SelectedIndex = (Load + by + _load.Items.Count) % _load.Items.Count;
+    }
+
+    private void Chosen()
+    {
+        LoadChosen?.Invoke(Load);
+        List();
+    }
+
+    private static void See(UIElement e, bool on) => e.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+
+    private bool There => _state is { Report: not null, Stage: Stage.Done or Stage.OutOfDate or Stage.Working };
+
+    private void Room()
+    {
+        See(_results, There && !_designing);
+        See(_design, There && _designing);
+    }
 
     private void Tell()
     {
         var (stage, report) = (_state?.Stage ?? Stage.Nothing, _state?.Report);
         Say("", false);
-        void See(UIElement e, bool on) => e.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
-        var there = report != null && stage is Stage.Done or Stage.OutOfDate or Stage.Working && report != null;
         (_verdict.Text, _verdict.Foreground) = stage switch
         {
-            Stage.Nothing => (_state == null ? "Open a Revit model to analyse." : "Press Analyse to check the steel frame.", _ink),
-            Stage.Working when report == null => ("Analysing\u2026", _ink),
-            Stage.Problem => (_state!.Words, _bad),
-            _ => (report!.Headline, stage == Stage.OutOfDate ? _soft : report.State switch { ReportState.Passes => _good, ReportState.Fails => _bad, _ => _warn }),
+            Stage.Nothing => (_state == null ? "Open a Revit model to analyse." : "Press Run Analysis to check the steel frame.", _look.Ink),
+            Stage.Working when report == null => ("Analysing\u2026", _look.Ink),
+            Stage.Problem => (_state!.Words, _look.Bad),
+            _ => (report!.Headline, stage == Stage.OutOfDate ? _look.Soft : report.State switch { ReportState.Passes => _look.Good, ReportState.Fails => _look.Bad, _ => _look.Warn }),
         };
         (_under.Text, _under.Foreground) = stage switch
         {
-            Stage.Working => (_state!.Words, _soft),
-            Stage.Done => ($"Up to date. Worked out by Stabileo in {report!.Seconds.ToString("0.0", CultureInfo.CurrentCulture)} s.", _soft),
-            Stage.OutOfDate => ("Out of date: the frame has changed since. Analyse again.", _bad),
-            _ => ("", _soft),
+            Stage.Working => (_state!.Words, _look.Soft),
+            Stage.Done => ($"Up to date. Analysed by {report!.Engine} in {report.Seconds.ToString("0.0", CultureInfo.CurrentCulture)} s.", _look.Soft),
+            Stage.OutOfDate => ("Out of date: the model has changed since. Run the analysis again.", _look.Bad),
+            _ => ("", _look.Soft),
         };
-        _analyse.Content = stage switch { Stage.Working => "Stop", Stage.Nothing or Stage.Problem => "Analyse", _ => "Analyse again" };
+        _analyse.Content = stage == Stage.Working ? "Stop" : "Run Analysis";
         _analyse.IsEnabled = _state != null;
         _keep.IsEnabled = stage == Stage.Done;
         // Old results stay to be read, but do not look like new ones.
         _list.Opacity = _card.Opacity = stage == Stage.OutOfDate ? 0.45 : 1;
         See(_under, _under.Text.Length > 0);
         See(_keep, report != null);
-        See(_showing, there);
-        _showing.IsEnabled = stage == Stage.Done;
-        See(_list, there);
-        See(_card, there);
-        _problems.Text = there ? string.Join("\n", report!.Problems.Select(p => "\u26A0 " + p)) : "";
-        _problems.Foreground = _warn;
+        foreach (var e in new UIElement[] { _tabs, _list, _card, _heading }) See(e, There);
+        _results.IsEnabled = _design.IsEnabled = stage == Stage.Done;
+        _problems.Text = There ? string.Join("\n", report!.Problems.Select(p => "\u26A0 " + p)) : "";
+        _problems.Foreground = _look.Warn;
         See(_problems, _problems.Text.Length > 0);
-        See(_missing, there && stage == Stage.Done && report!.Lacks.Count > 0);
-        if (_listed == report) return;
-        _listed = report;
+        See(_missing, There && stage == Stage.Done && report!.Lacks.Count > 0);
+        Shine(stage, report);
+        Hold();
+        Room();
+        if (_listed == report && _warned == Warning) return;
+        (_listed, _warned) = (report, Warning);
         _telling = true;
         try
         {
-            if (report == null || _state?.Frame is not { } frame) { _list.ItemsSource = null; _check.Text = _facts.Text = _notes.Text = ""; return; }
+            if (report == null || _state?.Frame is not { } frame) { _list.ItemsSource = _filters.ItemsSource = _load.ItemsSource = null; _check.Text = _facts.Text = _notes.Text = ""; return; }
             var l = report.Lacks;
             _lacks.Text = l.Count == 0 ? "" : $"This file has no {(l.Count > 1 ? string.Join(", ", l.SkipLast(1)) + " or " : "")}{l[^1]}. Konstrui can draw the usual ones as Revit's own:";
-            var was = _load.SelectedItem as string;
-            _load.ItemsSource = report.Forces.Select(f => f.Name + (f.WithOwnWeight && f.Element != 0 ? " with own weight" : "")).ToArray();
-            _load.SelectedItem = was;
-            if (_load.SelectedIndex < 0) _load.SelectedIndex = 0;
+            var was = (_load.SelectedItem as LoadItem)?.Name;
+            var items = report.Forces.Select((f, i) => new LoadItem(i, f.Name + (f.WithOwnWeight && f.Element != 0 ? " with self-weight" : ""), GroupOf(f.Kind))).ToArray();
+            var view = new ListCollectionView(items);
+            view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(LoadItem.Group)));
+            _load.ItemsSource = view;
+            _load.SelectedIndex = Math.Max(0, Array.FindIndex(items, i => i.Name == was));
             _facts.Text = string.Join("\n", report.Facts.Prepend(report.Acts));
             _notes.Text = string.Join("\n", report.Notes);
-            _list.ItemsSource = Enumerable.Range(0, frame.Members.Count).OrderByDescending(i => report.Members[i].Checked ? report.Members[i].Use : -1).ThenBy(i => frame.Members[i].Name, StringComparer.Ordinal).Select(i =>
-            {
-                var m = report.Members[i];
-                return new Row(i, frame.Members[i].Name, frame.Sections[frame.Members[i].Section].Name, m.Checked ? Math.Clamp(m.Use, 0, 1) : 0, m.Checked ? Percent(m.Use) : "\u2013", !m.Checked ? _soft : m.Use > 1 ? _bad : m.Use >= 0.9 ? _warn : _good, _ink);
-            }).ToArray();
-            _check.Text = "Pick a member to see its check. It is selected in Revit as well.";
+            Sort(report, frame);
+            Hint();
         }
         finally { _telling = false; }
+        Chosen();
     }
+
+    private static string GroupOf(UnderKind k) => k switch { UnderKind.Ultimate => "ULS", UnderKind.Serviceability => "SLS", UnderKind.Case => "Load cases", _ => "Combined" };
+
+    private void Shine(Stage stage, FrameReport? r)
+    {
+        void Set(string name, Brush b) => _lights[name].Dot.Fill = b;
+        Brush none = _look.Line;
+        var known = There ? r : null;
+        Set("Model", known == null ? none : known.Problems.Count > 0 ? _look.Warn : _look.Good);
+        Set("Loads", known == null ? none : known.Lacks.Count > 0 ? _look.Warn : _look.Good);
+        Set("Analysis", stage switch { Stage.Working => _look.Warn, Stage.Done => _look.Good, Stage.Nothing => none, _ => _look.Bad });
+        Set("Design", stage != Stage.Done ? none : r!.State switch { ReportState.Passes => _look.Good, ReportState.Fails => _look.Bad, _ => _look.Warn });
+    }
+
+    private double Warning => _state?.Settings.Warning ?? 0.9;
+
+    /// <summary>The kinds of member there are, each with how many and the hardest worked.</summary>
+    private void Sort(FrameReport report, FrameInput frame)
+    {
+        var was = (_filters.SelectedItem as Kind)?.Name;
+        var all = Enumerable.Range(0, frame.Members.Count).ToArray();
+        Kind Of(string name, IEnumerable<int> which)
+        {
+            var m = which.ToArray();
+            var worst = m.Where(i => report.Members[i].Checked).Select(i => report.Members[i].Use).DefaultIfEmpty(double.NaN).Max();
+            return new(name, m.Length, double.IsNaN(worst) ? "\u2013" : Percent(worst), double.IsNaN(worst) ? _look.Soft : _look.For(worst, Warning), _look.Ink, m);
+        }
+        var kinds = new List<Kind> { Of(Every, all), Of($"Utilisation over {Warning * 100:0.#}%", all.Where(i => report.Members[i].Use >= Warning)) };
+        foreach (var (name, role) in new[] { ("Beams", MemberRole.Beam), ("Columns", MemberRole.Column), ("Braces", MemberRole.Brace), ("Other members", MemberRole.Other) })
+            if (all.Where(i => frame.Members[i].Role == role).ToArray() is { Length: > 0 } of) kinds.Add(Of(name, of));
+        _filters.ItemsSource = kinds;
+        _filters.SelectedItem = kinds.FirstOrDefault(k => k.Name == was) ?? kinds[0];
+    }
+
+    /// <summary>Fills the list with what is looked at: members by utilisation or by a force, supports, or storeys.</summary>
+    private void List()
+    {
+        if (_state is not { Report: { } report, Frame: { } frame }) return;
+        var picked = (_list.SelectedItem as Row)?.Member ?? -1;
+        var under = report.Forces.Count > 0 ? report.Forces[Math.Min(Load, report.Forces.Count - 1)] : null;
+        string N(double v) => Size(v);
+        IEnumerable<Row> rows;
+        if (_designing || under == null || _shown is null or Shown.Utilisation && !_designing)
+        {
+            _heading.Text = _designing ? "Members by utilisation" : "Members by utilisation. Press one of the buttons above to draw it.";
+            var of = _designing && _filters.SelectedItem is Kind k ? k.Members : Enumerable.Range(0, frame.Members.Count);
+            rows = of.OrderByDescending(i => report.Members[i].Checked ? report.Members[i].Use : -1).ThenBy(i => frame.Members[i].Name, StringComparer.Ordinal).Select(i =>
+            {
+                var m = report.Members[i];
+                return new Row(i, frame.Members[i].Name, SectionOf(frame, i), m.Checked ? Math.Clamp(m.Use, 0, 1) : 0, m.Checked ? Percent(m.Use) : "\u2013", m.Checked ? _look.For(m.Use, Warning) : _look.Soft, _look.Ink);
+            });
+        }
+        else if (_shown == Shown.Reactions)
+        {
+            var combined = under.Kind is UnderKind.Governing or UnderKind.Envelope;
+            _heading.Text = combined ? "Largest vertical reaction of any strength combination" : $"Reactions under {under.Name}";
+            var each = report.Supports.Select((s, i) => (Support: s, Up: combined ? s.Most : under.Reactions[6 * i + 2], Words: combined ? s.Least < -0.5 ? $"uplift {N(-s.Least)} kN" : $"min {N(s.Least)} kN" : $"x {N(under.Reactions[6 * i])}, y {N(under.Reactions[6 * i + 1])} kN")).ToArray();
+            var most = each.Select(e => Math.Abs(e.Up)).DefaultIfEmpty(0).Max();
+            rows = each.OrderByDescending(e => e.Up).Select(e => new Row(Enumerable.Range(0, frame.Members.Count).FirstOrDefault(m => frame.Members[m].Name == e.Support.Name, -1), e.Support.Name, e.Words, most > 0 ? Math.Abs(e.Up) / most : 0, $"{N(e.Up)} kN", e.Up < -0.5 || combined && e.Support.Least < -0.5 ? _look.Warn : _look.Accent, _look.Ink));
+        }
+        else if (_shown == Shown.Drift)
+        {
+            var limit = _state.Settings.DriftLimit;
+            _heading.Text = under.Drift.Length == 0 ? "Storey drift needs a serviceability combination or a load case." : $"Storey drift under {under.Name}. Limit h / {limit:0}";
+            rows = Enumerable.Range(0, Math.Min(under.Drift.Length / 2, report.Storeys.Count)).Select(i =>
+            {
+                double move = under.Drift[2 * i], height = under.Drift[2 * i + 1], part = height > 0 ? move * limit / height : 0;
+                return new Row(-1, $"To {report.Storeys[i]:0.0##} m", $"{move * 1000:0.0} mm in {height:0.0#} m", Math.Clamp(part, 0, 1), move > 1e-6 ? $"h / {height / move:N0}" : "\u2013", _look.For(part, Warning), _look.Ink);
+            });
+        }
+        else
+        {
+            var what = _shown!.Value;
+            _heading.Text = $"{ShownValues.Name(what)} under {under.Name}";
+            var each = Enumerable.Range(0, frame.Members.Count).Select(i => (Member: i, Peak: ShownValues.Peak(what, frame.Members[i], under.Along[i]))).ToArray();
+            var most = each.Select(e => Math.Abs(e.Peak)).DefaultIfEmpty(0).Max();
+            rows = each.OrderByDescending(e => Math.Abs(e.Peak)).Select(e => new Row(e.Member, frame.Members[e.Member].Name, SectionOf(frame, e.Member), most > 0 ? Math.Abs(e.Peak) / most : 0, $"{N(e.Peak)} {ShownValues.Unit(what)}", _look.Accent, _look.Ink));
+        }
+        var telling = _telling;
+        _telling = true;
+        try
+        {
+            _list.ItemsSource = rows.ToArray();
+            if (picked >= 0) _list.SelectedItem = Rows.FirstOrDefault(r => r.Member == picked);
+        }
+        finally { _telling = telling; }
+    }
+
+    private static string SectionOf(FrameInput frame, int member) => frame.Sections[frame.Members[member].Section].Name;
+
+    private void Hint() => _check.Text = "Pick a member to see its check. It is selected in Revit as well.";
 
     private void Card(int member)
     {
-        if (_state is not { Report: { } report, Frame: { } frame }) return;
+        if (_state is not { Report: { } report, Frame: { } frame } || member >= report.Members.Count) return;
         var m = report.Members[member];
         _check.Inlines.Clear();
         _check.Inlines.Add(new Bold(new Run(frame.Members[member].Name)));
-        _check.Inlines.Add(new Run(m.Checked ? $"  {Percent(m.Use)} in {m.Check}.\n{(m.Forces.Length > 0 ? char.ToUpper(m.Forces[0], CultureInfo.CurrentCulture) + m.Forces[1..] + ". " : "")}{(m.Combination.Length > 0 ? $"Under {m.Combination}." : "")}" : $"  Not checked: {m.NotChecked}."));
+        string Lower(string s) => s.Length > 0 ? char.ToLower(s[0], CultureInfo.CurrentCulture) + s[1..] : s;
+        _check.Inlines.Add(new Run(m.Checked ? $"  {Percent(m.Use)}, {Lower(m.Check)}{(m.Combination.Length > 0 ? $", {m.Combination}" : "")}.  " : $"  Not checked: {m.NotChecked}.  "));
+        _links.RemoveAll(l => l.Tag as string == "member");
+        var link = Link("Member Detail", "member");
+        link.Tag = "member";
+        _check.Inlines.Add(link);
     }
 
     /// <summary>Just over the limit reads as over it.</summary>
-    private static string Percent(double use) => $"{(use > 1 ? Math.Max(101, Math.Round(use * 100)) : Math.Min(100, Math.Round(use * 100))).ToString("0", CultureInfo.CurrentCulture)}%";
+    internal static string Percent(double use) => $"{(use > 1 ? Math.Max(101, Math.Round(use * 100)) : Math.Min(100, Math.Round(use * 100))).ToString("0", CultureInfo.CurrentCulture)}%";
+
+    /// <summary>A force to read: whole numbers, and one decimal where they are small.</summary>
+    internal static string Size(double v) => Math.Abs(v) < 0.05 ? "0" : v.ToString(Math.Abs(v) < 9.95 ? "0.#" : "N0", CultureInfo.CurrentCulture);
 
     // ---------- For tests ----------
 
     internal IReadOnlyList<Row> Rows => (_list.ItemsSource as IReadOnlyList<Row>) ?? Array.Empty<Row>();
+    internal IReadOnlyList<Kind> Filters => (_filters.ItemsSource as IReadOnlyList<Kind>) ?? Array.Empty<Kind>();
     internal (string Verdict, string Under, string Check, string Button) Said => (_verdict.Text, _under.Text, string.Concat(_check.Inlines.Select(i => i is Bold b ? ((Run)b.Inlines.FirstInline).Text : i is Run r ? r.Text : "")), (string)_analyse.Content);
     internal bool CanKeep => _keep is { IsEnabled: true, Visibility: Visibility.Visible };
     internal bool OffersLoads => _missing.Visibility == Visibility.Visible;
+    internal string Tab => _designing ? "Design" : "Results";
+    internal string Lights => string.Concat(new[] { "Model", "Loads", "Analysis", "Design" }.Select(n => _lights[n].Dot.Fill is var f && f == _look.Good ? 'g' : f == _look.Warn ? 'w' : f == _look.Bad ? 'b' : '-'));
+    internal string[] LoadGroups => _load.Items.Cast<LoadItem>().Select(i => i.Group).ToArray();
     internal void Click(string name)
     {
-        var b = new ButtonBase[] { _analyse, _keep, _add }.Concat(_what.Values).Append(_numbers).First(b => (string)b.Content == name);
+        var b = new ButtonBase[] { _analyse, _keep, _add, _before, _after, _toResults, _toDesign, _numbers }.Concat(_what.Values).First(b => (string)b.Content == name);
         if (b is ToggleButton t) t.IsChecked = !t.IsChecked;
         b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
     }
     internal void Choose(int row) => _list.SelectedIndex = row;
     internal void Under(int load) => _load.SelectedIndex = load;
+    internal void Slide(double to) => _scale.Value = to;
+    /// <summary>As a click on a kind of member; on the one that is chosen it goes back to all.</summary>
+    internal void Filter(string name) => _filters.SelectedItem = (_filters.SelectedItem as Kind)?.Name == name ? Filters[0] : Filters.First(k => k.Name == name);
 }
