@@ -40,7 +40,8 @@ internal static class FrameChecks
             var member = s.Input.Members[m];
             var (section, material) = (s.Input.Sections[member.Section], s.Input.Materials[member.Material]);
             if (s.PiecesOf[m].Length == 0) return Not("not joined to anything that stands on a support");
-            if (!material.Steel) return Not($"{material.Name} is not steel");
+            if (s.InWall[m]) return Not("it lies in a wall and works as part of it");
+            if (!material.Steel) return Not(material.Concrete ? "concrete is analysed but not checked yet" : $"{material.Name} is not steel");
             if (material.Yield <= 0) return Not($"Revit has no yield strength for the steel {material.Name}");
             if (section.Shape == SectionShape.Other) return Not($"the shape of {section.Name} is not covered yet");
             var v = s.Sections[member.Section];

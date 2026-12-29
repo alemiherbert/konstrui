@@ -10,7 +10,7 @@ internal readonly record struct Held(int Piece, double A, double B, double Wa, d
 
 /// <summary>
 /// The panels of the analytical model as slabs that carry what lies on them to the members in their plane,
-/// spanning one way: the way Revit says, or else across the members that run furthest in one direction in
+/// both ways (<see cref="TwoWaySlabs"/>) when Revit says so. Otherwise they span one way: the way Revit says, or else across the members that run furthest in one direction in
 /// total (the closely spaced floor beams, or the long sides of a bay without any). Works in any plane, so
 /// for floors, sloping roofs and walls.
 /// </summary>
@@ -27,13 +27,13 @@ internal sealed class Slabs
     private readonly FrameStructure _s;
     private readonly List<Panel> _panels = new();
 
-    private sealed record Panel(IReadOnlyList<Point3[]> Loops, Point3 Normal, Point3 Span);
+    private sealed record Panel(IReadOnlyList<Point3[]> Loops, Point3 Normal, Point3 Span, bool TwoWay);
 
     public Slabs(FrameStructure s)
     {
         _s = s;
         foreach (var f in s.Input.Floors)
-            if (NormalOf(f.Loops) is { } n) _panels.Add(new(f.Loops, n, f.Span));
+            if (NormalOf(f.Loops) is { } n) _panels.Add(new(f.Loops, n, f.Span, f.TwoWay));
     }
 
     /// <summary>The direction an outline faces, or null when it is not flat.</summary>
@@ -53,6 +53,7 @@ internal sealed class Slabs
     {
         unheld = 0;
         if (NormalOf(loops) is not { } normal) return null;
+        if (spanOverride == null && _panels.FirstOrDefault(p => Math.Abs(p.Normal.Dot(normal)) > 0.9999 && Covers(p, Middle(loops[0]), 0)) is { TwoWay: true } both) return TwoWaySlabs.Spread(_s, loops, both.Loops, normal, out unheld);
         var l = new Lines(this, loops[0][0], normal, Middle(loops[0]), loops, spanOverride);
         var on = l.Sides(loops);
         double least = on.Min(e => e.Ua), most = on.Max(e => e.Ua);

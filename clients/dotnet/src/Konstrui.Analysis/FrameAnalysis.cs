@@ -41,6 +41,8 @@ public static class FrameAnalysis
         if (!fromRevit)
             foreach (var c in loading.Cases.Where(c => !c.IsEmpty && c.Case.Nature is LoadNature.Accidental or LoadNature.Seismic or LoadNature.Temperature or LoadNature.Other))
                 problems.Add($"{c.Case.Name} is in none of the usual combinations. Combine it in Revit's Load Combinations.");
+        if (input.Members.Any(m => input.Materials[m.Material].Concrete)) notes.Add(set.ConcreteStiffness < 1 ? $"Concrete is taken as cracked, at {set.ConcreteStiffness * 100:0.#}% of its full stiffness. Analysis Settings has the value." : "Concrete is taken at its full stiffness, uncracked. Analysis Settings has the value.");
+        if (input.Members.Count(m => m.Role == MemberRole.Wall) is var walls and > 0) notes.Add($"{FrameStructure.Count(walls, "wall")} {(walls == 1 ? "stands" : "stand")} in the frame as {(walls == 1 ? "a wide column" : "wide columns")}, fixed at the foot where nothing is below.");
         if (!File.Exists(engine)) throw new FrameProblemException($"Konstrui's engine was not found at {engine}.");
 
         var frame = new EngineFrame(s);
@@ -221,8 +223,8 @@ internal sealed class EngineFrame
     {
         _s = s;
         for (var i = 0; i < s.Nodes.Length; i++) _bare.AddNode(i + 1, s.Nodes[i].X, s.Nodes[i].Y, s.Nodes[i].Z);
-        foreach (var i in s.Pieces.Select(p => s.Input.Members[p.Member].Material).Distinct()) _bare.AddMaterial(i + 1, s.Input.Materials[i].E, s.Input.Materials[i].Poisson is > 0 and < 0.5 and var nu ? nu : 0.3);
-        foreach (var i in s.Pieces.Select(p => s.Input.Members[p.Member].Section).Distinct())
+        foreach (var i in s.Pieces.Select(p => s.Input.Members[p.Member].Material).Distinct()) _bare.AddMaterial(i + 1, s.Input.Materials[i].E * (s.Input.Materials[i].Concrete ? s.Input.Settings.ConcreteStiffness : 1), s.Input.Materials[i].Poisson is > 0 and < 0.5 and var nu ? nu : 0.3);
+        foreach (var i in s.Pieces.Select(p => p.Section).Distinct())
         {
             var v = s.Sections[i];
             var section = _bare.AddSection(i + 1, v.Area, v.Iy, v.Iz, v.It);
@@ -233,7 +235,7 @@ internal sealed class EngineFrame
         {
             var p = s.Pieces[i];
             var m = s.Input.Members[p.Member];
-            var e = _bare.AddFrame(i + 1, p.I + 1, p.J + 1, m.Material + 1, m.Section + 1);
+            var e = _bare.AddFrame(i + 1, p.I + 1, p.J + 1, m.Material + 1, p.Section + 1);
             (e.LocalYx, e.LocalYy, e.LocalYz) = (p.Y.X, p.Y.Y, p.Y.Z);
             (e.ReleaseMyStart, e.ReleaseMzStart, e.ReleaseTStart) = (p.StartFree.HasFlag(Directions.TurnY), p.StartFree.HasFlag(Directions.TurnZ), p.StartFree.HasFlag(Directions.TurnX));
             (e.ReleaseMyEnd, e.ReleaseMzEnd, e.ReleaseTEnd) = (p.EndFree.HasFlag(Directions.TurnY), p.EndFree.HasFlag(Directions.TurnZ), p.EndFree.HasFlag(Directions.TurnX) && !p.StartFree.HasFlag(Directions.TurnX)); // free at both ends it would spin

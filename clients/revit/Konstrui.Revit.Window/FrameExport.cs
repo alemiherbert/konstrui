@@ -35,8 +35,9 @@ internal sealed class FrameExport
 
     private FrameInput Read()
     {
-        var members = Each<AnalyticalMember>("analytical members", Member).SelectMany(m => m).ToArray();
+        var members = Each<AnalyticalMember>("analytical members", Member).SelectMany(m => m).ToList();
         var floors = Each<AnalyticalPanel>("analytical panels", Panel).OfType<FrameFloor>().ToArray();
+        Walls(floors, members);
         var supports = Each<BoundaryConditions>("boundary conditions", Support).OfType<FrameSupport>().ToArray();
         var caseIds = new FilteredElementCollector(_doc).OfClass(typeof(LoadCase)).Cast<LoadCase>().OrderBy(c => c.Number).ToArray();
         var caseAt = new Dictionary<ElementId, int>();
@@ -204,7 +205,8 @@ internal sealed class FrameExport
         static double MPa(double v) => UnitUtils.ConvertFromInternalUnits(v, UnitTypeId.Megapascals);
         var e = a.YoungModulus is { } y ? MPa(y.X) : 0;
         var steel = a.StructuralAssetClass == StructuralAssetClass.Metal && e is > 180_000 and < 230_000; // aluminium is a metal too
-        return new(name, steel, e, a.PoissonRatio?.X ?? 0.3, UnitUtils.ConvertFromInternalUnits(a.Density, UnitTypeId.KilogramsPerCubicMeter), steel ? MPa(a.MinimumYieldStress) : 0);
+        return new(name, steel, e, a.PoissonRatio?.X ?? 0.3, UnitUtils.ConvertFromInternalUnits(a.Density, UnitTypeId.KilogramsPerCubicMeter), steel ? MPa(a.MinimumYieldStress) : 0)
+            { Concrete = a.StructuralAssetClass == StructuralAssetClass.Concrete, Cylinder = a.StructuralAssetClass == StructuralAssetClass.Concrete ? MPa(a.ConcreteCompression) : 0 };
     }
 
     // ---------- Panels ----------
@@ -212,8 +214,6 @@ internal sealed class FrameExport
     private object? Panel(AnalyticalPanel p)
     {
         if (p.AnalyzeAs is AnalyzeAs.NotForAnalysis or AnalyzeAs.SlabOnGrade or AnalyzeAs.Mat) return null; // on the ground, or meant to be left out
-        if (p.AnalyzeAs == AnalyzeAs.SlabTwoWay)
-            _problems.Add($"Panel {p.Id.Value} is a two-way slab. Konstrui distributes its loads in one direction only.");
         static Point3[] Corners(CurveLoop l) => l.SelectMany(c => c.Tessellate().SkipLast(1)).Select(At).ToArray();
         var loops = new List<Point3[]> { Corners(p.GetOuterContour()) };
         foreach (var id in p.GetAnalyticalOpeningsIds())
@@ -223,7 +223,38 @@ internal sealed class FrameExport
         var deck = type?.GetCompoundStructure()?.GetLayers().Any(l => l.Function == MaterialFunctionAssignment.StructuralDeck) == true;
         var span = default(Point3);
         if (deck && physical is Floor floor) { var angle = floor.SpanDirectionAngle; span = new(Math.Cos(angle), Math.Sin(angle), 0); }
-        return new FrameFloor(p.Id.Value, MarkOf(physical) ?? (_doc.GetElement(physical?.LevelId ?? ElementId.InvalidElementId) as Level)?.Name ?? $"Panel {p.Id.Value}", loops, WeightOf(p, physical), span);
+        return new FrameFloor(p.Id.Value, MarkOf(physical) ?? (_doc.GetElement(physical?.LevelId ?? ElementId.InvalidElementId) as Level)?.Name ?? $"Panel {p.Id.Value}", loops, WeightOf(p, physical), span) { TwoWay = p.AnalyzeAs == AnalyzeAs.SlabTwoWay };
+    }
+
+    /// <summary>
+    /// Structural walls as members: each stands in the middle of its length, as deep as it is long, a storey at a time. Its weight goes with it. The
+    /// panel stays for what is drawn on it. One that is not upright and square, or has openings, does not stiffen the frame, which is said.
+    /// </summary>
+    private void Walls(FrameFloor[] floors, List<FrameMember> members)
+    {
+        var levels = floors.Where(f => f.Loops[0].Max(p => p.Z) - f.Loops[0].Min(p => p.Z) < 0.02).Select(f => f.Loops[0][0].Z).Distinct().Order().ToArray();
+        var (open, odd) = (0, 0);
+        for (var i = 0; i < floors.Length; i++)
+        {
+            if (_doc.GetElement(new ElementId(floors[i].Element)) is not AnalyticalPanel { StructuralRole: AnalyticalStructuralRole.StructuralRoleWall, Thickness: > 0 } p) continue;
+            var corners = floors[i].Loops[0];
+            double low = corners.Min(c => c.Z), high = corners.Max(c => c.Z);
+            Point3[] foot = corners.Where(c => c.Z < low + 0.02).ToArray(), head = corners.Where(c => c.Z > high - 0.02).ToArray();
+            if (floors[i].Loops.Count > 1) { open++; continue; }
+            if (corners.Length != 4 || foot.Length != 2 || high - low < 0.5 || head.Any(h => foot.All(f => Math.Abs(f.X - h.X) + Math.Abs(f.Y - h.Y) > 0.05))) { odd++; continue; }
+            var (middle, along, physical) = (0.5 * (foot[0] + foot[1]), foot[1] - foot[0], PhysicalOf(p));
+            var material = MaterialOf(p.MaterialId, physical);
+            if (_materials[material].E <= 0) { odd++; continue; }
+            var section = new FrameSection($"Wall {along.Length * 1000:0} x {p.Thickness * Metres * 1000:0}", SectionShape.Bar, along.Length, p.Thickness * Metres, 0, 0, 0);
+            var at = _sections.IndexOf(section);
+            if (at < 0) { _sections.Add(section); at = _sections.Count - 1; }
+            var name = MarkOf(physical) ?? MarkOf(p) ?? $"Wall {(physical ?? p).Id.Value}";
+            var cuts = levels.Where(z => z > low + 0.05 && z < high - 0.05).Prepend(low).Append(high).ToArray();
+            for (var k = 1; k < cuts.Length; k++) members.Add(new(p.Id.Value, name, MemberRole.Wall, at, material, middle with { Z = cuts[k - 1] }, middle with { Z = cuts[k] }, along.Unit(), 0, 0, physical?.Id.Value ?? 0));
+            floors[i] = floors[i] with { Weight = 0, Stiffens = true };
+        }
+        if (open > 0) _problems.Add($"{open:N0} {(open == 1 ? "wall has openings and does" : "walls have openings and do")} not stiffen the frame yet. Split {(open == 1 ? "it" : "them")} beside the openings in Revit to have the solid parts count.");
+        if (odd > 0) _problems.Add($"{odd:N0} {(odd == 1 ? "wall is" : "walls are")} not upright and rectangular and {(odd == 1 ? "does" : "do")} not stiffen the frame.");
     }
 
     /// <summary>Its own weight in kN/m²: what its materials come to over its area, or its thickness when nothing real stands behind it.</summary>

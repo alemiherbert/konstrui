@@ -9,7 +9,8 @@ public sealed class FrameProblemException : Exception
 }
 
 /// <summary>A straight piece of a member between two nodes. The axes are the piece's own: X along it, Z the way its web runs.</summary>
-public sealed record FramePiece(int Member, int I, int J, double Length, Point3 X, Point3 Y, Point3 Z, Directions StartFree, Directions EndFree);
+/// <param name="Section">Its place in <see cref="FrameStructure.Sections"/>: the member's own, or a wall's for a beam that lies in one.</param>
+public sealed record FramePiece(int Member, int I, int J, double Length, Point3 X, Point3 Y, Point3 Z, Directions StartFree, Directions EndFree, int Section);
 
 /// <summary>Nodes of a floor that move together in plan.</summary>
 public sealed record RigidFloor(double Height, int Master, int[] Others, int[] Panels);
@@ -28,7 +29,10 @@ public sealed class FrameStructure
     /// <summary>For each member, where along its pieces something else joins it: 0 is its start, the number of pieces its end.</summary>
     public int[][] JointsOf { get; private init; } = Array.Empty<int[]>();
     public MemberRole[] Roles { get; private init; } = Array.Empty<MemberRole>();
+    /// <summary>One for each section of the input, in its order, then those of beams that lie in walls.</summary>
     public SectionValues[] Sections { get; private init; } = Array.Empty<SectionValues>();
+    /// <summary>For each member, whether all of it lies in a wall and works as part of that.</summary>
+    public bool[] InWall { get; private init; } = Array.Empty<bool>();
     public IReadOnlyDictionary<int, Directions> Supports { get; private init; } = new Dictionary<int, Directions>();
     public IReadOnlyList<RigidFloor> Floors { get; private init; } = Array.Empty<RigidFloor>();
     /// <summary>For each floor panel, the nodes in it.</summary>
@@ -122,18 +126,41 @@ public sealed class FrameStructure
                 var z = m.Web - m.Web.Dot(x) * x;
                 if (z.Length < 1e-3) z = Math.Abs(x.Z) < 0.9 ? new Point3(0, 0, 1) - x.Z * x : new Point3(0, 1, 0) - x.Y * x;
                 z = z.Unit();
-                pieces.Add(new(k, c[q - 1].Node, c[q].Node, along.Length, x, z.Cross(x), z, q == 1 ? m.StartFree : 0, q == c.Count - 1 ? m.EndFree : 0));
+                pieces.Add(new(k, c[q - 1].Node, c[q].Node, along.Length, x, z.Cross(x), z, q == 1 ? m.StartFree : 0, q == c.Count - 1 ? m.EndFree : 0, m.Section));
+            }
+        }
+
+        // A beam along the top of a wall, or its foot, is part of the wall there: as stiff as a storey of it, so the wall and what stands at its ends work together.
+        var all = sections.ToList();
+        var walled = new int[input.Members.Count];
+        for (var w = 0; w < input.Members.Count; w++)
+        {
+            if (input.Members[w].Role != MemberRole.Wall || of[w].Length == 0) continue;
+            var (wall, shape) = (input.Members[w], input.Sections[input.Members[w].Section]);
+            var (way, across) = (wall.Web.Unit(), wall.Web.Cross(new(0, 0, 1)).Unit());
+            bool In(Point3 p) => Math.Min(Math.Abs(p.Z - wall.Start.Z), Math.Abs(p.Z - wall.End.Z)) < join && Math.Abs((p - wall.Start).Dot(way)) < shape.Depth / 2 + shape.Width / 2 + join && Math.Abs((p - wall.Start).Dot(across)) < shape.Width / 2 + join;
+            var made = -1;
+            for (var i = 0; i < pieces.Count; i++)
+            {
+                if (roles[pieces[i].Member] != MemberRole.Beam || pieces[i].Section >= sections.Length || !In(nodes[pieces[i].I]) || !In(nodes[pieces[i].J])) continue;
+                if (made < 0)
+                {
+                    all.Add(SectionValues.Of(new(shape.Name, SectionShape.Bar, Math.Abs(wall.End.Z - wall.Start.Z), shape.Width, 0, 0, 0))!);
+                    made = all.Count - 1;
+                }
+                pieces[i] = pieces[i] with { Section = made, StartFree = 0, EndFree = 0 };
+                walled[pieces[i].Member]++;
             }
         }
 
         var inUse = new bool[nodes.Count];
         foreach (var p in pieces) inUse[p.I] = inUse[p.J] = true;
         var panels = input.Floors.Select(f => IsLevel(f) ? Within(f, nodes, inUse, join) : Array.Empty<int>()).ToArray();
-        var slopes = input.Floors.Count(f => !IsLevel(f));
+        var slopes = input.Floors.Count(f => !IsLevel(f) && !f.Stiffens);
         if (slopes > 0) notes.Add($"{Count(slopes, "sloping or upright panel")} {(slopes == 1 ? "is" : "are")} taken as cladding: {(slopes == 1 ? "it brings its" : "they bring their")} load to the members but {(slopes == 1 ? "does" : "do")} not stiffen the frame.");
         return new FrameStructure
         {
-            Input = input, Nodes = nodes.All, Pieces = pieces.ToArray(), PiecesOf = of, JointsOf = joined, Roles = roles, Sections = sections,
+            Input = input, Nodes = nodes.All, Pieces = pieces.ToArray(), PiecesOf = of, JointsOf = joined, Roles = roles, Sections = all.ToArray(), InWall = walled.Select((n, m) => n > 0 && n == of[m].Length).ToArray(),
             Supports = supports.Where(s => inUse[s.Key]).ToDictionary(s => s.Key, s => s.Value), NodesOfPanel = panels, Notes = notes, Problems = problems,
             Floors = input.Settings.RigidFloors ? Tied(input, panels, supports, pieces, roles) : Array.Empty<RigidFloor>(),
         };
@@ -143,6 +170,7 @@ public sealed class FrameStructure
 
     private static MemberRole RoleOf(FrameMember m)
     {
+        if (m.Role == MemberRole.Wall) return MemberRole.Column; // it stands and carries as one
         if (m.Role != MemberRole.Other) return m.Role;
         var up = Math.Abs((m.End - m.Start).Unit().Z);
         return up > 0.9 ? MemberRole.Column : up < 0.26 ? MemberRole.Beam : MemberRole.Brace;
@@ -177,7 +205,8 @@ public sealed class FrameStructure
             if (roles[k] != MemberRole.Column || ends[k].I == ends[k].J) continue;
             var foot = nodes[ends[k].I].Z < nodes[ends[k].J].Z ? ends[k].I : ends[k].J;
             if (supports.ContainsKey(foot) || below[foot]) continue;
-            if (nodes[foot].Z < lowest + 0.5 || !OnABeam(foot)) supports[foot] = Directions.Pinned; // near the ground, beams between feet are ground beams
+            // A wall stands on its whole length, which holds it upright.
+            if (nodes[foot].Z < lowest + 0.5 || !OnABeam(foot)) supports[foot] = input.Members[k].Role == MemberRole.Wall ? Directions.All : Directions.Pinned; // near the ground, beams between feet are ground beams
         }
         return supports;
     }

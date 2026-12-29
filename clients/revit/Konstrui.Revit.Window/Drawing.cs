@@ -39,6 +39,8 @@ internal sealed class Drawing
 
     private readonly Dictionary<int, Rgb> _colours = new();
     private Func<int, Point3> _place = _ => default;
+    /// <summary>Among the real members, which would hide what starts in their middle.</summary>
+    private bool _amongReal;
 
     public IReadOnlyList<DrawnLayer> Layers { get; private set; } = Array.Empty<DrawnLayer>();
     public IReadOnlyList<LegendItem> Legend { get; private set; } = Array.Empty<LegendItem>();
@@ -63,7 +65,7 @@ internal sealed class Drawing
     public static Drawing Of(FrameInput frame, FrameReport report, ForcesUnder under, Shown what, How how, Func<FrameMember, bool>? within = null, Func<int, Point3>? place = null)
     {
         var d = new Drawing();
-        if (place != null) d._place = place;
+        if (place != null) (d._place, d._amongReal) = (place, true);
         var here = Enumerable.Range(0, frame.Members.Count).Where(m => (frame.Members[m].End - frame.Members[m].Start).Length > 0.01 && within?.Invoke(frame.Members[m]) != false).ToArray();
         switch (what)
         {
@@ -119,8 +121,8 @@ internal sealed class Drawing
     private void Moved(FrameInput frame, FrameReport report, ForcesUnder under, Shown what, How how, int[] here)
     {
         var drift = what == Shown.Drift;
-        // In the building's directions, at places along each member. Drift is sideways only.
-        var paths = here.Select(m => (Member: m, Path: PathOf(frame.Members[m], under.Along[m], drift))).ToArray();
+        // In the building's directions, at places along each member. Drift is sideways only. A beam inside a wall has no movement of its own: the wall shows it.
+        var paths = here.Where(m => under.Along[m].Length > 0).Select(m => (Member: m, Path: PathOf(frame.Members[m], under.Along[m], drift))).ToArray();
         var most = paths.SelectMany(p => p.Path).Select(p => p.Move.Length).DefaultIfEmpty(0).Max();
         if (most < 1e-6) return;
         var ends = frame.Members.SelectMany(m => new[] { m.Start, m.End }).ToArray();
@@ -140,7 +142,7 @@ internal sealed class Drawing
             }
             _colours[m] = Steel;
             var rise = member.End.Z - member.Start.Z;
-            if (member.Role != MemberRole.Column || Math.Abs(rise) < 0.1) { solid.Solid(frame, m, _place(m), path, Magnified, _ => Steel); continue; }
+            if (member.Role is not (MemberRole.Column or MemberRole.Wall) || Math.Abs(rise) < 0.1) { solid.Solid(frame, m, _place(m), path, Magnified, _ => Steel); continue; }
             // A column by the storey: each part has a drift of its own.
             var length = (member.End - member.Start).Length;
             var cuts = report.Storeys.Select(z => (z - member.Start.Z) / rise * length).Where(x => x > 0.05 && x < length - 0.05).Append(0).Append(length).Order().ToArray();
@@ -204,25 +206,41 @@ internal sealed class Drawing
 
     private void Diagrams(FrameInput frame, ForcesUnder under, Shown what, How how, int[] here)
     {
-        double most = 0, high = 0, low = 0;
+        double frames = 0, walls = 0, high = 0, low = 0, wall = 0;
         // As large in a plan as in the whole: by all members, not only the ones that show.
-        for (var m = 0; m < frame.Members.Count; m++) most = Math.Max(most, Math.Abs(ShownValues.Peak(what, frame.Members[m], under.Along[m])));
-        if (most < 1e-3) return;
-        var lengths = frame.Members.Select(m => (m.End - m.Start).Length).Order().ToArray();
-        var by = how.Scale * 0.2 * lengths[lengths.Length / 2] / most; // the largest as deep as a fifth of a usual member
+        for (var m = 0; m < frame.Members.Count; m++)
+        {
+            var peak = Math.Abs(ShownValues.Peak(what, frame.Members[m], under.Along[m]));
+            if (frame.Members[m].Role == MemberRole.Wall) walls = Math.Max(walls, peak);
+            else frames = Math.Max(frames, peak);
+        }
+        // A wall can carry many times what a beam does, whose diagram would be too small to see: it gets a scale of its own.
+        var apart = frames > 1e-3 && walls > 1.5 * frames;
+        if (!apart) frames = walls = Math.Max(frames, walls);
+        if (frames < 1e-3) return;
+        // The largest as deep as a fifth of a usual beam: columns are cut at every floor, and say less of the size of a building.
+        var beams = frame.Members.Where(m => m.Role == MemberRole.Beam).ToArray();
+        var lengths = (beams.Length > 0 ? beams : frame.Members).Select(m => (m.End - m.Start).Length).Order().ToArray();
+        var deep = how.Scale * 0.2 * lengths[lengths.Length / 2];
         var (fill, lines, labels) = (new Maker(), new Maker(), new List<(Point3, double)>());
         foreach (var m in here)
         {
             var (member, rows, start) = (frame.Members[m], under.Along[m], _place(m) + frame.Members[m].Start);
             lines.Line(start, _place(m) + member.End, Outline);
+            var isWall = member.Role == MemberRole.Wall;
+            var most = isWall ? walls : frames;
+            var by = deep / most;
             if (rows.Length < 2 * ForcesUnder.Numbers || Math.Abs(ShownValues.Peak(what, member, rows)) < 0.005 * most) continue;
             var x = (member.End - member.Start).Unit();
             var (y, z) = MemberAxes.Of(member);
             var side = what switch { Shown.Bending => -1.0 * z, Shown.MinorBending => -1.0 * y, _ => z }; // a moment on the side it pulls
-            Point3 On(double at) => start + at * x;
+            // From the member's face where the real one is there, from its line where only that is.
+            var section = frame.Sections[member.Section];
+            var face = !_amongReal ? 0 : Skin + (what == Shown.MinorBending ? section.Width : section.Depth) / 2;
+            Point3 On(double at, double sign) => start + at * x + Math.Sign(sign) * face * side;
             Rgb Of(double v) => what == Shown.Axial && v < 0 ? Push : Bad;
             var deepest = Enumerable.Range(0, rows.Length / ForcesUnder.Numbers).Select(r => (At: (double)rows[r * ForcesUnder.Numbers], V: ShownValues.At(what, member, rows, r * ForcesUnder.Numbers))).MaxBy(p => Math.Abs(p.V));
-            if (Math.Abs(deepest.V) > 0.1 * most) labels.Add((On(deepest.At) + by * deepest.V * side, deepest.V));
+            if (Math.Abs(deepest.V) > 0.1 * most) labels.Add((On(deepest.At, deepest.V) + by * deepest.V * side, deepest.V));
             (double At, double V) before = (rows[0], ShownValues.At(what, member, rows, 0));
             void To((double At, double V) next)
             {
@@ -235,16 +253,23 @@ internal sealed class Drawing
                     To(b);
                     return;
                 }
-                var colour = Of(Math.Abs(a.V) > Math.Abs(b.V) ? a.V : b.V);
-                (Point3 a0, Point3 b0, Point3 a1, Point3 b1) = (On(a.At), On(b.At), On(a.At) + by * a.V * side, On(b.At) + by * b.V * side);
+                var sign = Math.Abs(a.V) > Math.Abs(b.V) ? a.V : b.V;
+                var colour = Of(sign);
+                (Point3 a0, Point3 b0) = (On(a.At, sign), On(b.At, sign));
+                (Point3 a1, Point3 b1) = (a0 + by * a.V * side, b0 + by * b.V * side);
                 if (b.At - a.At > 1e-6) fill.Quad(a0, b0, b1, a1, colour);
                 lines.Line(a1, b1, colour);
                 before = b;
             }
-            lines.Line(On(before.At), On(before.At) + by * before.V * side, Of(before.V));
+            lines.Line(On(before.At, before.V), On(before.At, before.V) + by * before.V * side, Of(before.V));
             for (var r = ForcesUnder.Numbers; r < rows.Length; r += ForcesUnder.Numbers) To((rows[r], ShownValues.At(what, member, rows, r)));
-            lines.Line(On(before.At), On(before.At) + by * before.V * side, Of(before.V));
-            for (var r = 0; r < rows.Length; r += ForcesUnder.Numbers) { var v = ShownValues.At(what, member, rows, r); (high, low) = (Math.Max(high, v), Math.Min(low, v)); }
+            lines.Line(On(before.At, before.V), On(before.At, before.V) + by * before.V * side, Of(before.V));
+            for (var r = 0; r < rows.Length; r += ForcesUnder.Numbers) 
+            {
+                var v = ShownValues.At(what, member, rows, r);
+                if (isWall && apart) wall = Math.Max(wall, Math.Abs(v));
+                else (high, low) = (Math.Max(high, v), Math.Min(low, v));
+            }
         }
         if (fill.IsEmpty) return;
         Layers = new[] { lines.Layer(0, lines: true), fill.Layer(150) };
@@ -252,6 +277,7 @@ internal sealed class Drawing
         var unit = ShownValues.Unit(what);
         Legend = what == Shown.Axial ? new[] { (high, Bad, "Tension"), (-low, Push, "Compression") }.Where(l => l.Item1 > 0.05).Select(l => new LegendItem(l.Item2, $"{l.Item3} up to {AnalysisPane.Size(l.Item1)} {unit}")).ToArray()
             : new[] { new LegendItem(Bad, $"Up to {AnalysisPane.Size(Math.Max(high, -low))} {unit}") };
+        if (wall > 0) Legend = Legend.Append(new(Outline, $"Walls up to {AnalysisPane.Size(wall)} {unit}, on a scale of their own")).ToArray();
     }
 
     private void Arrows(FrameInput frame, FrameReport report, ForcesUnder under, How how, int[] here, bool some)

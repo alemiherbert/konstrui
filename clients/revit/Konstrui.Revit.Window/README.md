@@ -93,7 +93,7 @@ Saved in the project, so everyone who works on it has the same. Every setting th
 
 | Page | Settings |
 |---|---|
-| General | Joint merge tolerance, rigid floor diaphragms, and whether to run again by itself after a change |
+| General | Joint merge tolerance, rigid floor diaphragms, stiffness of cracked concrete, and whether to run again by itself after a change |
 | Second-order effects | P-Delta or first order, initial sway imperfection, iterations and tolerance |
 | Dynamic analysis | Number of modes, share of live load in the mass |
 | Design checks | Limits for live load deflection, total deflection and storey drift, restraint from slabs, warning level |
@@ -134,11 +134,16 @@ responsible structural engineer before relying on the results. Konstrui does not
   applies, the solver can assume pinned column feet. Check transfer levels and support conditions.
 - Movements use the stiffness that the material in Revit gives. Revit's US steel assets have about 200 GPa, Eurocode steel
   is 210 GPa: with the first, deflections come out 5% larger.
-- Slab loads go one way to beams. The solver uses the associated deck direction when available,
-  otherwise it estimates a direction from the framing. Two-way panels and suspect deck directions
+- A slab that Revit analyses as **two-way** gives each spot of its load to the nearest beam: triangles on the short sides of a bay, trapezoids on the long ones. Other slabs carry
+  one way. For those the solver uses the associated deck direction when available,
+  otherwise it estimates a direction from the framing. Suspect deck directions
   need review. The direction check compares maximum tributary widths in perpendicular directions
   and flags a ratio above 1.5. It never rotates the deck. Panels do not provide shell bending stiffness.
-- Member and slab self-weight are added automatically. Do not enter them twice. The first dead term
+- Structural walls stand in the frame as wide columns, a storey at a time, fixed at the foot where nothing is below. Beams along their tops work as part of them, so
+  columns at a wall's ends share its work. A wall with openings, or one that is not upright and rectangular, does not stiffen the frame yet, which the pane says: split it beside the openings.
+- Concrete is taken at 50% of its uncracked stiffness, for cracking and creep. Analysis Settings has the value. Check the material: the C40 of Revit's UK template has 20.5 GPa, where
+  EN 1992-1-1 has 35. Concrete is analysed, with all its forces, deflections and drift, but **not checked**: there is no reinforcement design.
+- Member and slab self-weight are added automatically. A beam's weight includes the part inside the slab. Do not enter them twice. The first dead term
   in a combination supplies the self-weight factor, defaulting to 1. Revit material volumes can
   include the entire deck depth without deducting rib voids. Check the resulting mass.
 - The proposed intensities are example inputs. Wind is a simplified pressure on exposed edges.

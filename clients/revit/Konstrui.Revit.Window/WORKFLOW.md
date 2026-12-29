@@ -41,6 +41,9 @@ and storey drift.
 **3. Built: fast drawing in Revit's views.** Members in their real shape, coloured by utilisation, status or section; diagrams, arrows, the deflected shape and storey
 drift, still or moving. Drawn on the graphics card from inside Revit (DirectContext3D), with no transaction. It does not print, so **Printable** keeps Revit's own diagrams for sheets.
 
+**Built with it: the analysis of concrete buildings.** Walls stiffen the frame, two-way slabs carry both ways, cracked concrete has less stiffness. Tried on a building of 20 storeys with
+a core. What lacks is the design: reinforcement of beams, columns and walls to EN 1992-1-1, walls with openings, flat slabs without beams.
+
 **4. Next: simulations.** Natural modes, buckling modes, column removal, key elements, load paths, support settlement and wind from any side come first: the
 engine has what they need. After them the response spectrum, time history, blast and impact, construction stages and fire, then pushover and collapse.
 
