@@ -57,7 +57,8 @@ Revit never waits for the window.
    unchecked. Red indicates utilisation above 100%. Keep the file active to make changes or select elements.
 5. **Show**, on the ribbon or in the pane, draws a result on the analytical model in the view in front, under the
    combination or load case picked in the pane. Bending is drawn on the side it pulls. The drawing is not in the file: it is gone when
-   the file closes. The view needs its analytical model visible.
+   the file closes. The view needs its analytical model visible. Drawings come without values written on them: press **Numbers** in the pane
+   for those.
 
 ### After a change
 
@@ -73,6 +74,9 @@ Edits that don't touch the frame (a note, a door, a view) change nothing. In a f
 - **Results Explorer** (Revit's own, on the same tab) draws forces, moments and movements for every load case, and adds them up for
   Revit's load combinations. They are linear results. The second-order effects that the checks take in are not in these.
   Close and open Results Explorer after keeping new results: it remembers the ones it has read.
+  Tick one kind of result there at a time, such as Moments My. Each kind takes Results Explorer a second or more to draw the first time in a view, and
+  "Results for members" is nine of them on top of each other. It draws without values at the members, because Revit needs seconds
+  to draw all that text at every zoom. With **Numbers** pressed in the pane, the next **Keep results** turns them on.
 - The schedule **Konstrui - member checks** lists the members, hardest first, with the check and the combination that govern.
 - The 3D view **Konstrui - how hard members work** colours them. Its colours are view filters, so they can be used in any view.
 - The schedule and the colours use four shared parameters on the **analytical** members (`Konstrui use %` and three others), which can be tagged as well.

@@ -42,6 +42,7 @@ internal sealed class AnalysisPane : UserControl
     private readonly TextBox[] _amounts = Amounts.Select(a => new TextBox { Text = a.Usual.ToString("0.0", CultureInfo.CurrentCulture), Width = 44, TextAlignment = TextAlignment.Right }).ToArray();
     private readonly Border _card = new() { BorderThickness = new(0, 0, 0, 1), Padding = new(10, 7, 10, 8) };
     private readonly Dictionary<Shown, ToggleButton> _what = new();
+    private readonly ToggleButton _numbers;
     private readonly List<Hyperlink> _links = new();
     private readonly Expander _more;
     private AnalysisState? _state;
@@ -77,6 +78,9 @@ internal sealed class AnalysisPane : UserControl
             _what[what] = b;
             _show.Children.Add(b);
         }
+        _numbers = new ToggleButton { Content = "Numbers", ToolTip = "Writes the largest value at each member. That is a lot of small text in a big building, and slow to draw. Results Explorer follows this at the next Keep results.", Padding = new(8, 2, 8, 2), Margin = new(8, 0, 4, 4), MinHeight = 22 };
+        _numbers.Click += (_, _) => Guard.Run("numbers", () => { if (_shown is { } s) ShowAsked?.Invoke(s, Math.Max(_load.SelectedIndex, 0)); });
+        _show.Children.Add(_numbers);
         _load.SelectionChanged += (_, _) => Guard.Run("load to show", () => { if (!_telling && _shown is { } s && _load.SelectedIndex >= 0) ShowAsked?.Invoke(s, _load.SelectedIndex); });
 
         var top = new StackPanel { Margin = new(10, 8, 10, 8) };
@@ -185,6 +189,9 @@ internal sealed class AnalysisPane : UserControl
         finally { _telling = false; }
     }
 
+    /// <summary>Whether drawings have their values written on them. Off until asked for.</summary>
+    public bool Numbers => _numbers.IsChecked == true;
+
     /// <summary>What is on show in the view, when it changed otherwise than by the buttons here.</summary>
     public void Showing(Shown? what)
     {
@@ -281,7 +288,7 @@ internal sealed class AnalysisPane : UserControl
     internal bool OffersLoads => _missing.Visibility == Visibility.Visible;
     internal void Click(string name)
     {
-        var b = new ButtonBase[] { _analyse, _keep, _add }.Concat(_what.Values).First(b => (string)b.Content == name);
+        var b = new ButtonBase[] { _analyse, _keep, _add }.Concat(_what.Values).Append(_numbers).First(b => (string)b.Content == name);
         if (b is ToggleButton t) t.IsChecked = !t.IsChecked;
         b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
     }
