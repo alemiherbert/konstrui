@@ -46,4 +46,26 @@ public sealed record SectionOutline(double Area, double Strong, double Weak, dou
         if (!(area > 1e-9 * scale)) return null;
         return new(area, izz - mz * mz / area, iyy - my * my / area, o.Loop.Max(p => p.Z) - o.Loop.Min(p => p.Z), o.Loop.Max(p => p.Y) - o.Loop.Min(p => p.Y));
     }
+
+    /// <summary>
+    /// A section to draw: its corners as pairs of y (across) and z (up), against the clock, and the corners that close its ends,
+    /// four at a time. Every face can be moved outwards a little.
+    /// </summary>
+    public static ((double Y, double Z)[] Corners, int[] Ends) Of(FrameSection s, double skin = 0)
+    {
+        double h = s.Depth / 2 + skin, b = s.Width / 2 + skin, w = s.Web / 2 + skin, f = h - s.Flange - 2 * skin;
+        switch (s.Shape)
+        {
+            case SectionShape.I:
+                return (new[] { (-b, -h), (b, -h), (b, -f), (w, -f), (w, f), (b, f), (b, h), (-b, h), (-b, f), (-w, f), (-w, -f), (-b, -f) }, new[] { 0, 1, 2, 11, 10, 3, 4, 9, 8, 5, 6, 7 });
+            case SectionShape.Pipe or SectionShape.Rod:
+                const int sides = 12;
+                return (Enumerable.Range(0, sides).Select(i => (h * Math.Cos(2 * Math.PI * i / sides), h * Math.Sin(2 * Math.PI * i / sides))).ToArray(), new[] { 0, 1, 2, 3, 0, 3, 4, 5, 0, 5, 6, 7, 0, 7, 8, 9, 0, 9, 10, 11 });
+            case SectionShape.Other when s.Area > 0:
+                // Its sizes are not known: a box about as big as its stiffness says.
+                (h, b) = (1.2 * Math.Sqrt(s.Strong / s.Area) + skin, 1.2 * Math.Sqrt(s.Weak / s.Area) + skin);
+                break;
+        }
+        return (new[] { (-b, -h), (b, -h), (b, h), (-b, h) }, new[] { 0, 1, 2, 3 });
+    }
 }

@@ -12,14 +12,14 @@ Revit's own **Analyze** tab, and nothing of them is repeated.
 |---|---|
 | **Analyse** | **Run Analysis** reads the frame, its loads and combinations, works out the forces and checks every member. **Analysis Settings** sets how |
 | **Results** | **Bending Moment**, **Shear Force**, **Axial Force**, **Minor-Axis Bending**, **Deflection**, **Reactions** and **Storey Drift**, in the Revit view in front. Press again to take one off, or **Clear Results** |
-| **Design** | **Utilisation** marks every member by its hardest check |
+| **Design** | **Utilisation**, **Design Status** (pass, warning, fail) and **Section Sizes** colour the members themselves |
 | **Report** | **Store Results** writes the results into the project, for Results Explorer, schedules and tags |
 | **Panels** | **Results** and **Member Detail** bring out Konstrui's two panes. **3D Viewer** opens its own 3D window |
 
 These change the project, each as one step that Revit's Undo takes back: **Analysis Settings**, **Apply to Model**, **Store Results**,
-**Add to Revit**, and the first drawing in a file, which adds the look of Konstrui's drawings (three analysis display styles, which you can change).
-Any change makes Revit forget what could be redone, so if there is something to redo that first drawing says so and waits for a second press.
-Analysing leaves the file as it is, and so does every later drawing.
+**Add to Revit**, and the first drawing with **Value labels** or **Printable** in a file, which adds the looks for it (analysis display styles, which you can change).
+Any change makes Revit forget what could be redone, so if there is something to redo that first one says so and waits for a second press.
+Analysing leaves the file as it is, and so does every other drawing.
 
 The analysis runs in a program of its own (`viewer\Konstrui.Viewer.exe`), which starts the engine as another.
 Revit never waits for them, and goes on if one of them crashes: the pane then says what happened.
@@ -61,8 +61,21 @@ Revit never waits for the window.
    SLS combinations and load cases are first order. The list below shows what is drawn: members by force, reactions with the
    largest and smallest of any strength combination, or storeys with their drift and its limit. Deflection and drift
    go to a combination that suits them.
-6. The drawing is not in the file: it is gone when the file closes. Bending is drawn on the tension side. The view needs its analytical model
-   visible. Drawings come without values written on them: press **Value labels** in the pane for those.
+6. The drawing is not in the file: it is gone when the file closes. Bending is drawn on the tension side.
+
+### On the screen and on paper
+
+The graphics card draws the results inside Revit's own views: 3D views, plans, sections and elevations. Members have their real shape. In a view of the
+real building they lie on the real members, in an analytical view on the analytical lines. A plan shows its own storey, a 3D view with a section box what
+is in the box. The pane says what the colours are, and how many times movements are magnified.
+
+- **Animate** moves the deflected shape or the storey drift there and back. You can zoom and pan while it moves.
+- **Diagram scale** makes diagrams and movements larger or smaller.
+- **Value labels** writes the 100 largest values. Text is Revit's, and the slow part.
+- **Printable** has Revit draw with its own diagrams instead. Use it for sheets, print and PDF: the usual drawing shows on the screen and in exported pictures only.
+  The analytical model has to be visible in the view.
+
+4,475 members move at about 75 draws a second (1.2 million triangles, Revit 2025.4, on the computer it was written on).
 
 ### Change a section
 

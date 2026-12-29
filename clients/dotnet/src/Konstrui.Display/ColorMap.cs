@@ -32,6 +32,14 @@ public sealed class ColorMap
     /// <summary>A scale with colours of its own, one for each equal band from the lowest up.</summary>
     public ColorMap(double min, double max, params Rgb[] colours) : this(min, max, colours.Length) => colours.CopyTo(_bandColors, 0);
 
+    /// <summary>How hard members work: grey for one that was not checked, then a colour for each tenth of a check used up, and red for more than all of it. Values as <see cref="Shade"/> gives them.</summary>
+    public static ColorMap Utilisation { get; } = new(0, 1.2,
+        new(150, 150, 150), new(49, 104, 189), new(58, 141, 200), new(72, 176, 190), new(88, 190, 150), new(110, 196, 105),
+        new(160, 205, 80), new(205, 210, 70), new(240, 205, 60), new(246, 170, 50), new(240, 130, 40), new(214, 40, 40));
+
+    /// <summary>The value that stands for a part of a check on <see cref="Utilisation"/>; null for a member that was not checked.</summary>
+    public static double Shade(double? use) => use is not { } part ? 0.05 : part > 1 ? 1.15 : 0.1 + Math.Clamp(part, 0, 0.9999);
+
     public double Min { get; }
     public double Max { get; }
     public int Bands { get; }

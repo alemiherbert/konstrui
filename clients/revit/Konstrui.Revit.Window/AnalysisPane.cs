@@ -48,7 +48,8 @@ internal sealed class AnalysisPane : UserControl
     private readonly Border _card = new() { BorderThickness = new(0, 0, 0, 1), Padding = new(10, 7, 10, 8) };
     private readonly Dictionary<Shown, ToggleButton> _what = new();
     private readonly Dictionary<string, (Ellipse Dot, Button Button)> _lights = new();
-    private readonly ToggleButton _numbers, _toResults, _toDesign;
+    private readonly ToggleButton _numbers, _toResults, _toDesign, _animate, _printable;
+    private readonly WrapPanel _legend = new() { Margin = new(10, 2, 10, 2) };
     private readonly List<Hyperlink> _links = new();
     private readonly Expander _more;
     private readonly DispatcherTimer _rest = new() { Interval = TimeSpan.FromMilliseconds(250) };
@@ -144,10 +145,10 @@ internal sealed class AnalysisPane : UserControl
         foreach (var (what, tip) in new[]
         {
             (Shown.Bending, "Bending about the major axis, drawn on the tension side."), (Shown.Shear, "Shear along the web."), (Shown.Axial, "Tension positive and red, compression blue."), (Shown.MinorBending, "Bending about the minor axis."),
-            (Shown.Deflection, "How far everything moves down."), (Shown.Reactions, "What each support carries."), (Shown.Drift, "How far columns lean between floors."),
+            (Shown.Deflection, "The deflected shape, magnified and coloured by how far it moves."), (Shown.Reactions, "What each support carries."), (Shown.Drift, "How far columns lean between floors, coloured by how much of the limit they use."),
         }) show.Children.Add(_what[what] = Toggle(ShownValues.Name(what), tip, _ => Press(what)));
         _results.Children.Add(show);
-        _numbers = Toggle("Value labels", "Writes the largest value at each member. That is a lot of small text in a big building, and slow to draw. Results Explorer follows this at the next Store Results.", _ => { if (_shown is { } s) ShowAsked?.Invoke(s, Load); });
+        _numbers = Toggle("Value labels", "Writes the 100 largest values. Text is slow to draw in Revit. Results Explorer follows this at the next Store Results.", _ => { if (_shown is { } s) ShowAsked?.Invoke(s, Load); });
         var sizing = new DockPanel { Margin = new(0, 1, 0, 0) };
         DockPanel.SetDock(_numbers, Dock.Right);
         _numbers.Margin = new(8, 0, 0, 0);
@@ -155,19 +156,37 @@ internal sealed class AnalysisPane : UserControl
         DockPanel.SetDock(scale, Dock.Left);
         foreach (var e in new UIElement[] { scale, _numbers, _scale }) sizing.Children.Add(e);
         _results.Children.Add(sizing);
+        // Drawn by the graphics card, a result can move; drawn by Revit itself, it can go on paper. Not both.
+        _animate = Toggle("Animate", "Moves the deflected shape or the storey drift there and back. You can zoom and pan while it moves.", b =>
+        {
+            if (b.IsChecked == true) _printable!.IsChecked = false;
+            if (_shown is Shown.Deflection or Shown.Drift) ShowAsked?.Invoke(_shown.Value, Load);
+            else if (b.IsChecked == true) Press(Shown.Deflection);
+        });
+        _printable = Toggle("Printable", "Draws with Revit's own diagrams, which print and go into PDFs. Slower, and nothing moves. The usual drawing shows on the screen and in exported pictures only.", b =>
+        {
+            if (b.IsChecked == true) _animate.IsChecked = false;
+            if (_shown is { } s) ShowAsked?.Invoke(s, Load);
+        });
+        _results.Children.Add(new WrapPanel { Margin = new(0, 5, 0, 0), Children = { _animate, _printable } });
         // Drawing takes Revit a moment: when the slider comes to rest, not at every step of it.
-        _rest.Tick += (_, _) => { _rest.Stop(); Guard.Run("scale", () => { if (_shown is { } s and not (Shown.Utilisation or Shown.Reactions)) ShowAsked?.Invoke(s, Load); }); };
+        _rest.Tick += (_, _) => { _rest.Stop(); Guard.Run("scale", () => { if (_shown is { } s && !ShownValues.IsDesign(s)) ShowAsked?.Invoke(s, Load); }); };
         _scale.ValueChanged += (_, _) => { _rest.Stop(); _rest.Start(); };
         _load.SelectionChanged += (_, _) => Guard.Run("load to show", () =>
         {
             if (_telling || _load.SelectedIndex < 0) return;
             _own = null;
             Chosen();
-            if (_shown is { } s and not Shown.Utilisation) ShowAsked?.Invoke(s, Load);
+            if (_shown is { } s && !ShownValues.IsDesign(s)) ShowAsked?.Invoke(s, Load);
         });
 
         // Design: which kind of member, and how hard each works.
-        _design.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Children = { (_what[Shown.Utilisation] = Toggle("Utilisation", "Marks every member of the chosen kind in the view: green, amber near the limit, red over it.", _ => Press(Shown.Utilisation))) } });
+        var looks = new WrapPanel();
+        foreach (var (what, tip) in new[]
+        {
+            (Shown.Utilisation, "Colours the chosen members by how much of their hardest check is used up."), (Shown.Status, "Colours the chosen members by pass, warning and fail."), (Shown.Sections, "Gives each section a colour of its own."),
+        }) looks.Children.Add(_what[what] = Toggle(ShownValues.Name(what), tip, _ => Press(what)));
+        _design.Children.Add(looks);
         _design.Children.Add(_filters);
         const string bar = """<Border Background="#33808080" CornerRadius="3"/><Border Background="{Binding Colour}" CornerRadius="3" HorizontalAlignment="Stretch" RenderTransformOrigin="0,0.5"><Border.RenderTransform><ScaleTransform ScaleX="{Binding Bar}"/></Border.RenderTransform></Border>""";
         _list.ItemTemplate = (DataTemplate)XamlReader.Parse($$$"""
@@ -194,7 +213,7 @@ internal sealed class AnalysisPane : UserControl
         {
             if (_telling) return;
             List();
-            if (_shown == Shown.Utilisation) ShowAsked?.Invoke(Shown.Utilisation, Load);
+            if (_shown is { } s && ShownValues.IsDesign(s)) ShowAsked?.Invoke(s, Load);
         });
 
         var about = new StackPanel { Margin = new(10, 4, 10, 8) };
@@ -212,7 +231,7 @@ internal sealed class AnalysisPane : UserControl
         _more = new Expander { Header = "About this check", Margin = new(6, 4, 6, 0), Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 220, Content = about } };
         // The list takes the room that is left.
         var all = new DockPanel { LastChildFill = true };
-        foreach (var (part, side) in new (UIElement, Dock)[] { (lights, Dock.Top), (top, Dock.Top), (_tabs, Dock.Top), (_results, Dock.Top), (_design, Dock.Top), (_heading, Dock.Top), (links, Dock.Bottom), (_more, Dock.Bottom), (_card, Dock.Bottom) }) { DockPanel.SetDock(part, side); all.Children.Add(part); }
+        foreach (var (part, side) in new (UIElement, Dock)[] { (lights, Dock.Top), (top, Dock.Top), (_tabs, Dock.Top), (_results, Dock.Top), (_design, Dock.Top), (_legend, Dock.Top), (_heading, Dock.Top), (links, Dock.Bottom), (_more, Dock.Bottom), (_card, Dock.Bottom) }) { DockPanel.SetDock(part, side); all.Children.Add(part); }
         all.Children.Add(_list);
         Content = all;
         Dress(false);
@@ -270,6 +289,10 @@ internal sealed class AnalysisPane : UserControl
     public bool Numbers => _numbers.IsChecked == true;
     /// <summary>How large diagrams are drawn: 1 is the usual size.</summary>
     public double Scale => Math.Round(_scale.Value, 2);
+    /// <summary>Whether what can move does.</summary>
+    public bool Animate => _animate.IsChecked == true;
+    /// <summary>Whether Revit's own displays are used, which go on paper.</summary>
+    public bool Printable => _printable.IsChecked == true;
     /// <summary>The load that is chosen, by its place in the report.</summary>
     public int Load => Math.Max(_load.SelectedIndex, 0);
     /// <summary>The members to mark by utilisation: those of the chosen kind, or null for all.</summary>
@@ -282,6 +305,7 @@ internal sealed class AnalysisPane : UserControl
         if (_shown == what)
         {
             _shown = null;
+            Explain(Array.Empty<LegendItem>(), "");
             Hold();
             List();
             Asked?.Invoke("clear");
@@ -298,13 +322,29 @@ internal sealed class AnalysisPane : UserControl
             finally { _telling = false; }
             Chosen();
         }
-        Turn(what == Shown.Utilisation);
+        Turn(ShownValues.IsDesign(what));
         ShowAsked?.Invoke(what, load);
+    }
+
+    /// <summary>What the colours in the view are.</summary>
+    public void Explain(IReadOnlyList<LegendItem> legend, string note)
+    {
+        _legend.Children.Clear();
+        foreach (var l in legend)
+        {
+            var one = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(0, 1, l.Words.Length > 0 ? 10 : 2, 1) };
+            one.Children.Add(new Border { Width = 13, Height = 11, CornerRadius = new(2), Margin = new(0, 0, l.Words.Length > 0 ? 4 : 0, 0), VerticalAlignment = VerticalAlignment.Center, Background = new SolidColorBrush(Color.FromRgb(l.Colour.R, l.Colour.G, l.Colour.B)) });
+            if (l.Words.Length > 0) one.Children.Add(new TextBlock { Text = l.Words, FontSize = 12 });
+            _legend.Children.Add(one);
+        }
+        if (note.Length > 0) _legend.Children.Add(new TextBlock { Text = note, FontSize = 12, Foreground = _look.Soft, Margin = new(0, 1, 0, 1) });
+        See(_legend, _legend.Children.Count > 0);
     }
 
     /// <summary>What is on show in the view, when it changed otherwise than by the buttons here.</summary>
     public void Showing(Shown? what)
     {
+        if (what == null) Explain(Array.Empty<LegendItem>(), "");
         if (_shown == what) { Hold(); return; }
         _shown = what;
         Hold();
@@ -380,6 +420,7 @@ internal sealed class AnalysisPane : UserControl
         See(_under, _under.Text.Length > 0);
         See(_keep, report != null);
         foreach (var e in new UIElement[] { _tabs, _list, _card, _heading }) See(e, There);
+        See(_legend, There && _legend.Children.Count > 0);
         _results.IsEnabled = _design.IsEnabled = stage == Stage.Done;
         _problems.Text = There ? string.Join("\n", report!.Problems.Select(p => "\u26A0 " + p)) : "";
         _problems.Foreground = _look.Warn;
@@ -452,9 +493,9 @@ internal sealed class AnalysisPane : UserControl
         var under = report.Forces.Count > 0 ? report.Forces[Math.Min(Load, report.Forces.Count - 1)] : null;
         string N(double v) => Size(v);
         IEnumerable<Row> rows;
-        if (_designing || under == null || _shown is null or Shown.Utilisation && !_designing)
+        if (_designing || under == null || _shown is not { } on || ShownValues.IsDesign(on))
         {
-            _heading.Text = _designing ? "Members by utilisation" : "Members by utilisation. Press one of the buttons above to draw it.";
+            _heading.Text = _designing ? "Members by utilisation" : "Members by utilisation. Press one of the buttons above to draw a result.";
             var of = _designing && _filters.SelectedItem is Kind k ? k.Members : Enumerable.Range(0, frame.Members.Count);
             rows = of.OrderByDescending(i => report.Members[i].Checked ? report.Members[i].Use : -1).ThenBy(i => frame.Members[i].Name, StringComparer.Ordinal).Select(i =>
             {
@@ -531,10 +572,11 @@ internal sealed class AnalysisPane : UserControl
     internal bool OffersLoads => _missing.Visibility == Visibility.Visible;
     internal string Tab => _designing ? "Design" : "Results";
     internal string Lights => string.Concat(new[] { "Model", "Loads", "Analysis", "Design" }.Select(n => _lights[n].Dot.Fill is var f && f == _look.Good ? 'g' : f == _look.Warn ? 'w' : f == _look.Bad ? 'b' : '-'));
+    internal string[] LegendWords => _legend.Children.Cast<UIElement>().Select(e => e is TextBlock t ? t.Text : ((StackPanel)e).Children.OfType<TextBlock>().FirstOrDefault()?.Text ?? "").ToArray();
     internal string[] LoadGroups => _load.Items.Cast<LoadItem>().Select(i => i.Group).ToArray();
     internal void Click(string name)
     {
-        var b = new ButtonBase[] { _analyse, _keep, _add, _before, _after, _toResults, _toDesign, _numbers }.Concat(_what.Values).First(b => (string)b.Content == name);
+        var b = new ButtonBase[] { _analyse, _keep, _add, _before, _after, _toResults, _toDesign, _numbers, _animate, _printable }.Concat(_what.Values).First(b => (string)b.Content == name);
         if (b is ToggleButton t) t.IsChecked = !t.IsChecked;
         b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
     }
